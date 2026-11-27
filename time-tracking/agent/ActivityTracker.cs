@@ -196,6 +196,16 @@ public sealed class ActivityTracker : IDisposable
         }
     }
 
+    /// <summary>Start today's totals from zero (a different person checked in on this shared computer).</summary>
+    public void ResetToday()
+    {
+        lock (_gate)
+        {
+            _dayActive = _dayIdle = 0;
+            _dayKeys = _dayMouse = 0;
+        }
+    }
+
     // ---- Live values for the status window (today, including the current interval) ----
     public int TodayActiveSeconds { get { lock (_gate) { RollDayIfNeeded(); return (int)(_dayActive + _activeSec); } } }
     public int TodayIdleSeconds { get { lock (_gate) { RollDayIfNeeded(); return (int)(_dayIdle + _idleSec); } } }

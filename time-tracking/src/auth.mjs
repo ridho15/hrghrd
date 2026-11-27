@@ -1,7 +1,7 @@
 // Auth: scrypt-hashed passwords, dashboard users with roles, agent tokens,
 // in-memory sessions (re-validated on every request), and login rate limiting.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { getEmployeeByToken, getUserByUsername, getUserById } from './db.mjs';
+import { getEmployeeByToken, getDeviceByToken, getUserByUsername, getUserById } from './db.mjs';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 // Optional pre-hashed admin password: "scrypt$<saltHex>$<keyHex>" (see hash-password.mjs).
@@ -139,6 +139,12 @@ export function purgeUserSessions(userId) {
 }
 
 // Agents authenticate with their per-employee token.
+/** Agent credentials: a personal employee token, or a shared-computer device token. */
 export function authAgent(req) {
-  return getEmployeeByToken(bearer(req));
+  const token = bearer(req);
+  const employee = getEmployeeByToken(token);
+  if (employee) return { employee };
+  const device = getDeviceByToken(token);
+  if (device) return { device };
+  return null;
 }

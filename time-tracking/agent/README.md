@@ -26,6 +26,21 @@ or quit at any time.
 Opening the downloaded exe again later just starts the installed copy. To
 remove: tray menu, untick autostart, quit, then delete `%LOCALAPPDATA%\HrgTracker`.
 
+## Shared office computers (one PC, several people)
+
+For a computer used in turns, add it in the dashboard (Pengaturan, Komputer
+bersama) and install the agent with the **computer's token** instead of an
+employee token. The agent then records for whoever checked in on the HRIS by
+scanning the QR shown on that computer:
+
+1. Tray menu **Tampilkan QR absen** opens the HRIS kiosk QR for this computer
+   (the QR carries the computer's code).
+2. The employee scans it with the HRIS app to check in. The HRIS tells the
+   tracker server, and within about 15 seconds the tray shows
+   "Tercatat sebagai <nama>".
+3. Activity is recorded for that person until they check out, or until someone
+   else checks in on the same computer. While nobody is checked in, nothing is stored.
+
 ## One-click installer
 
 **GitHub Actions builds it for you** (no Windows machine needed):

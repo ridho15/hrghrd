@@ -466,11 +466,12 @@ afterRender.approval = (view) => {
 const CAT_LABEL = { productive: 'Produktif', neutral: 'Netral', unproductive: 'Non-produktif' };
 async function renderSettings() {
   const isAdmin = ROLE === 'admin';
-  const [{ observed }, alerts, usersResp, empResp] = await Promise.all([
+  const [{ observed }, alerts, usersResp, empResp, devResp] = await Promise.all([
     api('/api/admin/categories'),
     api('/api/admin/alerts'),
     isAdmin ? api('/api/admin/users') : Promise.resolve({ users: [] }),
     isAdmin ? api('/api/admin/employees') : Promise.resolve({ employees: [] }),
+    api('/api/admin/devices'),
   ]);
   $('#page-sub').textContent = isAdmin ? 'Masuk sebagai admin' : 'Masuk sebagai manajer: hanya bisa melihat';
   const dis = isAdmin ? '' : 'disabled';
@@ -487,6 +488,7 @@ async function renderSettings() {
   return `
     <div class="notice notice-info"><p>Agent selalu terlihat di tray, meminta persetujuan saat pertama jalan, dan hanya mencatat jumlah ketikan, gerakan mouse, serta nama aplikasi. Isi ketikan dan screenshot tidak pernah direkam.</p></div>
     ${isAdmin ? employeesSection(empResp.employees) : ''}
+    ${devicesSection(devResp, isAdmin)}
     ${isAdmin ? usersSection(usersResp.users) : ''}
 
     <section class="section" aria-labelledby="cat-title">
@@ -553,7 +555,7 @@ afterRender.settings = (view) => {
   $('#wh-clear', view)?.addEventListener('click', () => {
     if (confirm('Hapus webhook notifikasi?')) saveSettings({ alert_webhook_url: '' }, 'Webhook dihapus.');
   });
-  if (ROLE === 'admin') { wireEmployees(view); wireUsers(view); }
+  if (ROLE === 'admin') { wireEmployees(view); wireDevices(view); wireUsers(view); }
 };
 
 // ---- Employees (admin) ----
@@ -656,6 +658,98 @@ function wireEmployees(view) {
       if (!STATE.empId) STATE.empId = employee.id;
       await render();
       showNewToken(employee, 'ditambahkan');
+    } catch (e) { msg.textContent = e.message; msg.className = 'form-msg is-error'; }
+  });
+}
+
+// ---- Shared computers ----
+function devicesSection({ devices, hris_integration: linked }, isAdmin) {
+  const rows = devices.length ? `<ul class="list">${devices.map(d => {
+    const who = d.current_employee_name
+      ? `Dipakai <b>${esc(d.current_employee_name)}</b> sejak ${esc(fmtWhen(d.current_since))}`
+      : 'Belum ada yang absen di komputer ini';
+    const seen = d.last_seen ? `agent terakhir lapor ${esc(fmtWhen(d.last_seen))}` : 'agent belum pernah lapor';
+    return `
+    <li>
+      <div class="row">
+        <div class="row-main">
+          <p class="row-title">${esc(d.label)} <span class="row-sub num">Kode ${esc(d.code)}</span></p>
+          <p class="row-sub">${who}, ${seen}</p>
+          ${d.kiosk_open_url ? '' : '<p class="row-sub">Alamat kiosk HRIS belum diisi.</p>'}
+        </div>
+        ${d.active ? '' : statusLabel(['Nonaktif', 'status-none'])}
+      </div>
+      ${isAdmin ? `<div class="row-actions">
+        ${d.active ? `<button type="button" class="btn btn-secondary dv-copy" data-token="${esc(d.device_token)}" aria-label="Salin token komputer ${esc(d.label)}">Salin token</button>
+        ${d.kiosk_open_url ? `<a class="btn btn-secondary" href="${esc(d.kiosk_open_url)}" target="_blank" rel="noopener">Buka QR absen</a>` : ''}
+        ${d.current_employee_name ? `<button type="button" class="btn btn-secondary dv-release" data-id="${d.id}" aria-label="Akhiri pemakaian ${esc(d.label)}">Akhiri pemakaian</button>` : ''}
+        <button type="button" class="btn btn-secondary dv-regen" data-id="${d.id}" aria-label="Buat token baru untuk ${esc(d.label)}">Token baru</button>` : ''}
+        <button type="button" class="btn ${d.active ? 'btn-danger' : 'btn-secondary'} dv-toggle" data-id="${d.id}" data-active="${d.active ? 1 : 0}"
+          aria-label="${d.active ? 'Nonaktifkan' : 'Aktifkan'} ${esc(d.label)}">${d.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+      </div>` : ''}
+    </li>`;
+  }).join('')}</ul>`
+    : `<div class="state"><b>Belum ada komputer bersama.</b>${isAdmin ? 'Tambahkan komputer kantor yang dipakai bergantian.' : 'Admin bisa menambahkannya.'}</div>`;
+  return `
+    <section class="section" aria-labelledby="dev-title">
+      <h2 class="section-title" id="dev-title">Komputer bersama</h2>
+      <p class="section-desc">Untuk komputer yang dipakai bergantian. Karyawan absen dengan memindai QR yang tampil di komputer itu, lalu aktivitasnya tercatat atas namanya sampai absen pulang atau orang lain absen di komputer yang sama.</p>
+      ${linked ? '' : '<div class="notice notice-warn"><p>Sambungan ke HRIS belum aktif. Isi HRIS_WEBHOOK_SECRET di server ini dan TIME_TRACKING_SECRET yang sama di HRIS.</p></div>'}
+      ${rows}
+      ${isAdmin ? `<form class="panel" id="dev-form" style="margin-top:12px" aria-labelledby="dev-form-title">
+        <h3 class="section-title" id="dev-form-title">Tambah komputer</h3>
+        <div class="form-grid cols-2" style="margin-top:12px">
+          <label class="field"><span>Nama komputer</span><input type="text" id="d-label" maxlength="80" required placeholder="mis. Kasir 1"></label>
+          <label class="field"><span>Alamat kiosk QR HRIS</span><input type="url" id="d-kiosk" maxlength="300" placeholder="https://hris.perusahaan.co.id/kiosk/qr/JKT01">
+            <span class="help">Halaman QR absen cabang tempat komputer ini berada.</span></label>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary">Tambah komputer</button></div>
+        <p class="form-msg" id="d-msg" role="status"></p>
+        <div id="d-new"></div>
+      </form>` : ''}
+    </section>`;
+}
+
+function showDeviceToken(device, verb) {
+  const box = $('#d-new');
+  if (!box) return;
+  box.innerHTML = `<div class="notice notice-info" role="status" style="margin:12px 0 0">
+    <p><b>${esc(device.label)}</b> ${esc(verb)}. Isi token ini saat memasang HRG Tracker di komputer tersebut:</p>
+    <p class="num" style="word-break:break-all;margin:6px 0 10px"><code>${esc(device.device_token)}</code></p>
+    <button type="button" class="btn btn-secondary" id="d-copy-new">Salin token</button></div>`;
+  $('#d-copy-new').addEventListener('click', (ev) => copyToken(device.device_token, ev.currentTarget));
+  $('#d-copy-new').focus();
+}
+
+function wireDevices(view) {
+  $$('.dv-copy', view).forEach(b => b.addEventListener('click', () => copyToken(b.dataset.token, b)));
+  const post = (url, body = {}) => api(url, { method: 'POST', body: JSON.stringify(body) });
+  $$('.dv-release', view).forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Akhiri pemakaian komputer ini? Aktivitas berikutnya tidak tercatat sampai ada yang absen lagi.')) return;
+    try { await post(`/api/admin/devices/${b.dataset.id}/release`); await render(); } catch (e) { alert(e.message); }
+  }));
+  $$('.dv-regen', view).forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Buat token baru? Agent di komputer ini perlu diisi token baru.')) return;
+    try {
+      const { device } = await post(`/api/admin/devices/${b.dataset.id}/regenerate-token`);
+      await render();
+      showDeviceToken(device, 'mendapat token baru');
+    } catch (e) { alert(e.message); }
+  }));
+  $$('.dv-toggle', view).forEach(b => b.addEventListener('click', async () => {
+    const activate = b.dataset.active !== '1';
+    if (!activate && !confirm('Nonaktifkan komputer ini? Agent-nya tidak akan diterima lagi.')) return;
+    try { await post(`/api/admin/devices/${b.dataset.id}/active`, { active: activate }); await render(); } catch (e) { alert(e.message); }
+  }));
+  $('#dev-form', view)?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const msg = $('#d-msg', view);
+    const label = $('#d-label', view).value.trim();
+    if (!label) { msg.textContent = 'Nama komputer wajib diisi.'; msg.className = 'form-msg is-error'; $('#d-label', view).focus(); return; }
+    try {
+      const { device } = await post('/api/admin/devices', { label, kiosk_url: $('#d-kiosk', view).value.trim() });
+      await render();
+      showDeviceToken(device, 'ditambahkan');
     } catch (e) { msg.textContent = e.message; msg.className = 'form-msg is-error'; }
   });
 }

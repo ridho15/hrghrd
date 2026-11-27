@@ -63,6 +63,8 @@ internal sealed class SetupForm : Form
         }
         _server.PlaceholderText = "https://hrd.perusahaan.co.id";
         _token.PlaceholderText = "Token dari admin HRD";
+        // Shared office computers use the computer's token from the dashboard; the
+        // person is then whoever checks in on the HRIS by scanning this computer's QR.
 
         var layout = new FlowLayoutPanel
         {
@@ -80,7 +82,7 @@ internal sealed class SetupForm : Form
         });
         layout.Controls.Add(new Label { Text = "Alamat server", AutoSize = true });
         layout.Controls.Add(_server);
-        layout.Controls.Add(new Label { Text = "Token karyawan", AutoSize = true, Margin = new Padding(0, 10, 0, 0) });
+        layout.Controls.Add(new Label { Text = "Token karyawan atau token komputer", AutoSize = true, Margin = new Padding(0, 10, 0, 0) });
         layout.Controls.Add(_token);
         layout.Controls.Add(_status);
         _connect.Margin = new Padding(0, 14, 0, 0);

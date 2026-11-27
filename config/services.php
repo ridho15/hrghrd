@@ -28,6 +28,13 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Server Time Tracking (modul time-tracking/): notifikasi absen masuk/pulang
+    // untuk komputer bersama. Kosongkan untuk menonaktifkan.
+    'time_tracking' => [
+        'url' => env('TIME_TRACKING_URL'),
+        'secret' => env('TIME_TRACKING_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

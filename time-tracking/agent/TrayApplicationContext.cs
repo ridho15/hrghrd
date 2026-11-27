@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -20,7 +21,12 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly ToolStripMenuItem _pauseItem;
     private readonly ToolStripMenuItem _autostartItem;
+    private readonly ToolStripMenuItem _qrItem;
     private StatusForm? _status;
+
+    // Last heartbeat answer: on a shared computer, who is checked in right now.
+    private HeartbeatInfo? _info;
+    private bool _heartbeatBusy;
 
     private int _secondsSinceFlush;
     private int _secondsSinceHeartbeat;
@@ -37,8 +43,11 @@ public sealed class TrayApplicationContext : ApplicationContext
         _pauseItem = new ToolStripMenuItem("Jeda pelacakan", null, (_, _) => TogglePause());
         _autostartItem = new ToolStripMenuItem("Jalan otomatis saat Windows nyala", null, (_, _) => ToggleAutostart());
 
+        _qrItem = new ToolStripMenuItem("Tampilkan QR absen", null, (_, _) => OpenKiosk()) { Visible = false };
+
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("Buka HRG Tracker", null, (_, _) => ShowStatus()));
+        menu.Items.Add(_qrItem);
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_autostartItem);
@@ -54,6 +63,10 @@ public sealed class TrayApplicationContext : ApplicationContext
             ContextMenuStrip = menu,
         };
         _tray.DoubleClick += (_, _) => ShowStatus();
+        _tray.BalloonTipClicked += (_, _) =>
+        {
+            if (_info is { IsSharedComputer: true, Employee: null }) OpenKiosk();
+        };
 
         // Respect the user's autostart choice (the installer may have re-added the Run key).
         if (_state.Autostart) Autostart.Enable(); else Autostart.Disable();
@@ -72,7 +85,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _timer.Start();
 
         _tray.ShowBalloonTip(4000, "HRG Tracker", "Pelacakan waktu aktif (ikon ada di tray).", ToolTipIcon.Info);
-        _ = _api.HeartbeatAsync(false);
+        Heartbeat();
         _ = _queue.FlushAsync(_api.SendIntervalAsync); // resend anything left from last time
     }
 
@@ -80,10 +93,12 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         _tracker.Tick();
 
-        if (++_secondsSinceHeartbeat >= _cfg.HeartbeatSeconds)
+        // Shared computers check more often so a new check-in shows up within seconds.
+        int every = _info?.IsSharedComputer == true ? Math.Min(_cfg.HeartbeatSeconds, 15) : _cfg.HeartbeatSeconds;
+        if (++_secondsSinceHeartbeat >= every)
         {
             _secondsSinceHeartbeat = 0;
-            _ = _api.HeartbeatAsync(_tracker.Paused); // also while paused, so we don't look "offline"
+            Heartbeat(); // also while paused, so we don't look "offline"
             if (_queue.Count > 0) _ = _queue.FlushAsync(_api.SendIntervalAsync);
         }
 
@@ -93,6 +108,63 @@ public sealed class TrayApplicationContext : ApplicationContext
             CloseIntervalAndSend();
         }
         UpdateTrayText();
+    }
+
+    // Runs on the UI thread (timer / menu); the await resumes on it too.
+    private async void Heartbeat()
+    {
+        if (_heartbeatBusy) return;
+        _heartbeatBusy = true;
+        try
+        {
+            var info = await _api.HeartbeatInfoAsync(_tracker.Paused);
+            if (info != null && !_quitting) ApplyIdentity(info);
+        }
+        finally { _heartbeatBusy = false; }
+    }
+
+    private void ApplyIdentity(HeartbeatInfo info)
+    {
+        var previous = _info;
+        _info = info;
+        _qrItem.Visible = info.IsSharedComputer && IsWebUrl(info.KioskUrl);
+        if (!info.IsSharedComputer) return;
+
+        if (previous == null)
+        {
+            if (info.Employee == null)
+                _tray.ShowBalloonTip(6000, "HRG Tracker",
+                    "Belum ada yang absen di komputer ini, jadi aktivitas tidak dicatat. Klik untuk menampilkan QR absen.",
+                    ToolTipIcon.Info);
+            return;
+        }
+        if (previous.Employee == info.Employee) return;
+
+        // A different person: report what was done so far (it belongs to the previous
+        // person) and start today's totals from zero for the new one.
+        CloseIntervalAndSend();
+        _tracker.ResetToday();
+        _tray.ShowBalloonTip(6000, "HRG Tracker", info.Employee != null
+            ? $"Tercatat sebagai {info.Employee}. Aktivitas komputer ini dicatat atas nama Anda sampai absen pulang."
+            : "Pemakaian selesai. Aktivitas tidak dicatat sampai ada yang absen lagi di komputer ini.",
+            ToolTipIcon.Info);
+        UpdateTrayText();
+    }
+
+    private static bool IsWebUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp);
+
+    private void OpenKiosk()
+    {
+        string? url = _info?.KioskUrl;
+        if (!IsWebUrl(url))
+        {
+            MessageBox.Show("Alamat QR absen untuk komputer ini belum diatur. Hubungi admin HRD.", "HRG Tracker",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(url!) { UseShellExecute = true }); }
+        catch (Exception ex) { MessageBox.Show("Tidak bisa membuka browser: " + ex.Message, "HRG Tracker"); }
     }
 
     /// <summary>Close the current interval, persist it, and kick off a (non-blocking) send.</summary>
@@ -139,6 +211,8 @@ public sealed class TrayApplicationContext : ApplicationContext
     private void UpdateTrayText()
     {
         string s = _tracker.Paused ? "dijeda" : _tracker.Locked ? "layar terkunci" : "aktif";
+        if (_info is { IsSharedComputer: true })
+            s = _info.Employee != null ? $"{_info.Employee}, {s}" : "belum ada yang absen";
         if (_queue.Count > 0) s += $" · {_queue.Count} antre";
         string text = $"HRG Tracker: {s}";
         _tray.Text = text.Length > 63 ? text[..63] : text;
@@ -146,7 +220,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void ShowStatus()
     {
-        if (_status == null || _status.IsDisposed) _status = new StatusForm(_tracker, _queue, _cfg, _api);
+        if (_status == null || _status.IsDisposed) _status = new StatusForm(_tracker, _queue, _cfg, _api, () => _info);
         _status.Show();
         _status.WindowState = FormWindowState.Normal;
         _status.BringToFront();
@@ -166,7 +240,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             _tracker.Paused = false;
         }
         _pauseItem.Text = _tracker.Paused ? "Lanjutkan pelacakan" : "Jeda pelacakan";
-        _ = _api.HeartbeatAsync(_tracker.Paused);
+        Heartbeat();
         UpdateTrayText();
         _tray.ShowBalloonTip(2000, "HRG Tracker",
             _tracker.Paused ? "Pelacakan dijeda. Tidak ada yang dihitung." : "Pelacakan dilanjutkan.", ToolTipIcon.Info);

@@ -332,6 +332,9 @@ final class AttendanceService
                 $this->attempt($user->id, $shiftId, $action, 'accepted', null, $evidence, $now);
                 Audit::record('attendance', $attendance->id, $action === 'in' ? 'checkin' : 'checkout');
             });
+
+            // Setelah presensi tersimpan: beri tahu Time Tracking (komputer bersama).
+            app(TimeTrackingNotifier::class)->attendance($user, $action, $input['kiosk_device'] ?? null);
         } catch (ValidationException $e) {
             $shift = Shift::find($shiftId);
             $branch = $shift ? Branch::find($shift->branch_id) : null;

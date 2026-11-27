@@ -13,6 +13,8 @@ internal static class Program
         "  • JUMLAH gerakan mouse\n" +
         "  • Nama aplikasi yang sedang aktif\n\n" +
         "TIDAK mencatat: isi ketikan, password, atau screenshot layar.\n" +
+        "Di komputer bersama, aktivitas dicatat atas nama karyawan yang absen masuk\n" +
+        "dengan memindai QR di komputer ini, sampai ia absen pulang.\n" +
         "Ikon selalu terlihat di tray; Anda bisa jeda atau keluar kapan saja.";
 
     [STAThread]

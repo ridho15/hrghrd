@@ -52,10 +52,14 @@ document.querySelectorAll('.attendance-form').forEach(form => {
           let scannedBranch = null;
           let token = null;
 
+          // Bagian ketiga opsional: kode komputer bersama ("DEV-XXXX") untuk Time Tracking.
+          let deviceSuffix = '';
           if (raw.includes(':')) {
             const parts = raw.split(':');
             scannedBranch = parts[0].trim();
             token = parts[1].trim();
+            const device = (parts[2] || '').trim().toUpperCase();
+            if (/^DEV-[A-Z0-9]{4,16}$/.test(device)) deviceSuffix = `:${device}`;
           } else {
             token = raw;
           }
@@ -78,7 +82,13 @@ document.querySelectorAll('.attendance-form').forEach(form => {
             }
 
             // Match atau roaming! Simpan token/payload utuh agar backend mengenali cabang
-            form.elements.qr_code.value = scannedBranch ? `${scannedBranch}:${token}` : token;
+            const qrInput = form.elements.qr_code;
+            qrInput.value = scannedBranch ? `${scannedBranch}:${token}${deviceSuffix}` : token;
+            if (qrInput.value !== token) {
+              // Payload hasil pindai berisi cabang (dan kode komputer); batas 8 angka hanya untuk ketik manual.
+              qrInput.removeAttribute('pattern');
+              qrInput.removeAttribute('maxlength');
+            }
             if (submitBtn) submitBtn.disabled = false;
             if (badgeMismatch) badgeMismatch.classList.add('hidden');
             if (badgeSuccess) {

@@ -26,7 +26,9 @@ public sealed class StatusForm : Form
     private readonly OfflineQueue _queue;
     private readonly Config _cfg;
     private readonly ApiClient _api;
+    private readonly Func<HeartbeatInfo?> _identity;
 
+    private readonly Label _who = MakeLabel(10f, FontStyle.Regular, Muted);
     private readonly Label _state = MakeLabel(10f, FontStyle.Bold, Ink);
     private readonly Label _work = MakeLabel(30f, FontStyle.Bold, Ink);
     private readonly Panel _rule = new() { BackColor = Track, Height = 6 };
@@ -42,23 +44,29 @@ public sealed class StatusForm : Form
     private const int Width_ = 340;
     private const double TargetHours = 8;
 
-    public StatusForm(ActivityTracker tracker, OfflineQueue queue, Config cfg, ApiClient api)
+    public StatusForm(ActivityTracker tracker, OfflineQueue queue, Config cfg, ApiClient api, Func<HeartbeatInfo?> identity)
     {
         _tracker = tracker;
         _queue = queue;
         _cfg = cfg;
         _api = api;
+        _identity = identity;
 
         Text = "HRG Tracker";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(Width_, 400);
+        ClientSize = new Size(Width_, 426);
         BackColor = Bg;
         Font = new Font("Segoe UI", 9f);
 
-        int y = 14;
+        int y = 12;
+        // Who this computer is recording for (shared computers); empty on a personal one.
+        _who.Location = new Point(Pad, y);
+        _who.MaximumSize = new Size(Width_ - 2 * Pad, 0);
+        Controls.Add(_who);
+        y += 26;
         _state.Location = new Point(Pad, y);
         Controls.Add(_state);
         y += 30;
@@ -137,7 +145,22 @@ public sealed class StatusForm : Form
         _keys.Text = _tracker.TodayKeystrokes.ToString("N0");
         _mouse.Text = _tracker.TodayMouseMoves.ToString("N0");
 
-        if (_tracker.Paused) { _state.Text = "Dijeda: tidak ada yang dihitung"; _state.ForeColor = Warn; }
+        var info = _identity();
+        if (info is { IsSharedComputer: true })
+        {
+            _who.Text = info.Employee != null
+                ? $"Tercatat sebagai {info.Employee}{(info.DeviceLabel != null ? $" di {info.DeviceLabel}" : "")}"
+                : "Belum ada yang absen di komputer ini";
+            _who.ForeColor = info.Employee != null ? Ink : Warn;
+        }
+        else
+        {
+            _who.Text = "Komputer pribadi";
+            _who.ForeColor = Muted;
+        }
+
+        if (info is { IsSharedComputer: true, Employee: null }) { _state.Text = "Tidak dicatat: pindai QR absen untuk mulai"; _state.ForeColor = Warn; }
+        else if (_tracker.Paused) { _state.Text = "Dijeda: tidak ada yang dihitung"; _state.ForeColor = Warn; }
         else if (_tracker.Locked) { _state.Text = "Layar terkunci: tidak dihitung"; _state.ForeColor = Muted; }
         else if (_tracker.Away) { _state.Text = "Tidak ada aktivitas, dianggap istirahat"; _state.ForeColor = Muted; }
         else { _state.Text = "Sedang melacak"; _state.ForeColor = Brand; }

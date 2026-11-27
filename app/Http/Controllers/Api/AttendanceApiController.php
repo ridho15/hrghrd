@@ -9,6 +9,7 @@ use App\Models\AttendanceException;
 use App\Models\Branch;
 use App\Models\Shift;
 use App\Services\AttendanceService;
+use App\Services\TimeTrackingNotifier;
 use App\Support\Access;
 use App\Support\Period;
 use Carbon\Carbon;
@@ -87,6 +88,7 @@ class AttendanceApiController extends Controller
 
         $actInput = [
             'qr_code'   => $qrToken,
+            'kiosk_device' => TimeTrackingNotifier::deviceFromQr($qrRaw),
             'latitude'  => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'accuracy'  => $data['accuracy'] ?? null,
@@ -172,6 +174,7 @@ class AttendanceApiController extends Controller
 
         $actInput = [
             'qr_code'   => $qrToken,
+            'kiosk_device' => TimeTrackingNotifier::deviceFromQr($qrRaw),
             'latitude'  => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'accuracy'  => $data['accuracy'] ?? null,

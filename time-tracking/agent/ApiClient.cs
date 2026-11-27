@@ -1,8 +1,15 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 namespace HrgAgent;
+
+/// <summary>What the server says about this agent: personal ("employee") or shared computer ("device").</summary>
+public sealed record HeartbeatInfo(string Mode, string? Employee, string? KioskUrl, string? DeviceLabel)
+{
+    public bool IsSharedComputer => Mode == "device";
+}
 
 /// <summary>Posts heartbeats and interval data to the HRG HRD backend.</summary>
 public sealed class ApiClient
@@ -24,15 +31,37 @@ public sealed class ApiClient
     public string Hostname { get; } = Environment.MachineName;
     public bool UsesHttps => _baseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    public async Task<bool> HeartbeatAsync(bool paused)
+    public async Task<bool> HeartbeatAsync(bool paused) => await HeartbeatInfoAsync(paused).ConfigureAwait(false) != null;
+
+    /// <summary>
+    /// Heartbeat that also returns who the server is recording for. On a shared
+    /// computer (device token) that is whoever checked in on the HRIS by scanning
+    /// this computer's QR, or nobody. Null when the server could not be reached.
+    /// </summary>
+    public async Task<HeartbeatInfo?> HeartbeatInfoAsync(bool paused)
     {
         try
         {
             using var res = await _http.PostAsJsonAsync($"{_baseUrl}/api/agent/heartbeat",
                 new { hostname = Hostname, agent_version = Version, paused }).ConfigureAwait(false);
-            return res.IsSuccessStatusCode;
+            if (!res.IsSuccessStatusCode) return null;
+            string body = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                string? Str(string name) =>
+                    root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                string? label = root.TryGetProperty("device", out var d) && d.ValueKind == JsonValueKind.Object
+                    && d.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
+                return new HeartbeatInfo(Str("mode") ?? "employee", Str("employee"), Str("kiosk_url"), label);
+            }
+            catch (JsonException)
+            {
+                return new HeartbeatInfo("employee", null, null, null); // older server: personal token
+            }
         }
-        catch { return false; }
+        catch { return null; }
     }
 
     public async Task<SendResult> SendIntervalAsync(IntervalData d)

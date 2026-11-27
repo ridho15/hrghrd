@@ -15,7 +15,9 @@ Transparent employee **time tracking & KPI** for HR/HRD.
 - **Per-employee timezone**: day boundaries and times follow each employee's zone.
 - **Export**: CSV + printable PDF report.
 - A **visible** Windows agent (tray icon, autostart, first-run consent) with a
-  one-click installer.
+  one-click installer, or a single self-installing `HrgTracker.exe`.
+- **Shared office computers**: the person is whoever checked in on the HRIS by
+  scanning the QR shown on that computer, until they check out (see below).
 
 ## Stack
 
@@ -49,9 +51,22 @@ backups, PostgreSQL path): see [`docs/PRODUCTION.md`](docs/PRODUCTION.md).
 
 ## Windows agent
 
-See [`agent/README.md`](agent/README.md). The **Time Tracking: Agent & Installer**
+See [`agent/README.md`](agent/README.md). The **Build Agent & Installer**
 workflow produces `HrgTracker-Setup-<ver>.exe`; employees run it and paste the
-Server URL + their token (Settings → Kelola Karyawan → 📋 Token).
+Server URL + their token (Pengaturan, Kelola karyawan, Salin token).
+
+## Shared office computers (HRIS check-in)
+
+1. Set the same secret on both servers: `HRIS_WEBHOOK_SECRET` here, and in the
+   HRIS `.env`: `TIME_TRACKING_URL=https://<this server>` and
+   `TIME_TRACKING_SECRET=<same secret>`.
+2. Dashboard, Pengaturan, **Komputer bersama**: add the computer with its
+   branch kiosk URL (e.g. `https://hris.../kiosk/qr/JKT01`). Install the agent on
+   it with the **computer's token**.
+3. Tray menu **Tampilkan QR absen** opens the kiosk QR with the computer's code
+   (`CABANG:KODE:DEV-<code>`). Scanning it to check in tells this server who uses
+   the computer; checking out (any QR) or another check-in on it ends that.
+   Typing the 8-digit code manually checks in without marking a computer.
 
 ## API
 
@@ -62,6 +77,8 @@ Server URL + their token (Settings → Kelola Karyawan → 📋 Token).
 | POST | `/api/agent/activity` | agent token | one interval (idempotent via `client_id`; 422 = rejected) |
 | GET  | `/api/agent/me?fromDate&toDate` | agent token | own summary + timeline |
 | POST/GET | `/api/agent/timesheets` | agent token | submit / list own timesheets |
+| POST | `/api/integration/hris/attendance` | HMAC signature | HRIS check-in/check-out event (shared computers) |
+| GET/POST | `/api/admin/devices` · POST `/:id`, `/:id/active`, `/regenerate-token`, `/release` | read: admin+mgr / change: admin | shared computers |
 | GET  | `/api/admin/me` | admin+mgr | current role |
 | GET  | `/api/admin/kpi?fromDate&toDate` | admin+mgr | all-employee KPI + agent state |
 | GET/POST | `/api/admin/employees` | read: admin+mgr (no tokens for mgr) / create: admin | employees |

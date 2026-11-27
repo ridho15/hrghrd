@@ -95,6 +95,35 @@ CREATE TABLE IF NOT EXISTS timesheets (
 );
 CREATE INDEX IF NOT EXISTS idx_timesheets_emp ON timesheets(employee_id, submitted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_timesheets_status ON timesheets(status, submitted_at DESC);
+
+-- Shared office computers. The agent on such a PC uses the device token; the
+-- employee is whoever checked in on the HRIS by scanning this computer's kiosk QR.
+CREATE TABLE IF NOT EXISTS devices (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  code          TEXT UNIQUE NOT NULL,        -- public id carried in the kiosk QR (not a secret)
+  label         TEXT NOT NULL,
+  device_token  TEXT UNIQUE NOT NULL,        -- secret used by the agent
+  kiosk_url     TEXT,                        -- HRIS kiosk QR page for this computer's branch
+  hostname      TEXT,
+  agent_version TEXT,
+  paused        INTEGER NOT NULL DEFAULT 0,
+  last_seen     TEXT,
+  active        INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Who used a shared computer when: opened by an HRIS check-in, closed by check-out
+-- or by the next person checking in on the same computer. Times are ISO 8601 UTC.
+CREATE TABLE IF NOT EXISTS device_sessions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id    INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  employee_id  INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  started_at   TEXT NOT NULL,
+  ended_at     TEXT,
+  source       TEXT NOT NULL DEFAULT 'hris'
+);
+CREATE INDEX IF NOT EXISTS idx_device_sessions_dev ON device_sessions(device_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_device_sessions_emp ON device_sessions(employee_id, ended_at);
 `);
 
 // ---- Migrations for databases created by older versions ----
@@ -107,6 +136,9 @@ if (!hasColumn('activity_intervals', 'client_id'))
   db.exec('ALTER TABLE activity_intervals ADD COLUMN client_id TEXT');
 if (!hasColumn('agent_status', 'paused'))
   db.exec('ALTER TABLE agent_status ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
+if (!hasColumn('employees', 'hris_user_id'))
+  db.exec('ALTER TABLE employees ADD COLUMN hris_user_id INTEGER');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_employees_hris ON employees(hris_user_id) WHERE hris_user_id IS NOT NULL');
 // Remove duplicate intervals left by older agents, then enforce uniqueness so
 // retries/replays can never double-count time.
 db.exec(`
@@ -141,7 +173,7 @@ export function newToken() {
 }
 
 // ---- Employees ----
-const EMP_PUBLIC_COLS = 'id, name, email, department, position, target_hours, timezone, active, created_at';
+const EMP_PUBLIC_COLS = 'id, name, email, department, position, target_hours, timezone, active, hris_user_id, created_at';
 
 export function createEmployee({ name, email, department, position, target_hours = 8, timezone = 'Asia/Jakarta' }) {
   const info = db.prepare(`
@@ -357,6 +389,176 @@ export function reviewTimesheet(id, decision, reviewerNote) {
 
 export function pendingTimesheetCount() {
   return db.prepare(`SELECT COUNT(*) AS n FROM timesheets WHERE status = 'submitted'`).get().n;
+}
+
+// ---- Shared computers (devices) ----
+// Unambiguous characters only: the code may be read off the screen.
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newDeviceCode() {
+  const bytes = randomBytes(8);
+  let code = '';
+  for (const b of bytes) code += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return code;
+}
+
+const DEVICE_COLS = `d.id, d.code, d.label, d.kiosk_url, d.hostname, d.agent_version, d.paused, d.active,
+  strftime('%Y-%m-%dT%H:%M:%SZ', d.last_seen) AS last_seen,
+  strftime('%Y-%m-%dT%H:%M:%SZ', d.created_at) AS created_at`;
+
+export function createDevice({ label, kiosk_url = null }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const info = db.prepare('INSERT INTO devices (code, label, device_token, kiosk_url) VALUES (?, ?, ?, ?)')
+        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url);
+      return getDevice(Number(info.lastInsertRowid), { includeToken: true });
+    } catch (e) {
+      if (!/UNIQUE/.test(String(e))) throw e;
+    }
+  }
+  throw new Error('could not allocate a device code');
+}
+
+export function getDevice(id, { includeToken = false } = {}) {
+  return db.prepare(`SELECT ${DEVICE_COLS}${includeToken ? ', d.device_token' : ''} FROM devices d WHERE d.id = ?`).get(id);
+}
+
+export function getDeviceByToken(token) {
+  if (!token) return undefined;
+  return db.prepare('SELECT * FROM devices WHERE device_token = ? AND active = 1').get(token);
+}
+
+export function getDeviceByCode(code) {
+  if (!code) return undefined;
+  return db.prepare('SELECT * FROM devices WHERE code = ? AND active = 1').get(String(code).toUpperCase());
+}
+
+export function listDevices({ includeToken = false } = {}) {
+  return db.prepare(`
+    SELECT ${DEVICE_COLS}${includeToken ? ', d.device_token' : ''},
+           s.employee_id AS current_employee_id, e.name AS current_employee_name,
+           s.started_at AS current_since
+    FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    ORDER BY d.active DESC, d.label
+  `).all();
+}
+
+export function updateDevice(id, { label, kiosk_url }) {
+  const info = db.prepare('UPDATE devices SET label = ?, kiosk_url = ? WHERE id = ?').run(label, kiosk_url, id);
+  if (info.changes === 0) throw new Error('device not found');
+  return getDevice(id, { includeToken: true });
+}
+
+export function setDeviceActive(id, active) {
+  const info = db.prepare('UPDATE devices SET active = ? WHERE id = ?').run(active ? 1 : 0, id);
+  if (info.changes === 0) throw new Error('device not found');
+  if (!active) endDeviceSession(id, new Date().toISOString());
+  return getDevice(id, { includeToken: true });
+}
+
+export function regenerateDeviceToken(id) {
+  const info = db.prepare('UPDATE devices SET device_token = ? WHERE id = ?').run('dev_' + newToken(), id);
+  if (info.changes === 0) throw new Error('device not found');
+  return getDevice(id, { includeToken: true });
+}
+
+export function recordDeviceHeartbeat(deviceId, { hostname, agent_version, paused } = {}) {
+  db.prepare(`UPDATE devices SET hostname = ?, agent_version = ?, paused = ?, last_seen = datetime('now')
+              WHERE id = ?`).run(hostname ?? null, agent_version ?? null, paused ? 1 : 0, deviceId);
+}
+
+/** The employee currently checked in on a device, or undefined. */
+export function currentDeviceSession(deviceId) {
+  return db.prepare(`
+    SELECT s.id, s.employee_id, s.started_at, e.name, e.active
+    FROM device_sessions s JOIN employees e ON e.id = s.employee_id
+    WHERE s.device_id = ? AND s.ended_at IS NULL
+    ORDER BY s.started_at DESC LIMIT 1
+  `).get(deviceId);
+}
+
+/** The employee whose session on this device covers the instant `iso`, or undefined. */
+export function deviceEmployeeAt(deviceId, iso) {
+  const row = db.prepare(`
+    SELECT s.employee_id FROM device_sessions s
+    JOIN employees e ON e.id = s.employee_id AND e.active = 1
+    WHERE s.device_id = ? AND s.started_at <= ? AND (s.ended_at IS NULL OR s.ended_at > ?)
+    ORDER BY s.started_at DESC LIMIT 1
+  `).get(deviceId, iso, iso);
+  return row?.employee_id;
+}
+
+// Closing a session also clears the employee's "online" status that the shared
+// computer was reporting for them, so checking out never raises an offline alert.
+function clearDeviceAgentStatus(employeeId, hostname) {
+  db.prepare('DELETE FROM agent_status WHERE employee_id = ? AND hostname IS ?').run(employeeId, hostname ?? null);
+}
+
+export function endDeviceSession(deviceId, atIso) {
+  const open = db.prepare('SELECT id, employee_id FROM device_sessions WHERE device_id = ? AND ended_at IS NULL').all(deviceId);
+  const host = db.prepare('SELECT hostname FROM devices WHERE id = ?').get(deviceId)?.hostname;
+  for (const s of open) {
+    db.prepare('UPDATE device_sessions SET ended_at = MAX(started_at, ?) WHERE id = ?').run(atIso, s.id);
+    clearDeviceAgentStatus(s.employee_id, host);
+  }
+  return open.length;
+}
+
+export function endEmployeeDeviceSessions(employeeId, atIso) {
+  const open = db.prepare(`SELECT s.id, s.device_id, d.hostname FROM device_sessions s
+    JOIN devices d ON d.id = s.device_id WHERE s.employee_id = ? AND s.ended_at IS NULL`).all(employeeId);
+  for (const s of open) {
+    db.prepare('UPDATE device_sessions SET ended_at = MAX(started_at, ?) WHERE id = ?').run(atIso, s.id);
+    clearDeviceAgentStatus(employeeId, s.hostname);
+  }
+  return open.length;
+}
+
+/** Check-in on a shared computer: the previous user of that computer and any other
+ *  computer this employee was on are closed first. Idempotent for repeated events. */
+export function startDeviceSession(deviceId, employeeId, atIso, source = 'hris') {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const current = currentDeviceSession(deviceId);
+    if (current && current.employee_id === employeeId) {
+      db.exec('COMMIT');
+      return { changed: false };
+    }
+    endDeviceSession(deviceId, atIso);
+    endEmployeeDeviceSessions(employeeId, atIso);
+    db.prepare('INSERT INTO device_sessions (device_id, employee_id, started_at, source) VALUES (?, ?, ?, ?)')
+      .run(deviceId, employeeId, atIso, source);
+    db.exec('COMMIT');
+    return { changed: true };
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+/** The tracker employee linked to an HRIS user (by HRIS id, then e-mail), without creating one. */
+export function findEmployeeForHrisUser({ id, email }) {
+  let emp = db.prepare('SELECT * FROM employees WHERE hris_user_id = ?').get(id);
+  if (!emp && email) {
+    emp = db.prepare('SELECT * FROM employees WHERE lower(email) = lower(?)').get(email);
+    if (emp && emp.hris_user_id == null) {
+      db.prepare('UPDATE employees SET hris_user_id = ? WHERE id = ?').run(id, emp.id);
+      emp = getEmployee(emp.id);
+    }
+  }
+  return emp;
+}
+
+/** Finds the tracker employee for an HRIS user or creates one. */
+export function employeeForHrisUser({ id, email, name }) {
+  let emp = findEmployeeForHrisUser({ id, email });
+  if (!emp) {
+    const created = createEmployee({ name: name || email || `Karyawan HRIS ${id}`, email });
+    db.prepare('UPDATE employees SET hris_user_id = ? WHERE id = ?').run(id, created.id);
+    emp = getEmployee(created.id);
+  }
+  return emp;
 }
 
 // ---- Users (dashboard accounts) ----

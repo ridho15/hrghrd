@@ -3,6 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, normalize, extname, sep } from 'node:path';
 import {
@@ -12,6 +13,10 @@ import {
   trackedSeconds, hasOverlappingTimesheet, createTimesheet, listTimesheetsByEmployee,
   listTimesheets, reviewTimesheet, pendingTimesheetCount,
   createUser, listUsers, deleteUser,
+  createDevice, getDevice, getDeviceByCode, listDevices, updateDevice, setDeviceActive,
+  regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession, deviceEmployeeAt,
+  endDeviceSession, endEmployeeDeviceSessions, startDeviceSession, employeeForHrisUser,
+  findEmployeeForHrisUser,
 } from './db.mjs';
 import {
   login, logout, hasRole, rateLimited, clientIp, authAgent, purgeUserSessions,
@@ -60,7 +65,7 @@ function send(res, status, body, headers = {}) {
   res.end(data);
 }
 
-async function readJson(req, limit = 64 * 1024) {
+async function readRaw(req, limit = 64 * 1024) {
   const chunks = [];
   let size = 0;
   for await (const c of req) {
@@ -68,12 +73,62 @@ async function readJson(req, limit = 64 * 1024) {
     if (size > limit) throw new HttpError(413, 'payload too large');
     chunks.push(c);
   }
-  if (!chunks.length) return {};
+  return Buffer.concat(chunks);
+}
+
+function parseJsonObject(buf) {
+  if (!buf.length) return {};
   let v;
-  try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  try { v = JSON.parse(buf.toString('utf8')); }
   catch { throw bad('invalid JSON'); }
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('JSON body must be an object');
   return v;
+}
+
+async function readJson(req, limit = 64 * 1024) {
+  return parseJsonObject(await readRaw(req, limit));
+}
+
+// ---- HRIS integration (signed webhook) ----
+// HRIS signs `${timestamp}.${rawBody}` with HMAC-SHA256 using HRIS_WEBHOOK_SECRET and
+// sends X-HRG-Timestamp (unix seconds) + X-HRG-Signature (hex). 5-minute replay window.
+const HRIS_SECRET = process.env.HRIS_WEBHOOK_SECRET || '';
+function verifyHrisSignature(req, raw) {
+  const ts = Number(req.headers['x-hrg-timestamp']);
+  const sig = String(req.headers['x-hrg-signature'] || '');
+  if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false;
+  if (!/^[0-9a-f]{64}$/.test(sig)) return false;
+  const expected = createHmac('sha256', HRIS_SECRET).update(`${ts}.`).update(raw).digest();
+  return timingSafeEqual(expected, Buffer.from(sig, 'hex'));
+}
+
+function eventInstant(v) {
+  const t = v == null ? Date.now() : Date.parse(v);
+  if (!Number.isFinite(t)) throw bad('at must be an ISO timestamp');
+  if (t > Date.now() + 5 * 60 * 1000 || t < Date.now() - 7 * 86400 * 1000) throw bad('at out of range');
+  return new Date(Math.min(t, Date.now())).toISOString();
+}
+
+function kioskOpenUrl(device) {
+  if (!device.kiosk_url) return null;
+  try {
+    const u = new URL(device.kiosk_url);
+    u.searchParams.set('device', device.code);
+    return u.toString();
+  } catch { return null; }
+}
+
+function deviceView(d) {
+  return d && { ...d, kiosk_open_url: kioskOpenUrl(d) };
+}
+
+function validKioskUrl(v) {
+  const s = optStr(v, 300, 'kiosk_url');
+  if (!s) return null;
+  let u;
+  try { u = new URL(s); } catch { throw bad('Alamat kiosk HRIS tidak valid'); }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw bad('Alamat kiosk HRIS harus http(s)');
+  return u.toString();
 }
 
 // ---- Small validators ----
@@ -199,10 +254,75 @@ const handler = async (req, res) => {
 
     if (path === '/api/health') return send(res, 200, { ok: true });
 
-    // ---------- Agent API (per-employee token) ----------
+    // ---------- HRIS attendance events (signed) ----------
+    if (path === '/api/integration/hris/attendance' && method === 'POST') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const raw = await readRaw(req, 16 * 1024);
+      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      const b = parseJsonObject(raw);
+      const event = b.event;
+      if (event !== 'check_in' && event !== 'check_out') throw bad('event must be check_in or check_out');
+      const u = b.user || {};
+      if (!Number.isInteger(u.id) || u.id <= 0) throw bad('user.id required');
+      const email = optStr(u.email, 120, 'user.email');
+      const name = optStr(u.name, 100, 'user.name');
+      const at = eventInstant(b.at);
+      const code = b.device_code == null ? null : String(b.device_code).trim().toUpperCase();
+      if (code && !/^[A-Z0-9]{4,16}$/.test(code)) throw bad('device_code format');
+
+      if (event === 'check_out') {
+        const existing = findEmployeeForHrisUser({ id: u.id, email });
+        const ended = existing ? endEmployeeDeviceSessions(existing.id, at) : 0;
+        return send(res, 200, { ok: true, ended });
+      }
+      if (!code) return send(res, 200, { ok: true, ignored: 'no_device' });
+      const device = getDeviceByCode(code);
+      if (!device) return send(res, 200, { ok: true, ignored: 'unknown_device' });
+      const emp = employeeForHrisUser({ id: u.id, email, name });
+      if (!emp.active) return send(res, 200, { ok: true, ignored: 'employee_inactive' });
+      const { changed } = startDeviceSession(device.id, emp.id, at);
+      return send(res, 200, { ok: true, changed, employee_id: emp.id, device: device.label });
+    }
+
+    // ---------- Agent API (employee token or shared-computer token) ----------
     if (path.startsWith('/api/agent/')) {
-      const emp = authAgent(req);
-      if (!emp) return send(res, 401, { error: 'invalid agent token' });
+      const who = authAgent(req);
+      if (!who) return send(res, 401, { error: 'invalid agent token' });
+
+      if (who.device) {
+        const device = who.device;
+        if (path === '/api/agent/heartbeat' && method === 'POST') {
+          const b = await readJson(req);
+          const hb = {
+            hostname: typeof b.hostname === 'string' ? b.hostname.slice(0, 64) : null,
+            agent_version: typeof b.agent_version === 'string' ? b.agent_version.slice(0, 32) : null,
+            paused: b.paused === true,
+          };
+          recordDeviceHeartbeat(device.id, hb);
+          const session = currentDeviceSession(device.id);
+          const current = session && session.active ? session : null;
+          if (current) recordHeartbeat(current.employee_id, hb);
+          return send(res, 200, {
+            ok: true, mode: 'device',
+            employee: current ? current.name : null,
+            employee_id: current ? current.employee_id : null,
+            device: { code: device.code, label: device.label },
+            kiosk_url: kioskOpenUrl(device),
+          });
+        }
+        if (path === '/api/agent/activity' && method === 'POST') {
+          const b = await readJson(req);
+          const iv = validateInterval(b);
+          const empId = deviceEmployeeAt(device.id, iv.started_at);
+          // Nobody checked in on this computer at that time: nothing is stored.
+          if (!empId) return send(res, 200, { ok: true, dropped: 'no_session' });
+          const { id, duplicate } = recordInterval(empId, iv);
+          return send(res, duplicate ? 200 : 201, { ok: true, duplicate, interval_id: duplicate ? null : id });
+        }
+        return send(res, 403, { error: 'Fitur ini hanya untuk token pribadi karyawan.' });
+      }
+
+      const emp = who.employee;
 
       if (path === '/api/agent/heartbeat' && method === 'POST') {
         const b = await readJson(req);
@@ -211,7 +331,7 @@ const handler = async (req, res) => {
           agent_version: typeof b.agent_version === 'string' ? b.agent_version.slice(0, 32) : null,
           paused: b.paused === true,
         });
-        return send(res, 200, { ok: true, employee: emp.name });
+        return send(res, 200, { ok: true, mode: 'employee', employee: emp.name, employee_id: emp.id });
       }
 
       if (path === '/api/agent/activity' && method === 'POST') {
@@ -287,6 +407,7 @@ const handler = async (req, res) => {
         (path.startsWith('/api/admin/employees') && method !== 'GET') ||
         (path === '/api/admin/categories' && method === 'POST') ||
         (path === '/api/admin/settings' && method === 'POST') ||
+        (path.startsWith('/api/admin/devices') && method !== 'GET') ||
         path.startsWith('/api/admin/users');
       if (adminOnly && !isAdmin) return send(res, 403, { error: 'admin only' });
 
@@ -365,6 +486,33 @@ const handler = async (req, res) => {
       if (mRegen && method === 'POST') {
         if (!getEmployee(Number(mRegen[1]))) return send(res, 404, { error: 'employee not found' });
         return send(res, 200, { employee: regenerateAgentToken(Number(mRegen[1])) });
+      }
+
+      // ---- Shared computers ----
+      if (path === '/api/admin/devices' && method === 'GET') {
+        const devices = listDevices({ includeToken: isAdmin }).map(deviceView);
+        return send(res, 200, { devices, hris_integration: Boolean(HRIS_SECRET) });
+      }
+      if (path === '/api/admin/devices' && method === 'POST') {
+        const b = await readJson(req, 4096);
+        const label = optStr(b.label, 80, 'label');
+        if (!label) throw bad('Nama komputer wajib diisi');
+        return send(res, 201, { device: deviceView(createDevice({ label, kiosk_url: validKioskUrl(b.kiosk_url) })) });
+      }
+      const mDev = /^\/api\/admin\/devices\/(\d+)(?:\/(active|regenerate-token|release))?$/.exec(path);
+      if (mDev && method === 'POST') {
+        const id = Number(mDev[1]);
+        if (!getDevice(id)) return send(res, 404, { error: 'device not found' });
+        const b = await readJson(req, 4096);
+        if (mDev[2] === 'active') return send(res, 200, { device: deviceView(setDeviceActive(id, b.active === true)) });
+        if (mDev[2] === 'regenerate-token') return send(res, 200, { device: deviceView(regenerateDeviceToken(id)) });
+        if (mDev[2] === 'release') {
+          endDeviceSession(id, new Date().toISOString());
+          return send(res, 200, { device: deviceView(getDevice(id, { includeToken: true })) });
+        }
+        const label = optStr(b.label, 80, 'label');
+        if (!label) throw bad('Nama komputer wajib diisi');
+        return send(res, 200, { device: deviceView(updateDevice(id, { label, kiosk_url: validKioskUrl(b.kiosk_url) })) });
       }
 
       const mTimeline = /^\/api\/admin\/employees\/(\d+)\/timeline$/.exec(path);
