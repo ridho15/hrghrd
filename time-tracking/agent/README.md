@@ -11,11 +11,26 @@ It never logs keystroke contents, passwords, or screenshots. The tray icon is
 always visible; the employee can open the status window (today's totals), pause,
 or quit at any time.
 
-## One-click installer (recommended)
+## Single exe, no installer (simplest)
+
+`HrgTracker.exe` alone is enough. Give the same file to every employee:
+
+1. Double-click `HrgTracker.exe`. If SmartScreen shows "Windows protected your PC",
+   click **More info** then **Run anyway** (the exe is not code-signed yet).
+2. Enter the **Server URL** and the employee's **Agent Token** (from the dashboard).
+   The agent checks both against the server before continuing.
+3. It copies itself to `%LOCALAPPDATA%\HrgTracker` (no admin rights), writes
+   `appsettings.json` there, starts from there and registers autostart. The
+   consent dialog follows; the tray icon then stays visible.
+
+Opening the downloaded exe again later just starts the installed copy. To
+remove: tray menu, untick autostart, quit, then delete `%LOCALAPPDATA%\HrgTracker`.
+
+## One-click installer
 
 **GitHub Actions builds it for you** (no Windows machine needed):
 
-1. Repo **Actions** tab → **Time Tracking: Agent & Installer** → latest run.
+1. Repo **Actions** tab → **Build Agent & Installer** → latest run.
 2. Download the **`HrgTracker-Setup`** artifact (zip with `HrgTracker-Setup-<ver>.exe`).
 3. Give the `.exe` to employees. Running it:
    - installs per-user to `%LOCALAPPDATA%\HrgTracker` (no admin rights),
@@ -92,6 +107,7 @@ the server. Unsent intervals are kept in `%LOCALAPPDATA%\HrgTracker\pending.json
 | `ApiClient.cs` | HTTP to the backend (Sent / Retry / Drop) |
 | `OfflineQueue.cs` | durable, single-flight retry queue |
 | `StatusForm.cs` | visible status window |
+| `SetupForm.cs` | first-run setup when started without the installer (server URL + token, per-user install) |
 | `Autostart.cs` | per-user HKCU Run entry |
 | `Config.cs` | install settings + per-user state |
 | `installer/HrgTracker.iss` | Inno Setup one-click installer |

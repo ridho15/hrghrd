@@ -9,7 +9,7 @@
     <AssemblyName>HrgTracker</AssemblyName>
     <RootNamespace>HrgAgent</RootNamespace>
     <!-- Single source of truth for the version (the installer workflow reads it). -->
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Company>HRG HRD</Company>
