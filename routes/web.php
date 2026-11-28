@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminNotificationController;
+use App\Http\Controllers\AttendanceBulkController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
@@ -117,6 +119,15 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/payroll/adjustment',[PayrollController::class,'adjustment'])->name('payroll.adjustment');
     Route::post('/payroll/reset',[PayrollController::class,'reset'])->name('payroll.reset');
     Route::get('/payroll/export',[PayrollController::class,'export'])->name('payroll.export');
+
+    // Koreksi presensi massal per cabang per tanggal
+    Route::get('/attendance-bulk', [AttendanceBulkController::class, 'index'])->name('attendance.bulk');
+    Route::post('/attendance-bulk', [AttendanceBulkController::class, 'store'])->name('attendance.bulk.store');
+
+    // Notifikasi admin (perangkat terkunci, lupa absen pulang)
+    Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read-all', [AdminNotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('/notifications/{id}/read', [AdminNotificationController::class, 'read'])->name('notifications.read');
 
     // Lembur per hari + aturan tarif per cabang/jabatan
     Route::get('/overtime', [OvertimeController::class, 'index'])->name('overtime.index');

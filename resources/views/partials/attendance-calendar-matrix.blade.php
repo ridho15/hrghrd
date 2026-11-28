@@ -613,8 +613,8 @@
                         <div class="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80 space-y-2">
                             <div class="flex items-center justify-between">
                                 <span class="font-bold text-emerald-950 uppercase tracking-wider text-[10px]">Realisasi Kehadiran:</span>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {{ $att->status === 'present' ? 'bg-emerald-100 text-emerald-800' : ($att->status === 'late' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
-                                    {{ $att->status === 'present' ? 'Hadir Tepat Waktu' : ($att->status === 'late' ? 'Terlambat (' . ($att->late_units * 15) . 'm)' : 'Alfa') }}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {{ \App\Support\AttendanceStatus::tone($att->status) }}">
+                                    {{ \App\Support\AttendanceStatus::label($att->status, (int) $att->late_units) }}
                                 </span>
                             </div>
                             <div class="grid grid-cols-2 gap-2 text-[11px]">

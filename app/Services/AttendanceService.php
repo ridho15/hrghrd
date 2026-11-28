@@ -318,7 +318,7 @@ final class AttendanceService
                         $overtime = 0;
                     }
                     if (! $isFlexible && $maxDailyOvertime > 0 && $rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas harian, dibatasi ke ' . $maxDailyOvertime . ' menit';
+                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit), dibatasi ke ' . $maxDailyOvertime . ' menit';
                     }
 
                     $attendance->update([
@@ -337,6 +337,10 @@ final class AttendanceService
             // Setelah presensi tersimpan: beri tahu Time Tracking (komputer bersama).
             app(TimeTrackingNotifier::class)->attendance($user, $action, $input['kiosk_device'] ?? null);
         } catch (ValidationException $e) {
+            // Setelah rollback: beri tahu admin bila ditolak karena perangkat berbeda.
+            if (str_starts_with((string) ($e->errors()['attendance'][0] ?? ''), 'Perangkat berbeda') && $user instanceof User && $user->device_hash) {
+                \App\Support\AdminNotifier::deviceLocked($user, $action === 'in' ? 'absen masuk' : 'absen pulang');
+            }
             $shift = Shift::find($shiftId);
             $branch = $shift ? Branch::find($shift->branch_id) : null;
             $distance = $branch && isset($input['latitude'], $input['longitude'])
@@ -430,7 +434,7 @@ final class AttendanceService
                     $extra = max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes($claimed, false));
                     [$overtime, $rawOvertime, $maxDailyOvertime] = self::overtimeFromExtra($shift, $extra);
                     if ($maxDailyOvertime > 0 && $rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas harian, dibatasi ke ' . $maxDailyOvertime . ' menit';
+                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit), dibatasi ke ' . $maxDailyOvertime . ' menit';
                     }
 
                     $attendance->update([

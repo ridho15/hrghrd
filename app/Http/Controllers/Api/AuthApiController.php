@@ -158,6 +158,17 @@ class AuthApiController extends Controller
             ], 409);
         }
 
+        // Akun yang sudah terikat ke satu perangkat tidak bisa memindahkan dirinya
+        // sendiri ke perangkat lain; admin harus mereset (admin mendapat notifikasi).
+        if ($user->device_hash && ! hash_equals($user->device_hash, $hashedDeviceHash)) {
+            \App\Support\AdminNotifier::deviceLocked($user, 'mendaftarkan perangkat baru');
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda terikat ke perangkat lain. Admin sudah diberi tahu; minta admin mereset perangkat.',
+            ], 409);
+        }
+
         $user->update(['device_hash' => $hashedDeviceHash]);
 
         return response()->json([
