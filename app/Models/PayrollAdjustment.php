@@ -14,6 +14,9 @@ class PayrollAdjustment extends Model
         'user_id',
         'month',
         'amount',
+        'category',
+        'branch_id',
+        'event_date',
         'reason',
         'created_by',
     ];

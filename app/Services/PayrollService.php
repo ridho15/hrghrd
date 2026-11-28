@@ -11,6 +11,7 @@ use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Models\Shift;
 use App\Models\User;
+use App\Support\AdjustmentCategory;
 use App\Support\Audit;
 use App\Support\PayrollPeriod;
 use Illuminate\Support\Facades\DB;
@@ -241,10 +242,14 @@ class PayrollService
         abort_if(PayrollRun::where('branch_id', $employee->branch_id)->where('month', $data['month'])
             ->where('status', '!=', 'draft')->exists(), 409, 'Periode telah disetujui.');
 
+        $category = $data['category'] ?? null;
         $adjustment = PayrollAdjustment::create([
             'user_id' => $data['user_id'],
             'month' => $data['month'],
-            'amount' => $data['amount'],
+            'amount' => $category ? AdjustmentCategory::signed($category, (int) $data['amount']) : $data['amount'],
+            'category' => $category,
+            'branch_id' => $category === 'backup' ? ($data['branch_id'] ?? null) : null,
+            'event_date' => $data['event_date'] ?? null,
             'reason' => $data['reason'],
             'created_by' => $creator->id,
         ]);

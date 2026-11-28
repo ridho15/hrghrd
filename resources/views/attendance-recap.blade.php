@@ -74,5 +74,28 @@
             </tbody>
         </table>
     </div>
+
+    @if(!empty($recap['backups']))
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto" aria-labelledby="backup-title">
+            <h2 id="backup-title" class="text-base font-bold text-slate-900 m-0 px-4 pt-4">Backup dari cabang lain</h2>
+            <p class="text-xs text-slate-500 px-4 mt-1">Dicatat untuk cabang ini; gajinya dibayar lewat payroll cabang asal.</p>
+            <table class="w-full text-left text-xs text-slate-700 mt-2">
+                <thead class="bg-slate-50 text-[11px] font-extrabold uppercase text-slate-500">
+                    <tr><th scope="col" class="py-2 px-4">Nama</th><th scope="col" class="py-2 px-3">Cabang asal</th><th scope="col" class="py-2 px-3 text-center">Hari masuk di sini</th><th scope="col" class="py-2 px-3 text-center">Lembur (jam)</th><th scope="col" class="py-2 px-3 text-right">Tunjangan backup</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach($recap['backups'] as $b)
+                        <tr>
+                            <th scope="row" class="py-2 px-4 font-bold text-slate-900">{{ $b['name'] }}</th>
+                            <td class="py-2 px-3">{{ $b['home_branch'] }}</td>
+                            <td class="py-2 px-3 text-center tabular-nums">{{ $b['days'] }}</td>
+                            <td class="py-2 px-3 text-center tabular-nums">{{ $b['overtime_hours'] }}</td>
+                            <td class="py-2 px-3 text-right tabular-nums">Rp{{ number_format($b['allowance'], 0, ',', '.') }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
 </div>
 @endsection

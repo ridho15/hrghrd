@@ -157,8 +157,15 @@
                     @if(max(0, $detail['manual_total']) > 0)
                         <div class="flex items-center justify-between">
                             <div>
-                                <span class="text-slate-800 font-medium block">Bonus & Insentif Operasional</span>
-                                <span class="text-[10px] text-slate-400">Koreksi manual disetujui</span>
+                                <span class="text-slate-800 font-medium block">Tunjangan & Insentif</span>
+                                <span class="text-[10px] text-slate-400">
+                                    @php $cats = array_filter($detail['adjustments_by_category'] ?? [], fn ($v) => $v > 0); @endphp
+                                    @if($cats)
+                                        {{ implode(', ', array_map(fn ($k, $v) => \App\Support\AdjustmentCategory::label($k, $v) . ' Rp' . number_format($v, 0, ',', '.'), array_keys($cats), $cats)) }}
+                                    @else
+                                        Koreksi manual disetujui
+                                    @endif
+                                </span>
                             </div>
                             <strong class="text-emerald-800 tabular-nums font-bold">+ Rp{{ number_format(max(0, $detail['manual_total']), 0, ',', '.') }}</strong>
                         </div>

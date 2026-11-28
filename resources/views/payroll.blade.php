@@ -250,6 +250,30 @@
                     </div>
 
                     <div>
+                        <label for="adj-category" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kategori</label>
+                        <select id="adj-category" name="category" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
+                            @foreach(\App\Support\AdjustmentCategory::LABELS as $key => $text)
+                                <option value="{{ $key }}" @selected(old('category', 'lainnya') === $key)>{{ $text }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="adj-branch" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Cabang tujuan <span class="normal-case font-medium text-slate-400">(untuk backup)</span></label>
+                        <select id="adj-branch" name="branch_id" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
+                            <option value="">-</option>
+                            @foreach($branches as $b)
+                                @if($b->id !== $branchId)<option value="{{ $b->id }}" @selected((int) old('branch_id') === $b->id)>{{ $b->name }}</option>@endif
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="adj-date" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tanggal kejadian</label>
+                        <input id="adj-date" type="date" name="event_date" value="{{ old('event_date') }}" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
+                    </div>
+
+                    <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Jumlah (+ / − Rp)</label>
                         <input type="number" name="amount" required placeholder="Contoh: 150000 atau -50000" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
                     </div>

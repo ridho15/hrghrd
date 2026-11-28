@@ -132,9 +132,15 @@ final class PayrollCalculator
         $adjustments = DB::table('payroll_adjustments')
             ->where('user_id', $employee->id)
             ->where('month', $month)
-            ->get(['id', 'amount', 'reason'])
+            ->get(['id', 'amount', 'reason', 'category', 'branch_id', 'event_date'])
             ->map(fn ($item) => (array) $item)
             ->toArray();
+        // Rekap per kategori (transport, backup, insentif, bonus, kasbon, lainnya).
+        $allowanceByCategory = [];
+        foreach ($adjustments as $adj) {
+            $key = $adj['category'] ?? ((int) $adj['amount'] < 0 ? 'kasbon' : 'bonus');
+            $allowanceByCategory[$key] = ($allowanceByCategory[$key] ?? 0) + (int) $adj['amount'];
+        }
         $manual = array_sum(array_column($adjustments, 'amount'));
         // Dihitung per baris penyesuaian (bukan dari netto manual_total), supaya
         // bonus dan kasbon di bulan yang sama tidak saling menutupi di slip gaji
@@ -176,6 +182,7 @@ final class PayrollCalculator
             'overtime_rate_per_unit'=>Rules::int('overtime_rate_per_unit'),
             'adjustments'=>$adjustments, 'manual_total'=>$manual,
             'bonus_total'=>$bonusTotal, 'kasbon_total'=>$kasbonTotal,
+            'adjustments_by_category'=>$allowanceByCategory,
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
             'late_penalty_enabled'=>$latePenaltyEnabled,
             'training'=>$training,
