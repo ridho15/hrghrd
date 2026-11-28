@@ -1208,12 +1208,7 @@ class AdminController extends Controller
 
     private function times(array $data): array
     {
-        $start = Carbon::parse($data['date'] . ' ' . $data['start_time'], 'Asia/Jakarta');
-        $end = Carbon::parse($data['date'] . ' ' . $data['end_time'], 'Asia/Jakarta');
-        if ($end->lte($start)) {
-            $end->addDay();
-        }
-        abort_if($end->diffInHours($start) > 24, 422, 'Durasi shift tidak valid.');
+        [$start, $end] = \App\Support\ShiftWindow::resolve($data['date'], $data['start_time'], $data['end_time']);
 
         return [$start->toDateTimeString(), $end->toDateTimeString()];
     }

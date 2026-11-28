@@ -240,6 +240,33 @@ class User extends Authenticatable
         return 'Belum diisi';
     }
 
+    /**
+     * Aktif bekerja pada tanggal tertentu: akun aktif (atau sudah punya tanggal
+     * berhenti setelah tanggal itu), sudah mulai bekerja, dan belum berhenti.
+     */
+    public function isEmployedOn(string $date): bool
+    {
+        $day = substr($date, 0, 10);
+        if ($this->hired_at && $this->hired_at->toDateString() > $day) {
+            return false;
+        }
+        if ($this->ended_at) {
+            return $this->ended_at->toDateString() >= $day;
+        }
+
+        return (bool) $this->active;
+    }
+
+    protected static function booted(): void
+    {
+        // Tanggal berhenti/resign diisi atau dimajukan: hapus jadwal sesudahnya.
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('ended_at') && $user->ended_at) {
+                app(\App\Services\ShiftService::class)->removeAfterEmployment($user);
+            }
+        });
+    }
+
     public function isOfficeSchedule(): bool
     {
         return ($this->schedule_type ?? 'shift') === 'office_hours';

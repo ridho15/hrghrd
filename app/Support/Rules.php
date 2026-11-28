@@ -24,6 +24,7 @@ final class Rules
         'office_start_time' => '09:00',
         'office_end_time' => '18:00',
         'office_work_days' => '1,2,3,4,5',
+        'shift_max_hours' => '12', // Batas durasi satu shift; lebih dari ini ditolak sebagai salah input
     ];
 
     public static function get(string $key): string
