@@ -18,11 +18,15 @@ class Branch extends Model
         'radius_m',
         'qr_secret',
         'active',
+        'is_test',
+        'late_penalty_enabled',
     ];
 
     protected function casts(): array
     {
         return [
+            'is_test' => 'boolean',
+            'late_penalty_enabled' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'radius_m' => 'integer',

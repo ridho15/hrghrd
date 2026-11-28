@@ -146,7 +146,7 @@ final class PayrollCalculator
         $late = $lateUnits * Rules::int('late_penalty_per_unit');
         $overtime = $totalOvertimePay;
 
-        return [
+        $breakdown = [
             'monthly_salary'=>(int)$employee->base_salary,
             'period_start'=>$first->toDateString(), 'period_end'=>$last->toDateString(), 'period_days'=>$periodDays,
             'calendar_days'=>$days, 'daily_divisor'=>$dailyDivisor,
@@ -164,5 +164,16 @@ final class PayrollCalculator
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
             'net'=>$base-$unpaid-$late+$overtime+$manual,
         ];
+
+        // Sudah dibayar di luar sistem: rincian tetap terlihat, nominal tidak dihitung lagi.
+        $outside = DB::table('payroll_exclusions')->where('user_id', $employee->id)->where('month', $month)->first();
+        if ($outside) {
+            $breakdown['paid_outside'] = ['reason' => $outside->reason, 'amount_paid' => $outside->amount_paid !== null ? (int) $outside->amount_paid : null];
+            foreach (['prorated_base', 'unpaid_deduction', 'late_deduction', 'overtime_pay', 'manual_total', 'bonus_total', 'kasbon_total', 'net'] as $key) {
+                $breakdown[$key] = 0;
+            }
+        }
+
+        return $breakdown;
     }
 }

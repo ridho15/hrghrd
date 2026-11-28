@@ -56,6 +56,7 @@ class PersonUpdateRequest extends FormRequest
             'active' => 'required|boolean',
             'password' => 'nullable|string|min:8',
             'reset_device' => 'nullable|boolean',
+            'is_test' => 'sometimes|boolean',
         ];
     }
 

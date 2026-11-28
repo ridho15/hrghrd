@@ -19,6 +19,8 @@ class BranchUpdateRequest extends FormRequest
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
             'radius_m' => 'required|integer|between:50,1000',
+            'is_test' => 'sometimes|boolean',
+            'late_penalty_enabled' => 'sometimes|boolean',
         ];
     }
 

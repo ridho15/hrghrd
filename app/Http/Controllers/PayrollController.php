@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Payroll\PayrollAdjustmentRequest;
+use App\Http\Requests\Payroll\PayrollPaidOutsideRequest;
 use App\Http\Requests\Payroll\PayrollSelectionRequest;
 use App\Models\Branch;
 use App\Models\PayrollRun;
@@ -23,7 +24,7 @@ class PayrollController extends Controller
     public function index(Request $request, PayrollCalculator $calculator, PayrollService $service)
     {
         $this->admin();
-        $branches = Branch::orderBy('name')->get();
+        $branches = Branch::where('is_test', false)->orderBy('name')->get();
         $month = $request->query('month', PayrollPeriod::current());
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month), 422);
         $currentMonth = PayrollPeriod::current();
@@ -69,6 +70,7 @@ class PayrollController extends Controller
 
         $allBranchEmployees = User::where('branch_id', $branchId)->active()->orderBy('name')->get();
         $blockers = $service->blockers($branchId, $month);
+        $excludedNotes = $service->excludedNotes($branchId);
 
         $summary = [
             'total_base' => 0,
@@ -99,7 +101,7 @@ class PayrollController extends Controller
             }
         }
 
-        return view('payroll', compact('branches', 'branch', 'branchId', 'month', 'periodLabel', 'run', 'lines', 'blockers', 'paginatedEmployees', 'allBranchEmployees', 'summary'));
+        return view('payroll', compact('branches', 'branch', 'branchId', 'month', 'periodLabel', 'run', 'lines', 'blockers', 'excludedNotes', 'paginatedEmployees', 'allBranchEmployees', 'summary'));
     }
 
     public function slip(Request $request, int $userId, PayrollCalculator $calculator)
@@ -189,6 +191,19 @@ class PayrollController extends Controller
         return back()->with('ok', 'Draf penggajian berhasil direset. Sistem menghitung ulang kalkulasi absensi secara dinamis.');
     }
 
+
+    public function paidOutside(PayrollPaidOutsideRequest $request, PayrollService $service)
+    {
+        $data = $request->validated();
+        if (! empty($data['undo'])) {
+            $service->unmarkPaidOutside((int) $data['user_id'], $data['month']);
+
+            return back()->with('ok', 'Tanda dibayar di luar sistem dihapus; gaji dihitung kembali.');
+        }
+        $service->markPaidOutside($data, $request->user());
+
+        return back()->with('ok', 'Ditandai sudah dibayar di luar sistem; gaji periode ini tidak dihitung lagi.');
+    }
 
     public function export(PayrollSelectionRequest $request)
     {

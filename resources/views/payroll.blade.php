@@ -193,6 +193,13 @@
             </div>
         </div>
 
+        @if(!empty($excludedNotes))
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-700" role="note">
+                <strong class="block text-slate-900 mb-1">Tidak ikut payroll cabang ini:</strong>
+                {{ implode('; ', $excludedNotes) }}.
+            </div>
+        @endif
+
         {{-- Banner Peringatan 7-Gate Blockers --}}
         @if($blockers)
             <div class="rounded-2xl bg-amber-50/90 border border-amber-200/90 p-4 text-amber-900 flex items-start gap-3 shadow-xs">
@@ -369,9 +376,14 @@
                                 <span class="text-base font-extrabold text-slate-900 block">
                                     Rp{{ number_format($d['net'], 0, ',', '.') }}
                                 </span>
-                                <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">
-                                    Take Home Pay
-                                </span>
+                                @if(!empty($d['paid_outside']))
+                                    <span class="text-[10px] font-bold text-sky-800 uppercase tracking-wider block">Dibayar di luar sistem</span>
+                                    <span class="text-[11px] text-slate-500 block whitespace-normal max-w-48">{{ $d['paid_outside']['reason'] }}@if($d['paid_outside']['amount_paid'] !== null), Rp{{ number_format($d['paid_outside']['amount_paid'], 0, ',', '.') }}@endif</span>
+                                @else
+                                    <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">
+                                        Take Home Pay
+                                    </span>
+                                @endif
                             </td>
 
                             {{-- Tindakan Buka Slip Resmi --}}
@@ -385,6 +397,26 @@
                                     <span>Buka Slip Resmi</span>
                                     <svg class="w-2.5 h-2.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
                                 </a>
+                                @if(!$run || $run->status === 'draft')
+                                    <details class="mt-2 text-left">
+                                        <summary class="cursor-pointer text-[11px] font-bold text-slate-600 hover:text-slate-900">{{ !empty($d['paid_outside']) ? 'Batalkan tanda bayar luar' : 'Sudah dibayar di luar sistem?' }}</summary>
+                                        <form method="post" action="{{ route('payroll.paid-outside') }}" class="mt-2 space-y-1.5 w-56">
+                                            @csrf
+                                            <input type="hidden" name="user_id" value="{{ $emp->id }}">
+                                            <input type="hidden" name="month" value="{{ $month }}">
+                                            @if(!empty($d['paid_outside']))
+                                                <input type="hidden" name="undo" value="1">
+                                                <button type="submit" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold">Hitung lagi di sistem</button>
+                                            @else
+                                                <label class="sr-only" for="po-reason-{{ $emp->id }}">Keterangan</label>
+                                                <input id="po-reason-{{ $emp->id }}" type="text" name="reason" required minlength="3" maxlength="500" placeholder="Keterangan, misal transfer 25 Nov" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-[11px]">
+                                                <label class="sr-only" for="po-amount-{{ $emp->id }}">Nominal dibayar</label>
+                                                <input id="po-amount-{{ $emp->id }}" type="number" name="amount_paid" min="0" placeholder="Nominal (opsional)" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-[11px]">
+                                                <button type="submit" class="w-full px-2.5 py-1.5 rounded-lg bg-sky-700 text-white text-[11px] font-bold">Tandai sudah dibayar</button>
+                                            @endif
+                                        </form>
+                                    </details>
+                                @endif
                             </td>
                         </tr>
                     @empty

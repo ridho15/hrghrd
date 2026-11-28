@@ -119,6 +119,7 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/payroll/adjustment',[PayrollController::class,'adjustment'])->name('payroll.adjustment');
     Route::post('/payroll/reset',[PayrollController::class,'reset'])->name('payroll.reset');
     Route::get('/payroll/export',[PayrollController::class,'export'])->name('payroll.export');
+    Route::post('/payroll/paid-outside',[PayrollController::class,'paidOutside'])->name('payroll.paid-outside');
 
     // Koreksi presensi massal per cabang per tanggal
     Route::get('/attendance-bulk', [AttendanceBulkController::class, 'index'])->name('attendance.bulk');

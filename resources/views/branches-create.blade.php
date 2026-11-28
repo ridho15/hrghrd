@@ -198,6 +198,20 @@
                 </div>
             </div>
 
+            {{-- Pengaturan payroll cabang --}}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700">
+                    <input type="hidden" name="late_penalty_enabled" value="0">
+                    <input type="checkbox" name="late_penalty_enabled" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('late_penalty_enabled', true))>
+                    <span><strong class="block text-slate-900">Potong denda telat</strong>Matikan bila rekap cabang ini tidak menghitung telat.</span>
+                </label>
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700">
+                    <input type="hidden" name="is_test" value="0">
+                    <input type="checkbox" name="is_test" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('is_test', false))>
+                    <span><strong class="block text-slate-900">Cabang uji (data tes)</strong>Tidak ikut payroll dan rekap presensi.</span>
+                </label>
+            </div>
+
             {{-- Peta Interaktif Penentu Titik Geofence --}}
             <div class="pt-2">
                 <x-map-picker 
