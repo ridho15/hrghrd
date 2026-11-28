@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\OvertimePolicy;
 use App\Support\PayrollPeriod;
 use App\Support\Rules;
 use Carbon\Carbon;
@@ -74,15 +75,48 @@ final class PayrollCalculator
         $totalOvertimeUnits = 0;
         $totalOvertimePay = 0;
 
+        // Lembur per hari yang diinput dan disetujui (overtime_entries).
+        $overtimeEntries = DB::table('overtime_entries')
+            ->where('user_id', $employee->id)->where('status', 'approved')
+            ->whereBetween('date', [$first->toDateString(), $last->toDateString()])
+            ->orderBy('start_at')->get();
+        $entryDates = $overtimeEntries->map(fn ($e) => substr((string) $e->date, 0, 10))->unique()->all();
+        $positionId = isset($employee->position_id) ? (int) $employee->position_id : null;
+        foreach ($overtimeEntries as $entry) {
+            $policy = OvertimePolicy::for($entry->branch_id ? (int) $entry->branch_id : ($employee->branch_id ?? null), $positionId);
+            $minutes = OvertimePolicy::cap((int) $entry->minutes, $policy['max_daily_minutes']);
+            $calc = OvertimePolicy::pay($minutes, (float) $employee->base_salary, $policy);
+            $overtimeSources[] = [
+                'overtime_entry_id' => $entry->id,
+                'date'          => substr((string) $entry->date, 0, 10),
+                'minutes'       => $minutes,
+                'units'         => $calc['units'],
+                'pay'           => $calc['pay'],
+                'description'   => $calc['description'] . ' - ' . $entry->reason,
+            ];
+            $totalOvertimeUnits += $calc['units'];
+            $totalOvertimePay += $calc['pay'];
+            $totalWeightedHours += $calc['weighted_hours'];
+        }
+
+        $shiftById = $shifts->keyBy('id');
         foreach ($attendances as $attendance) {
             if (! in_array($attendance->status, ['absent', 'early_checkout', 'rejected'], true) && $attendance->late_units > 0) {
                 $lateSources[] = ['attendance_id'=>$attendance->id,'units'=>$attendance->late_units];
             }
-            $cappedOvertime = min(Rules::int('overtime_max_daily_minutes'), (int) $attendance->overtime_minutes);
+            $shift = $shiftById->get($attendance->shift_id);
+            $shiftDate = $shift ? substr($shift->start_at, 0, 10) : null;
+            // Hari yang sudah punya input lembur tidak dihitung lagi dari jam pulang.
+            if ($shiftDate !== null && in_array($shiftDate, $entryDates, true)) {
+                continue;
+            }
+            $policy = OvertimePolicy::for($shift?->branch_id ? (int) $shift->branch_id : ($employee->branch_id ?? null), $positionId);
+            $cappedOvertime = OvertimePolicy::cap((int) $attendance->overtime_minutes, $policy['max_daily_minutes']);
             if ($attendance->overtime_approved_by && $cappedOvertime > 0) {
-                $calc = Rules::calculateOvertimePay($cappedOvertime, (float) $employee->base_salary);
+                $calc = OvertimePolicy::pay($cappedOvertime, (float) $employee->base_salary, $policy);
                 $overtimeSources[] = [
                     'attendance_id' => $attendance->id,
+                    'date'          => $shiftDate,
                     'minutes'       => $cappedOvertime,
                     'units'         => $calc['units'],
                     'pay'           => $calc['pay'],

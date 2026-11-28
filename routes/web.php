@@ -7,6 +7,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\Auth\HrGroupAuthController;
 use Illuminate\Support\Facades\Route;
@@ -116,6 +117,15 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/payroll/adjustment',[PayrollController::class,'adjustment'])->name('payroll.adjustment');
     Route::post('/payroll/reset',[PayrollController::class,'reset'])->name('payroll.reset');
     Route::get('/payroll/export',[PayrollController::class,'export'])->name('payroll.export');
+
+    // Lembur per hari + aturan tarif per cabang/jabatan
+    Route::get('/overtime', [OvertimeController::class, 'index'])->name('overtime.index');
+    Route::post('/overtime', [OvertimeController::class, 'store'])->middleware('throttle:60,1')->name('overtime.store');
+    Route::post('/overtime/decide-many', [OvertimeController::class, 'decideMany'])->name('overtime.decide-many');
+    Route::post('/overtime/{id}/decide', [OvertimeController::class, 'decide'])->name('overtime.decide');
+    Route::post('/overtime/{id}/delete', [OvertimeController::class, 'destroy'])->name('overtime.destroy');
+    Route::post('/overtime/rules', [OvertimeController::class, 'storeRule'])->name('overtime.rules.store');
+    Route::post('/overtime/rules/{id}/delete', [OvertimeController::class, 'destroyRule'])->name('overtime.rules.destroy');
 
     // Onboarding Digital (HR Management)
     Route::get('/onboarding', [\App\Http\Controllers\OnboardingController::class, 'index'])->name('onboarding.index');

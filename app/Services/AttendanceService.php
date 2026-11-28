@@ -313,11 +313,12 @@ final class AttendanceService
                     }
 
                     $extra = max(0, (int) $end->diffInMinutes($now, false));
-                    $rawOvertime = max(0, $extra - Rules::int('overtime_threshold_minutes'));
-                    $maxDailyOvertime = Rules::int('overtime_max_daily_minutes');
-                    $overtime = $isFlexible ? 0 : min($maxDailyOvertime, $rawOvertime);
-                    if (! $isFlexible && $rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit / 4 jam), dibatasi ke ' . $maxDailyOvertime . ' menit';
+                    [$overtime, $rawOvertime, $maxDailyOvertime] = self::overtimeFromExtra($shift, $extra);
+                    if ($isFlexible) {
+                        $overtime = 0;
+                    }
+                    if (! $isFlexible && $maxDailyOvertime > 0 && $rawOvertime > $maxDailyOvertime) {
+                        $flags[] = 'Lembur melebihi batas harian, dibatasi ke ' . $maxDailyOvertime . ' menit';
                     }
 
                     $attendance->update([
@@ -360,6 +361,21 @@ final class AttendanceService
 
             throw $e;
         }
+    }
+
+    /**
+     * Lembur dari absen pulang melewati akhir shift, memakai ambang dan batas
+     * harian aturan lembur cabang/jabatan (batas 0 = tanpa batas).
+     *
+     * @return array{0: int, 1: int, 2: int} [menit lembur, menit sebelum batas, batas harian]
+     */
+    public static function overtimeFromExtra(object $shift, int $extra): array
+    {
+        $positionId = $shift->position_id ?? (isset($shift->user_id) ? \App\Models\User::whereKey($shift->user_id)->value('position_id') : null);
+        $policy = \App\Support\OvertimePolicy::for($shift->branch_id ? (int) $shift->branch_id : null, $positionId ? (int) $positionId : null);
+        $raw = max(0, $extra - $policy['threshold_minutes']);
+
+        return [\App\Support\OvertimePolicy::cap($raw, $policy['max_daily_minutes']), $raw, $policy['max_daily_minutes']];
     }
 
     public function reviewException(AttendanceException $ex, User $reviewer, string $decision, string $reviewNote, ?string $actualTime = null): void
@@ -412,11 +428,9 @@ final class AttendanceService
                     }
 
                     $extra = max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes($claimed, false));
-                    $rawOvertime = max(0, $extra - Rules::int('overtime_threshold_minutes'));
-                    $maxDailyOvertime = Rules::int('overtime_max_daily_minutes');
-                    $overtime = min($maxDailyOvertime, $rawOvertime);
-                    if ($rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit / 4 jam), dibatasi ke ' . $maxDailyOvertime . ' menit';
+                    [$overtime, $rawOvertime, $maxDailyOvertime] = self::overtimeFromExtra($shift, $extra);
+                    if ($maxDailyOvertime > 0 && $rawOvertime > $maxDailyOvertime) {
+                        $flags[] = 'Lembur melebihi batas harian, dibatasi ke ' . $maxDailyOvertime . ' menit';
                     }
 
                     $attendance->update([
@@ -493,7 +507,7 @@ final class AttendanceService
             'checkout_at' => $checkout,
             'late_minutes' => $late,
             'late_units' => Rules::lateUnits($late),
-            'overtime_minutes' => min(Rules::int('overtime_max_daily_minutes'), max(0, $extra - Rules::int('overtime_threshold_minutes'))),
+            'overtime_minutes' => self::overtimeFromExtra($shift, $extra)[0],
             'overtime_approved_by' => null,
         ];
 
@@ -551,7 +565,7 @@ final class AttendanceService
             'checkout_at' => $checkout,
             'late_minutes' => $late,
             'late_units' => Rules::lateUnits($late),
-            'overtime_minutes' => min(Rules::int('overtime_max_daily_minutes'), max(0, $extra - Rules::int('overtime_threshold_minutes'))),
+            'overtime_minutes' => self::overtimeFromExtra($shift, $extra)[0],
             'overtime_approved_by' => $extra > 0 ? $admin->id : null,
         ];
 

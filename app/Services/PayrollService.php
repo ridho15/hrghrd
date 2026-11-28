@@ -50,6 +50,12 @@ class PayrollService
             $blockers[] = 'Lembur belum diputuskan';
         }
 
+        if (DB::table('overtime_entries')->join('users', 'users.id', '=', 'overtime_entries.user_id')
+            ->where('users.branch_id', $branchId)->where('overtime_entries.status', 'pending')
+            ->whereBetween('overtime_entries.date', [$first, $last])->exists()) {
+            $blockers[] = 'Input lembur belum diputuskan';
+        }
+
         if (LeaveRequest::whereHas('user', function ($q) use ($branchId) {
             $q->where('branch_id', $branchId);
         })->where('start_date', '<=', $last)->where('end_date', '>=', $first)->where('status', 'pending')->exists()) {
