@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AttendanceBulkController;
+use App\Http\Controllers\AttendanceRecapController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
@@ -111,6 +112,7 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/leave/{id}/delete', [LeaveController::class, 'destroy'])->name('leave.destroy');
     Route::delete('/leave/{id}', [LeaveController::class, 'destroy']);
     Route::get('/leave/{id}/certificate', [LeaveController::class, 'certificate'])->name('leave.certificate');
+    Route::post('/leave/{id}/revise', [LeaveController::class, 'revise'])->name('leave.revise');
     Route::get('/payroll',[PayrollController::class,'index'])->name('payroll.index');
     Route::get('/payroll/slip/{userId}', [PayrollController::class, 'slip'])->name('payroll.slip');
     Route::post('/payroll/generate',[PayrollController::class,'generate'])->name('payroll.generate');
@@ -124,6 +126,10 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     // Koreksi presensi massal per cabang per tanggal
     Route::get('/attendance-bulk', [AttendanceBulkController::class, 'index'])->name('attendance.bulk');
     Route::post('/attendance-bulk', [AttendanceBulkController::class, 'store'])->name('attendance.bulk.store');
+
+    // Rekap presensi per cabang per periode (+ export Excel)
+    Route::get('/attendance-recap', [AttendanceRecapController::class, 'index'])->name('attendance.recap');
+    Route::get('/attendance-recap/export', [AttendanceRecapController::class, 'export'])->name('attendance.recap.export');
 
     // Notifikasi admin (perangkat terkunci, lupa absen pulang)
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');

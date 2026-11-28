@@ -311,6 +311,12 @@
                                         <span class="text-[11px] text-slate-400 block">
                                             {{ $emp->position?->name ?? 'Staf' }} &middot; {{ $d['employed_days'] }}/{{ $d['period_days'] ?? $d['calendar_days'] }} Hari
                                         </span>
+                                        @if(!empty($d['training']))
+                                            <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">Training: Rp{{ number_format($d['training']['allowance'], 0, ',', '.') }} {{ $d['training']['basis'] === 'per_day' ? '/hari masuk' : 'flat' }}</span>
+                                        @endif
+                                        @if(isset($d['late_penalty_enabled']) && ! $d['late_penalty_enabled'] && ($d['late_units'] ?? 0) > 0)
+                                            <span class="block text-[10px] text-slate-400">Denda telat dimatikan untuk cabang ini</span>
+                                        @endif
                                         @if(empty($emp->bank_account_number))
                                             <div class="mt-0.5">
                                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200" title="Nomor rekening bank belum diisi di profil karyawan">

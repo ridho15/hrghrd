@@ -29,11 +29,12 @@ class LeaveStoreRequest extends FormRequest
         return [
             'user_id'           => 'nullable|exists:users,id',
             'original_leave_id' => 'required_if:type,leave_exchange|nullable|exists:leave_requests,id',
-            'type'              => 'required|in:leave,unpaid_leave,sick,day_off,leave_exchange',
+            'type'              => 'required|in:leave,izin,unpaid_leave,sick,day_off,leave_exchange',
             'start_date'        => 'required|date',
             'end_date'          => 'required|date|after_or_equal:start_date',
             'reason'            => 'required|string|min:10|max:1000',
-            'certificate'       => 'required_if:type,sick|nullable|file|max:5120|mimes:pdf,jpg,jpeg,png',
+            // Sakit tanpa surat boleh diajukan, tetapi dihitung Alfa (tidak dibayar) saat ditinjau.
+            'certificate'       => 'nullable|file|max:5120|mimes:pdf,jpg,jpeg,png',
         ];
     }
 

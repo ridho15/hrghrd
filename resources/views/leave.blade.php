@@ -118,6 +118,7 @@
 
                             $typeMeta = match($r->type) {
                                 'sick' => ['label' => 'Izin Sakit', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
+                                'izin' => ['label' => 'Izin', 'class' => 'bg-teal-50 text-teal-800 border-teal-200'],
                                 'unpaid_leave' => ['label' => 'Cuti Unpaid', 'class' => 'bg-slate-100 text-slate-700 border-slate-300'],
                                 'day_off' => ['label' => 'Hari Libur', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
                                 'leave_exchange' => ['label' => 'Ganti Cuti', 'class' => 'bg-sky-50 text-sky-700 border-sky-200'],
@@ -282,6 +283,7 @@
 
                     $typeMeta = match($r->type) {
                         'sick' => ['label' => 'Izin Sakit', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
+                                'izin' => ['label' => 'Izin', 'class' => 'bg-teal-50 text-teal-800 border-teal-200'],
                         'unpaid_leave' => ['label' => 'Cuti Unpaid', 'class' => 'bg-slate-100 text-slate-700 border-slate-300'],
                         'day_off' => ['label' => 'Hari Libur', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
                         'leave_exchange' => ['label' => 'Ganti Cuti', 'class' => 'bg-sky-50 text-sky-700 border-sky-200'],

@@ -165,6 +165,22 @@
                     @enderror
                 </div>
 
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="employment_status" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Status kepegawaian</label>
+                        <select id="employment_status" name="employment_status" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold">
+                            @foreach(['active' => 'Aktif', 'permanent' => 'Tetap', 'training' => 'Training', 'candidate' => 'Kandidat'] as $val => $text)
+                                <option value="{{ $val }}" @selected(old('employment_status', $person->employment_status ?? 'active') === $val)>{{ $text }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="training_allowance" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Uang training (Rp)</label>
+                        <input id="training_allowance" type="number" min="0" step="1000" name="training_allowance" value="{{ old('training_allowance', $person->training_allowance) }}" placeholder="{{ \App\Support\Rules::int('training_allowance_default') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold tabular-nums">
+                        <p class="text-[11px] text-slate-400 mt-1">Dipakai bila status Training; menggantikan gaji pokok.</p>
+                    </div>
+                </div>
+
                 <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700">
                     <input type="hidden" name="is_test" value="0">
                     <input type="checkbox" name="is_test" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('is_test', $person->is_test ?? false))>

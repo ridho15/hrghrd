@@ -238,6 +238,7 @@ class AttendanceController extends Controller
             ->orderBy('start_at');
 
         $shifts = $shiftsQuery->get();
+        \App\Support\LeaveLookup::preload($shifts->pluck('user_id')->filter()->unique()->all());
         $groupedShifts = $shifts->groupBy(fn ($s) => $s->start_at->toDateString());
 
         $attendanceSummaryByDate = [];
@@ -278,7 +279,10 @@ class AttendanceController extends Controller
                         $onDutyCount++;
                     }
                 } else {
-                    if ($s->end_at && Carbon::parse($s->end_at, 'Asia/Jakarta')->isPast()) {
+                    // Draf dan hari cuti/izin/sakit yang disetujui bukan Alfa.
+                    if ($s->end_at && Carbon::parse($s->end_at, 'Asia/Jakarta')->isPast()
+                        && ($s->status ?? 'approved') === 'approved'
+                        && ! ($s->user_id && \App\Support\LeaveLookup::on((int) $s->user_id, substr((string) $s->start_at, 0, 10)))) {
                         $absentCount++;
                     }
                 }

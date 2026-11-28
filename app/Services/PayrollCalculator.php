@@ -143,7 +143,22 @@ final class PayrollCalculator
         $kasbonTotal = abs(array_sum(array_filter(array_column($adjustments, 'amount'), fn ($a) => $a < 0)));
         $base = ($employedDays >= $periodDays) ? (int) $employee->base_salary : (int) round($daily * $employedDays);
         $unpaid = (int) round($daily * count($unpaidDates));
-        $late = $lateUnits * Rules::int('late_penalty_per_unit');
+        // Denda telat bisa dimatikan per cabang (rekap manual sebagian cabang tidak menghitung telat).
+        $latePenaltyEnabled = ! isset($employee->branch_id)
+            || (bool) (DB::table('branches')->where('id', $employee->branch_id)->value('late_penalty_enabled') ?? true);
+        $late = $latePenaltyEnabled ? $lateUnits * Rules::int('late_penalty_per_unit') : 0;
+
+        // Karyawan training: uang training flat menggantikan gaji pokok, tanpa potongan alfa/telat.
+        $training = null;
+        if (($employee->employment_status ?? null) === 'training') {
+            $allowance = (int) ($employee->training_allowance ?? Rules::int('training_allowance_default'));
+            $presentDays = $attendances->whereIn('status', ['present', 'late', 'corrected', 'early_checkout'])->count();
+            $perDay = Rules::get('training_allowance_basis') === 'per_day';
+            $base = $perDay ? $allowance * $presentDays : $allowance;
+            $unpaid = 0;
+            $late = 0;
+            $training = ['allowance' => $allowance, 'basis' => $perDay ? 'per_day' : 'per_period', 'present_days' => $presentDays];
+        }
         $overtime = $totalOvertimePay;
 
         $breakdown = [
@@ -162,6 +177,8 @@ final class PayrollCalculator
             'adjustments'=>$adjustments, 'manual_total'=>$manual,
             'bonus_total'=>$bonusTotal, 'kasbon_total'=>$kasbonTotal,
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
+            'late_penalty_enabled'=>$latePenaltyEnabled,
+            'training'=>$training,
             'net'=>$base-$unpaid-$late+$overtime+$manual,
         ];
 

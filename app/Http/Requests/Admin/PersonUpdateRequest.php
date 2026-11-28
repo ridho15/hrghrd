@@ -57,6 +57,8 @@ class PersonUpdateRequest extends FormRequest
             'password' => 'nullable|string|min:8',
             'reset_device' => 'nullable|boolean',
             'is_test' => 'sometimes|boolean',
+            'employment_status' => 'sometimes|in:active,permanent,candidate,training',
+            'training_allowance' => 'nullable|integer|min:0|max:100000000',
         ];
     }
 

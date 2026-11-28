@@ -138,9 +138,10 @@
                         onchange="toggleCertificateRequirement(this.value)"
                         class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all cursor-pointer @error('type') border-rose-300 bg-rose-50/50 @enderror"
                     >
-                        <option value="leave" @selected(old('type') === 'leave')>Cuti Tahunan / Izin Biasa</option>
+                        <option value="leave" @selected(old('type') === 'leave')>Cuti Tahunan</option>
+                        <option value="izin" @selected(old('type') === 'izin')>Izin</option>
                         <option value="unpaid_leave" @selected(old('type') === 'unpaid_leave')>Cuti Tidak Berbayar (Unpaid Leave)</option>
-                        <option value="sick" @selected(old('type') === 'sick')>Izin Sakit (Wajib Surat Dokter)</option>
+                        <option value="sick" @selected(old('type') === 'sick')>Sakit (dengan atau tanpa surat dokter)</option>
                         @if(\App\Support\Access::manager())
                             <option value="day_off" @selected(old('type') === 'day_off')>Pengajuan Hari Libur (Day Off)</option>
                             <option value="leave_exchange" @selected(old('type') === 'leave_exchange')>Pergantian Tanggal Cuti (Reschedule)</option>
@@ -375,9 +376,9 @@
         if (type === 'sick') {
             if (certCard) certCard.classList.remove('hidden');
             if (exchangeCard) exchangeCard.classList.add('hidden');
-            if (star) star.classList.remove('hidden');
-            if (desc) desc.textContent = 'Surat keterangan sakit dari dokter wajib dilampirkan untuk jenis sakit (Maks. 5 MB).';
-            if (fileInput) fileInput.required = true;
+            if (star) star.classList.add('hidden');
+            if (desc) desc.textContent = 'Dengan surat dokter: dibayar maksimal {{ \App\Support\Rules::int('sick_paid_days_per_case') }} hari kerja per kejadian. Tanpa surat: dihitung Alfa (Maks. 5 MB).';
+            if (fileInput) fileInput.required = false;
             if (origSelect) origSelect.required = false;
         } else if (type === 'leave_exchange') {
             if (certCard) certCard.classList.add('hidden');

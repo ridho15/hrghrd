@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Leave\LeaveReviseRequest;
 use App\Http\Requests\Leave\LeaveReviewRequest;
 use App\Http\Requests\Leave\LeaveStoreRequest;
 use App\Models\LeaveRequest;
@@ -105,7 +106,9 @@ class LeaveController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('leave-show', compact('leave', 'affectedShifts', 'branchPeers'));
+        $balance = app(LeaveService::class)->balance($leave);
+
+        return view('leave-show', compact('leave', 'affectedShifts', 'branchPeers', 'balance'));
     }
 
     public function store(LeaveStoreRequest $request, LeaveService $service)
@@ -130,6 +133,15 @@ class LeaveController extends Controller
         );
 
         return redirect()->route('leave.show', $leave->id)->with('ok', 'Keputusan pengajuan berhasil disimpan per tanggal.');
+    }
+
+    public function revise(LeaveReviseRequest $request, int $id, LeaveService $service)
+    {
+        $data = $request->validated();
+        $leave = LeaveRequest::findOrFail($id);
+        $service->revise($leave, $request->user(), $data['approved_dates'] ?? [], $data['paid_dates'] ?? [], $data['revision_reason']);
+
+        return redirect()->route('leave.show', $leave->id)->with('ok', 'Keputusan direvisi dan tercatat di jejak audit.');
     }
 
     public function certificate(int $id)
