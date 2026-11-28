@@ -91,9 +91,15 @@ class OvertimeController extends Controller
         $data = $request->validated();
         abort_if(empty($data['ids']), 422, 'Pilih lembur yang akan diputuskan.');
         $done = 0;
-        foreach (OvertimeEntry::whereIn('id', $data['ids'])->where('status', 'pending')->get() as $entry) {
-            $service->decide($entry, $data['decision'] === 'approve', $data['note'] ?? null, $request->user());
-            $done++;
+        $result = $this->attempt(fn () => \Illuminate\Support\Facades\DB::transaction(function () use ($data, $service, $request, &$done) {
+            // Semua atau tidak sama sekali: satu lembur yang tidak boleh diputuskan membatalkan semuanya.
+            foreach (OvertimeEntry::whereIn('id', $data['ids'])->where('status', 'pending')->get() as $entry) {
+                $service->decide($entry, $data['decision'] === 'approve', $data['note'] ?? null, $request->user());
+                $done++;
+            }
+        }));
+        if ($result instanceof RedirectResponse) {
+            return $result;
         }
 
         return back()->with('ok', "{$done} lembur " . ($data['decision'] === 'approve' ? 'disetujui.' : 'ditolak.'));
@@ -114,11 +120,11 @@ class OvertimeController extends Controller
         try {
             return $action();
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            if (! in_array($e->getStatusCode(), [409, 422], true)) {
+            if (! in_array($e->getStatusCode(), [403, 409, 422], true)) {
                 throw $e;
             }
 
-            return back()->withErrors(['overtime' => $e->getMessage()])->withInput();
+            return back()->withErrors(['overtime' => $e->getMessage() ?: 'Anda tidak berwenang atas salah satu lembur yang dipilih.'])->withInput();
         }
     }
 

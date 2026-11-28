@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Attendance;
 use App\Support\AdminNotifier;
 use App\Support\Audit;
+use App\Support\Period;
 use App\Support\Rules;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -30,7 +31,9 @@ class HandleMissingCheckouts extends Command
 
         Attendance::with(['shift', 'user'])
             ->whereNotNull('checkin_at')->whereNull('checkout_at')
-            ->whereHas('shift', fn ($q) => $q->where('end_at', '<', $now->copy()->subHours($lateHours)->toDateTimeString()))
+            // Hanya 7 hari terakhir: data lama tidak dibanjiri notifikasi atau diubah diam-diam.
+            ->whereHas('shift', fn ($q) => $q->where('end_at', '<', $now->copy()->subHours($lateHours)->toDateTimeString())
+                ->where('end_at', '>=', $now->copy()->subDays(7)->toDateTimeString()))
             ->chunkById(200, function ($rows) use ($autoClose, &$handled) {
                 foreach ($rows as $attendance) {
                     $flags = $attendance->flags ?? [];
@@ -38,6 +41,11 @@ class HandleMissingCheckouts extends Command
                         continue;
                     }
                     $shift = $attendance->shift;
+                    try {
+                        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+                    } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
+                        continue; // periode payroll sudah disetujui/dikunci
+                    }
                     $end = Carbon::parse($shift->end_at, 'Asia/Jakarta');
                     $flags[] = [
                         'missing_checkout' => true,

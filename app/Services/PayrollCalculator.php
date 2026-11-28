@@ -82,9 +82,15 @@ final class PayrollCalculator
             ->orderBy('start_at')->get();
         $entryDates = $overtimeEntries->map(fn ($e) => substr((string) $e->date, 0, 10))->unique()->all();
         $positionId = isset($employee->position_id) ? (int) $employee->position_id : null;
+        // Batas harian berlaku per HARI (jumlah semua input lembur di tanggal itu), bukan per input.
+        $usedPerDay = [];
         foreach ($overtimeEntries as $entry) {
             $policy = OvertimePolicy::for($entry->branch_id ? (int) $entry->branch_id : ($employee->branch_id ?? null), $positionId);
-            $minutes = OvertimePolicy::cap((int) $entry->minutes, $policy['max_daily_minutes']);
+            $day = substr((string) $entry->date, 0, 10);
+            $used = $usedPerDay[$day] ?? 0;
+            $allowed = $policy['max_daily_minutes'] > 0 ? max(0, $policy['max_daily_minutes'] - $used) : PHP_INT_MAX;
+            $minutes = min((int) $entry->minutes, $allowed);
+            $usedPerDay[$day] = $used + $minutes;
             $calc = OvertimePolicy::pay($minutes, (float) $employee->base_salary, $policy);
             $overtimeSources[] = [
                 'overtime_entry_id' => $entry->id,
@@ -158,9 +164,13 @@ final class PayrollCalculator
         $training = null;
         if (($employee->employment_status ?? null) === 'training') {
             $allowance = (int) ($employee->training_allowance ?? Rules::int('training_allowance_default'));
-            $presentDays = $attendances->whereIn('status', ['present', 'late', 'corrected', 'early_checkout'])->count();
+            // Hari masuk = tanggal berbeda dengan presensi hadir (pulang awal tidak dihitung, sama seperti potongan payroll).
+            $presentShiftIds = $attendances->whereIn('status', ['present', 'late', 'corrected'])->pluck('shift_id')->all();
+            $presentDays = $shifts->whereIn('id', $presentShiftIds)->map(fn ($s) => substr($s->start_at, 0, 10))->unique()->count();
             $perDay = Rules::get('training_allowance_basis') === 'per_day';
-            $base = $perDay ? $allowance * $presentDays : $allowance;
+            // Flat per periode tetap diprorata bila masuk/keluar di tengah periode.
+            $base = $perDay ? $allowance * $presentDays
+                : (($employedDays >= $periodDays) ? $allowance : (int) round($allowance * $employedDays / max(1, $days)));
             $unpaid = 0;
             $late = 0;
             $training = ['allowance' => $allowance, 'basis' => $perDay ? 'per_day' : 'per_period', 'present_days' => $presentDays];

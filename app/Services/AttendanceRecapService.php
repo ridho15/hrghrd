@@ -45,7 +45,7 @@ class AttendanceRecapService
         $attendances = DB::table('attendances')->whereIn('shift_id', $shifts->pluck('id')->all() ?: [-1])->get()->keyBy('shift_id');
         $leaves = DB::table('leave_days as d')->join('leave_requests as r', 'r.id', '=', 'd.leave_request_id')
             ->whereIn('r.user_id', $ids)->where('d.status', 'approved')->whereBetween('d.date', [$from, $to])
-            ->get(['r.user_id', 'd.date', 'r.type', 'r.certificate_path']);
+            ->get(['r.user_id', 'd.date', 'd.paid', 'r.type', 'r.certificate_path']);
         $overtime = DB::table('overtime_entries')->whereIn('user_id', $ids)->where('status', 'approved')
             ->whereBetween('date', [$from, $to])->get(['user_id', 'date', 'minutes']);
 
@@ -58,8 +58,10 @@ class AttendanceRecapService
             $leaveByUserDate[$l->user_id][substr((string) $l->date, 0, 10)] = $l;
         }
         $overtimeByUser = [];
+        $overtimeDates = [];
         foreach ($overtime as $o) {
             $overtimeByUser[$o->user_id] = ($overtimeByUser[$o->user_id] ?? 0) + (int) $o->minutes;
+            $overtimeDates[$o->user_id][substr((string) $o->date, 0, 10)] = true;
         }
 
         $rows = [];
@@ -78,7 +80,8 @@ class AttendanceRecapService
 
                 if ($leave) {
                     [$code, $note] = match ($leave->type) {
-                        'sick' => $leave->certificate_path ? ['S', null] : ['A', 'sakit tanpa surat'],
+                        // Sakit dihitung S bila ada surat atau dibayar (misal hasil revisi); selain itu Alfa.
+                        'sick' => ($leave->certificate_path || $leave->paid) ? ['S', null] : ['A', 'sakit tanpa surat'],
                         'izin' => ['I', null],
                         'day_off' => ['L', null],
                         default => ['C', $leave->type === 'unpaid_leave' ? 'cuti tidak dibayar' : null],
@@ -96,7 +99,10 @@ class AttendanceRecapService
                             if ((int) $att->late_units > 0) {
                                 $lateCount++;
                             }
-                            $checkoutOvertime += $att->overtime_approved_by ? (int) $att->overtime_minutes : 0;
+                            // Sama seperti payroll: hari dengan input lembur tidak dihitung lagi dari jam pulang.
+                            if (! isset($overtimeDates[$emp->id][$date])) {
+                                $checkoutOvertime += $att->overtime_approved_by ? (int) $att->overtime_minutes : 0;
+                            }
                         } elseif ($att && $att->status === 'early_checkout') {
                             $notes[] = $this->short($date) . ' pulang awal';
                         }

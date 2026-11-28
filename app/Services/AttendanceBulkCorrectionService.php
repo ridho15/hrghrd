@@ -27,7 +27,7 @@ class AttendanceBulkCorrectionService
     public function rows(int $branchId, string $date): Collection
     {
         $shifts = Shift::with(['user', 'attendance'])
-            ->where('branch_id', $branchId)->where('status', 'approved')
+            ->where('branch_id', $branchId)->where('status', 'approved')->whereNotNull('user_id')
             ->whereDate('start_at', $date)->orderBy('start_at')->get();
 
         $attempts = DB::table('attendance_attempts')

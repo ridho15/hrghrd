@@ -30,11 +30,9 @@ final class OvertimePolicy
             $candidates[] = [$branchId, null, 'cabang'];
         }
         foreach ($candidates as [$b, $p, $label]) {
-            $rule = DB::table('overtime_rules')
-                ->where(fn ($q) => $b === null ? $q->whereNull('branch_id') : $q->where('branch_id', $b))
-                ->where(fn ($q) => $p === null ? $q->whereNull('position_id') : $q->where('position_id', $p))
-                ->first();
+            $rule = self::rules()[($b ?? 0) . ':' . ($p ?? 0)] ?? null;
             if ($rule) {
+                $rule = clone $rule;
                 $rule->source = $label;
                 break;
             }
@@ -48,6 +46,30 @@ final class OvertimePolicy
             'rule_id' => $rule ? (int) $rule->id : null,
             'source' => $rule ? $rule->source : 'pengaturan umum',
         ];
+    }
+
+    /**
+     * Semua aturan lembur, dimuat sekali per request (payroll menghitung banyak karyawan).
+     *
+     * @return array<string, object>
+     */
+    private static function rules(): array
+    {
+        $cached = request()->attributes->get('overtime_rules');
+        if ($cached === null) {
+            $cached = [];
+            foreach (DB::table('overtime_rules')->get() as $r) {
+                $cached[($r->branch_id ?? 0) . ':' . ($r->position_id ?? 0)] = $r;
+            }
+            request()->attributes->set('overtime_rules', $cached);
+        }
+
+        return $cached;
+    }
+
+    public static function forget(): void
+    {
+        request()->attributes->remove('overtime_rules');
     }
 
     /**

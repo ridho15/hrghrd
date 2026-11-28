@@ -302,6 +302,7 @@ class LeaveService
     public function revise(LeaveRequest $leave, User $admin, array $approvedDates, array $paidDates, string $reason): void
     {
         abort_unless(Access::admin() || Access::hr(), 403, 'Hanya admin/HR yang dapat merevisi keputusan.');
+        abort_if(((int) $leave->created_by === $admin->id || (int) $leave->user_id === $admin->id) && ! Access::admin(), 403, 'Tidak boleh merevisi pengajuan sendiri.');
         abort_unless(in_array($leave->status, ['approved', 'partial', 'rejected'], true), 409, 'Hanya pengajuan yang sudah diputuskan yang dapat direvisi.');
         abort_if(strlen(trim($reason)) < 5, 422, 'Alasan revisi minimal 5 karakter.');
 
@@ -322,6 +323,10 @@ class LeaveService
             abort_if(count($approvedDates) > $remaining, 422, "Revisi melebihi sisa kuota cuti tahunan (tersisa {$remaining} hari).");
         }
 
+        $overlap = LeaveDay::whereHas('leaveRequest', fn ($q) => $q->where('user_id', $employee->id)->where('id', '!=', $leave->id))
+            ->whereIn('date', $approvedDates)->where('status', 'approved')->exists();
+        abort_if($overlap, 409, 'Sebagian tanggal sudah tercatat di izin/cuti lain yang disetujui.');
+
         $before = ['status' => $leave->status, 'days' => $all->map(fn ($d) => ['date' => substr((string) $d->date, 0, 10), 'status' => $d->status, 'paid' => (bool) $d->paid])->all()];
 
         DB::transaction(function () use ($leave, $admin, $all, $approvedDates, $paidDates, $reason, $before) {
@@ -335,6 +340,15 @@ class LeaveService
                 'status' => $status,
                 'review_note' => trim(($leave->review_note ? $leave->review_note . "\n" : '') . 'Revisi oleh ' . $admin->name . ': ' . $reason),
             ]);
+            // Ganti cuti yang kini disetujui membatalkan cuti awal (sama seperti saat ditinjau).
+            if ($leave->type === 'leave_exchange' && $leave->original_leave_id && count($approvedDates) > 0) {
+                $orig = LeaveRequest::find($leave->original_leave_id);
+                if ($orig && $orig->status !== 'cancelled') {
+                    $orig->days()->update(['status' => 'cancelled']);
+                    $orig->update(['status' => 'cancelled', 'review_note' => "Digantikan oleh permohonan pergantian cuti #{$leave->id}"]);
+                    Audit::record('leave_request', $orig->id, 'replaced_by_exchange', "Digantikan oleh permohonan #{$leave->id} (revisi)");
+                }
+            }
             Audit::record('leave_request', $leave->id, 'revise', $reason, $before, [
                 'status' => $status,
                 'approved_dates' => $approvedDates,

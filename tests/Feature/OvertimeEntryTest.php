@@ -81,7 +81,8 @@ class OvertimeEntryTest extends TestCase
         $this->assertSame(0, app(PayrollCalculator::class)->calculate($emp->fresh(), '2026-12')['overtime_pay']);
 
         $other = $this->createUser(['branch_id' => $branch->id]);
-        $this->actingAs($other)->post("/overtime/{$entry->id}/decide", ['decision' => 'approve'])->assertForbidden();
+        $this->actingAs($other)->from('/overtime')->post("/overtime/{$entry->id}/decide", ['decision' => 'approve'])->assertSessionHasErrors('overtime');
+        $this->assertSame('pending', $entry->fresh()->status);
 
         $this->actingAs($manager)->from('/overtime')->post("/overtime/{$entry->id}/decide", ['decision' => 'reject'])->assertSessionHasErrors();
         $this->actingAs($manager)->post("/overtime/{$entry->id}/decide", ['decision' => 'approve'])->assertRedirect();
