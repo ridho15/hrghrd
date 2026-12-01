@@ -119,6 +119,11 @@ class User extends Authenticatable
         return $this->hasMany(OrgAssignment::class)->orderByDesc('effective_from');
     }
 
+    public function warningLetters(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WarningLetter::class, 'employee_id')->orderByDesc('letter_date')->orderByDesc('id');
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);

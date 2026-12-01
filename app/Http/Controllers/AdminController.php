@@ -273,6 +273,9 @@ class AdminController extends Controller
             'leaveRequests' => fn ($q) => $q->latest('id')->take(10),
             'attendances' => fn ($q) => $q->with('shift.branch')->latest('checkin_at')->take(10),
         ])->findOrFail($id);
+        if (\App\Services\WarningLetterService::canManage() || $person->id === auth()->id()) {
+            $person->load('warningLetters');
+        }
 
         return view('people-show', compact('person'));
     }

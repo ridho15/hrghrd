@@ -11,6 +11,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\OvertimeController;
+use App\Http\Controllers\WarningLetterController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\Auth\HrGroupAuthController;
 use Illuminate\Support\Facades\Route;
@@ -135,6 +136,13 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/read-all', [AdminNotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::post('/notifications/{id}/read', [AdminNotificationController::class, 'read'])->name('notifications.read');
+
+    // Surat Peringatan (Hubungan Industrial)
+    Route::get('/warning-letters', [WarningLetterController::class, 'index'])->name('warning-letters.index');
+    Route::post('/people/{userId}/warning-letters', [WarningLetterController::class, 'store'])->middleware('throttle:30,1')->name('warning-letters.store');
+    Route::post('/warning-letters/{id}/file', [WarningLetterController::class, 'attachFile'])->name('warning-letters.attach');
+    Route::post('/warning-letters/{id}/delete', [WarningLetterController::class, 'destroy'])->name('warning-letters.destroy');
+    Route::get('/warning-letters/{id}/file', [WarningLetterController::class, 'file'])->name('warning-letters.file');
 
     // Lembur per hari + aturan tarif per cabang/jabatan
     Route::get('/overtime', [OvertimeController::class, 'index'])->name('overtime.index');
