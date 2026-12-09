@@ -159,7 +159,8 @@ final class AttendanceService
 
                 Period::writable($branch->id, $shift->start_at->toDateString());
 
-                if (! (method_exists($user, 'canRoamBranches') && $user->canRoamBranches()) && $user->branch_id && (int) $shift->branch_id !== (int) $user->branch_id) {
+                $isCrossBranchAllowed = (bool) ($shift->allow_cross_branch ?? false);
+                if (! (method_exists($user, 'canRoamBranches') && $user->canRoamBranches()) && ! $isCrossBranchAllowed && $user->branch_id && (int) $shift->branch_id !== (int) $user->branch_id) {
                     $this->reject($user->id, $shiftId, $action, 'Cabang shift tidak sesuai dengan cabang penempatan karyawan', [], $now);
                 }
 

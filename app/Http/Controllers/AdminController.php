@@ -1058,9 +1058,10 @@ class AdminController extends Controller
             abort_unless($shift->branch_id === auth()->user()->branch_id, 403);
         }
 
-        $people = User::active()->whereIn('role', ['employee', 'manager'])
-            ->where('branch_id', $shift->branch_id)
+        $people = User::active()->with(['branch', 'position'])->whereIn('role', ['employee', 'manager'])
+            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', $shift->branch_id))
             ->where('id', '!=', $shift->user_id)
+            ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [(int) $shift->branch_id])
             ->orderBy('name')->get();
 
         $candidateShifts = Shift::with('user')
