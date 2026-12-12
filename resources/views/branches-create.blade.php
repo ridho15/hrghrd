@@ -212,6 +212,30 @@
                 </label>
             </div>
 
+            {{-- Keamanan check-in: WiFi kantor dan selfie --}}
+            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+                <h3 class="text-sm font-bold text-slate-900 m-0">Keamanan check-in</h3>
+                <label class="flex items-start gap-2.5 text-xs text-slate-700">
+                    <input type="hidden" name="checkin_selfie_required" value="0">
+                    <input type="checkbox" name="checkin_selfie_required" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('checkin_selfie_required', false))>
+                    <span><strong class="block text-slate-900">Wajib selfie saat check-in</strong>Foto diambil langsung dari kamera di halaman absen (tidak bisa dari galeri). Pastikan aplikasi HP juga sudah mengirim selfie sebelum menyalakan ini.</span>
+                </label>
+                <label class="flex items-start gap-2.5 text-xs text-slate-700">
+                    <input type="hidden" name="network_required" value="0">
+                    <input type="checkbox" name="network_required" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('network_required', false))>
+                    <span><strong class="block text-slate-900">Wajib tersambung WiFi kantor</strong>Check-in ditolak bila HP tidak memakai internet kantor (dicek dari IP publik).</span>
+                </label>
+                <div>
+                    <label for="network_ips" class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">IP publik WiFi kantor</label>
+                    <textarea id="network_ips" name="network_ips" rows="2" placeholder="Contoh: 103.20.30.40 (pisahkan dengan koma atau baris baru)" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono">{{ old('network_ips') }}</textarea>
+                    @error('network_ips')<p class="text-[11px] text-rose-600 font-semibold mt-1">{{ $message }}</p>@enderror
+                    <p class="text-[11px] text-slate-500 mt-1">IP Anda saat ini: <code class="font-mono font-bold">{{ request()->ip() }}</code>.
+                        Buka halaman ini dari HP/laptop yang tersambung ke WiFi kantor cabang ini, lalu
+                        <button type="button" class="font-bold text-emerald-700 underline" onclick="const t=document.getElementById('network_ips'); const ip='{{ request()->ip() }}'; if(!t.value.split(/[\s,;]+/).includes(ip)) t.value = (t.value.trim() ? t.value.trim() + ', ' : '') + ip;">tambahkan IP ini</button>.
+                        IP kantor harus tetap (statis); tanyakan ke penyedia internet bila sering berubah.</p>
+                </div>
+            </div>
+
             {{-- Peta Interaktif Penentu Titik Geofence --}}
             <div class="pt-2">
                 <x-map-picker 

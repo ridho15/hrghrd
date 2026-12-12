@@ -10,6 +10,7 @@ use App\Models\Shift;
 use App\Models\User;
 use App\Support\Access;
 use App\Support\Audit;
+use App\Support\OfficeNetwork;
 use App\Support\Period;
 use App\Support\Rules;
 use Carbon\Carbon;
@@ -239,6 +240,24 @@ final class AttendanceService
                     );
                 }
 
+                // WiFi kantor: check-in hanya dari IP publik kantor cabang (bila diwajibkan).
+                if ($action === 'in' && ! OfficeNetwork::allows($branch, request()->ip())) {
+                    $this->reject($user->id, $shiftId, $action, 'Tidak tersambung ke WiFi kantor. Sambungkan HP ke WiFi kantor cabang lalu coba lagi', $evidence, $now);
+                }
+
+                // Selfie langsung dari kamera (wajib per cabang): ditolak bila tidak valid/dipakai ulang.
+                $selfie = null;
+                $selfieBytes = SelfieGuard::bytesFrom($input['selfie'] ?? null);
+                if ($action === 'in' && ($branch->checkin_selfie_required ?? false) && $selfieBytes === null) {
+                    $this->reject($user->id, $shiftId, $action, 'Selfie wajib diambil langsung dari kamera saat check-in', $evidence, $now);
+                }
+                if ($action === 'in' && $selfieBytes !== null) {
+                    $selfie = app(SelfieGuard::class)->analyze($selfieBytes, (int) $user->id, isset($input['selfie_captured_at']) ? (string) $input['selfie_captured_at'] : null);
+                    if ($selfie['reject']) {
+                        $this->reject($user->id, $shiftId, $action, $selfie['reject'], $evidence, $now);
+                    }
+                }
+
                 $start = Carbon::parse($shift->start_at, 'Asia/Jakarta');
                 $end = Carbon::parse($shift->end_at, 'Asia/Jakarta');
                 $attendance = Attendance::where('shift_id', $shiftId)->first();
@@ -298,6 +317,10 @@ final class AttendanceService
                         'checkin_evidence' => $evidence,
                         'flags' => $prior ? ['Beberapa absensi dalam satu jam'] : [],
                     ]);
+
+                    if ($selfie !== null) {
+                        $this->recordSelfie($attendance, $user, $branch, $selfieBytes, $selfie);
+                    }
                 } else {
                     // Untuk karyawan jam bebas (flexible), perbarui end_at pada shift dinamis sesuai jam checkout aktual
                     if ($isFlexible) {
@@ -374,6 +397,40 @@ final class AttendanceService
      *
      * @return array{0: int, 1: int, 2: int} [menit lembur, menit sebelum batas, batas harian]
      */
+    /**
+     * Simpan selfie check-in; yang mencurigakan ditandai dan admin cabang diberi tahu.
+     *
+     * @param  array{flags: array<int, string>, sha256: string, phash: ?string, ext: string}  $analysis
+     */
+    private function recordSelfie(Attendance $attendance, object $user, Branch $branch, string $bytes, array $analysis): void
+    {
+        $guard = app(SelfieGuard::class);
+        $suspect = array_values(array_diff($analysis['flags'], ['low_resolution', 'analysis_unavailable', 'too_bright']));
+        $selfie = \App\Models\AttendanceSelfie::create([
+            'user_id' => $user->id,
+            'attendance_id' => $attendance->id,
+            'branch_id' => $branch->id,
+            'path' => $guard->store($bytes, $analysis['ext']),
+            'sha256' => $analysis['sha256'],
+            'phash' => $analysis['phash'],
+            'flags' => $analysis['flags'],
+            'status' => $suspect ? 'suspect' : 'ok',
+        ]);
+
+        if ($suspect) {
+            $reasons = implode('; ', array_map(fn ($f) => \App\Models\AttendanceSelfie::FLAG_LABELS[$f] ?? $f, $suspect));
+            \App\Support\AdminNotifier::push(
+                'selfie_suspect',
+                'selfie_suspect:' . $selfie->id,
+                $branch->id,
+                (int) $user->id,
+                'Selfie mencurigakan: ' . ($user->name ?? 'Karyawan'),
+                'Check-in ' . now('Asia/Jakarta')->format('d M H.i') . ' di ' . $branch->name . '. ' . $reasons . '.',
+                route('attendance.selfies', ['status' => 'suspect']),
+            );
+        }
+    }
+
     public static function overtimeFromExtra(object $shift, int $extra): array
     {
         $positionId = $shift->position_id ?? (isset($shift->user_id) ? \App\Models\User::whereKey($shift->user_id)->value('position_id') : null);

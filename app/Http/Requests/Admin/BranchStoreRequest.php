@@ -22,6 +22,9 @@ class BranchStoreRequest extends FormRequest
             'radius_m' => 'required|integer|between:50,1000',
             'is_test' => 'sometimes|boolean',
             'late_penalty_enabled' => 'sometimes|boolean',
+            'network_required' => 'sometimes|boolean',
+            'network_ips' => 'nullable|string|max:2000',
+            'checkin_selfie_required' => 'sometimes|boolean',
         ];
     }
 
@@ -38,5 +41,20 @@ class BranchStoreRequest extends FormRequest
             'radius_m.required' => 'Radius area wajib diisi.',
             'radius_m.between' => 'Radius area harus antara 50 hingga 1.000 meter.',
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $entries = \App\Support\OfficeNetwork::parse($this->input('network_ips'));
+            foreach ($entries as $entry) {
+                if (! \App\Support\OfficeNetwork::isValidEntry($entry)) {
+                    $validator->errors()->add('network_ips', "Alamat IP tidak valid: {$entry}");
+                }
+            }
+            if ($this->boolean('network_required') && $entries === []) {
+                $validator->errors()->add('network_ips', 'Isi minimal satu IP publik WiFi kantor sebelum mewajibkan WiFi kantor.');
+            }
+        });
     }
 }

@@ -108,6 +108,7 @@
                                 <input type="hidden" name="accuracy">
                                 <input type="hidden" name="challenge" value="{{ session('attendance_challenge') }}">
                                 <input type="hidden" name="device_token" class="device-token-input">
+                                @include('partials.selfie-capture', ['selfieBranch' => auth()->user()->branch, 'selfieAction' => 'in'])
 
                                 {{-- Area Pindai QR Kamera (Alur Utama) --}}
                                 <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
@@ -295,6 +296,7 @@
                                     <input type="hidden" name="accuracy">
                                     <input type="hidden" name="challenge" value="{{ session('attendance_challenge') }}">
                                 <input type="hidden" name="device_token" class="device-token-input">
+                                @include('partials.selfie-capture', ['selfieBranch' => $shift->branch ?? auth()->user()->branch, 'selfieAction' => $hasCheckin ? 'out' : 'in'])
 
                                     {{-- Area Pindai QR Kamera (Alur Utama) --}}
                                     <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">

@@ -10,6 +10,12 @@ document.querySelectorAll('.attendance-form').forEach(form => {
   const status = form.querySelector('.form-status');
   form.addEventListener('submit', event => {
     event.preventDefault();
+    const selfieBlock = form.querySelector('[data-selfie-required="true"]');
+    if (selfieBlock && !form.elements.selfie?.value) {
+      status.textContent = 'Ambil selfie dulu dengan tombol "Buka kamera" lalu "Jepret".';
+      selfieBlock.querySelector('[data-selfie-open]')?.focus();
+      return;
+    }
     if (!navigator.geolocation) { status.textContent = 'Lokasi tidak didukung. Gunakan pengajuan pengecualian.'; return; }
     const button = form.querySelector('button:not([type])');
     button.disabled = true; status.textContent = 'Mengambil lokasi...';
@@ -753,3 +759,46 @@ if (document.readyState === 'loading') {
   initDeviceTokenPersistence();
 }
 
+// Selfie check-in: hanya dari kamera langsung (getUserMedia), tidak ada unggah dari galeri.
+document.querySelectorAll('[data-selfie-block]').forEach(block => {
+  const video = block.querySelector('.selfie-video');
+  const preview = block.querySelector('.selfie-preview');
+  const canvas = block.querySelector('.selfie-canvas');
+  const input = block.querySelector('.selfie-input');
+  const time = block.querySelector('.selfie-time');
+  const status = block.querySelector('.selfie-status');
+  const openBtn = block.querySelector('[data-selfie-open]');
+  const shootBtn = block.querySelector('[data-selfie-shoot]');
+  const retakeBtn = block.querySelector('[data-selfie-retake]');
+  let stream = null;
+
+  const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
+  const open = async () => {
+    input.value = ''; time.value = '';
+    preview.hidden = true; retakeBtn.hidden = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 720}}, audio: false});
+      video.srcObject = stream; video.hidden = false; await video.play();
+      openBtn.hidden = true; shootBtn.hidden = false;
+      status.textContent = 'Arahkan wajah ke kamera, lalu tekan Jepret.';
+    } catch {
+      status.textContent = 'Kamera tidak bisa dibuka. Izinkan akses kamera untuk situs ini, lalu coba lagi.';
+    }
+  };
+  openBtn.addEventListener('click', open);
+  retakeBtn.addEventListener('click', open);
+  shootBtn.addEventListener('click', () => {
+    if (!video.videoWidth) return;
+    const scale = Math.min(1, 720 / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    input.value = canvas.toDataURL('image/jpeg', 0.85);
+    time.value = String(Date.now());
+    preview.src = input.value; preview.hidden = false;
+    video.hidden = true; shootBtn.hidden = true; retakeBtn.hidden = false;
+    stop();
+    status.textContent = 'Selfie siap. Lanjutkan check-in.';
+  });
+  window.addEventListener('pagehide', stop);
+});

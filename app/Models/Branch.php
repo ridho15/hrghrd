@@ -20,6 +20,9 @@ class Branch extends Model
         'active',
         'is_test',
         'late_penalty_enabled',
+        'network_required',
+        'network_ips',
+        'checkin_selfie_required',
     ];
 
     protected function casts(): array
@@ -27,6 +30,8 @@ class Branch extends Model
         return [
             'is_test' => 'boolean',
             'late_penalty_enabled' => 'boolean',
+            'network_required' => 'boolean',
+            'checkin_selfie_required' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'radius_m' => 'integer',

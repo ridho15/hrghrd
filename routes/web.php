@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AttendanceBulkController;
 use App\Http\Controllers\AttendanceRecapController;
+use App\Http\Controllers\AttendanceSelfieController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
@@ -127,6 +128,11 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     // Koreksi presensi massal per cabang per tanggal
     Route::get('/attendance-bulk', [AttendanceBulkController::class, 'index'])->name('attendance.bulk');
     Route::post('/attendance-bulk', [AttendanceBulkController::class, 'store'])->name('attendance.bulk.store');
+
+    // Selfie check-in: tinjau yang mencurigakan
+    Route::get('/attendance-selfies', [AttendanceSelfieController::class, 'index'])->name('attendance.selfies');
+    Route::get('/attendance-selfies/{id}/image', [AttendanceSelfieController::class, 'image'])->name('attendance.selfies.image');
+    Route::post('/attendance-selfies/{id}/review', [AttendanceSelfieController::class, 'review'])->name('attendance.selfies.review');
 
     // Rekap presensi per cabang per periode (+ export Excel)
     Route::get('/attendance-recap', [AttendanceRecapController::class, 'index'])->name('attendance.recap');

@@ -36,6 +36,9 @@ class AttendanceActRequest extends FormRequest
             'accuracy' => 'nullable|numeric|min:0|max:10000',
             'device_token' => 'nullable|string|max:255',
             'kiosk_device' => 'nullable|string|max:16',
+            // Selfie dari kamera (data URL JPEG, maks sekitar 4 MB) dan waktu jepret di HP (ms).
+            'selfie' => 'nullable|string|max:6000000',
+            'selfie_captured_at' => 'nullable|numeric',
         ];
     }
 
