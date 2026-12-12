@@ -31,6 +31,7 @@ class ShiftService
         $shift = Shift::create([
             'user_id' => $userId,
             'branch_id' => $data['branch_id'],
+            'allow_cross_branch' => $user ? ((int) $user->branch_id !== (int) $data['branch_id']) : false,
             'position_id' => $positionId,
             'start_at' => $start,
             'end_at' => $end,

@@ -100,9 +100,12 @@ class LeaveController extends Controller
             ->get();
 
         $branchPeers = User::active()
-            ->when($leave->user?->branch_id, fn ($q, $bid) => $q->where('branch_id', $bid))
+            ->with(['branch', 'position'])
+            ->when(! Access::admin() && $leave->user?->branch_id, fn ($q, $bid) => $q->where('branch_id', $bid))
+            ->when(! Access::admin() && ! $leave->user?->branch_id, fn ($q) => $q->where('branch_id', $user->branch_id))
             ->where('id', '!=', $leave->user_id)
             ->whereIn('role', ['employee', 'manager'])
+            ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [(int) ($leave->user?->branch_id ?? 0)])
             ->orderBy('name')
             ->get();
 

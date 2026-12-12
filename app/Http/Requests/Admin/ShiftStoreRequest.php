@@ -30,7 +30,7 @@ class ShiftStoreRequest extends FormRequest
     {
         $mode = $this->input('mode') ?: ($this->has('start_date') ? 'recurring' : 'single');
 
-        if ($mode === 'single' && $this->filled('user_id')) {
+        if ($mode === 'single' && $this->filled('user_id') && ! $this->filled('branch_id')) {
             $userBranch = DB::table('users')->where('id', $this->input('user_id'))->value('branch_id');
             if ($userBranch) {
                 $this->merge([
@@ -116,7 +116,7 @@ class ShiftStoreRequest extends FormRequest
                     $validator->errors()->add('shift', 'Seluruh karyawan yang dipilih harus terdaftar di cabang shift ini.');
                 }
             } else {
-                if ($this->filled('user_id')) {
+                if ($this->filled('user_id') && ! Access::admin()) {
                     $userBranch = DB::table('users')->where('id', $this->input('user_id'))->value('branch_id');
                     if ($userBranch && (int) $userBranch !== $branchId) {
                         $validator->errors()->add('shift', 'Karyawan harus berada di cabang shift.');

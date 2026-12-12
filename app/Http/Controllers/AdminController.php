@@ -18,6 +18,8 @@ use App\Http\Requests\Admin\ShiftExchangeReviewRequest;
 use App\Http\Requests\Admin\ShiftExchangeStoreRequest;
 use App\Http\Requests\Admin\ShiftStoreRequest;
 use App\Http\Requests\Admin\ShiftUpdateRequest;
+use App\Models\Attendance;
+use App\Models\AttendanceException;
 use App\Models\Branch;
 use App\Models\Position;
 use App\Models\Setting;
@@ -495,8 +497,10 @@ class AdminController extends Controller
             return back()->withErrors(['person' => 'Anda tidak dapat menghapus akun Anda sendiri.']);
         }
 
-        // Jika memiliki transaksi absensi, payroll, atau shift historis, lakukan deaktifasi aman demi integritas audit
-        if ($person->attendances_count > 0 || $person->payroll_lines_count > 0 || $person->shifts_count > 0) {
+        $hasHistory = $person->attendances_count > 0 || $person->payroll_lines_count > 0 || $person->shifts_count > 0;
+
+        // Karyawan aktif yang memiliki riwayat tetap dinonaktifkan secara aman demi integritas audit
+        if ($person->active && $hasHistory) {
             $person->update([
                 'active' => false,
                 'ended_at' => $person->ended_at ?: now('Asia/Jakarta')->toDateString(),
@@ -507,10 +511,47 @@ class AdminController extends Controller
         }
 
         $name = $person->name;
-        $person->delete();
-        Audit::record('user', $id, 'delete', "Akun karyawan {$name} dihapus secara permanen oleh Super Admin.");
+        $email = $person->email;
+        $wasActive = (bool) $person->active;
 
-        return back()->with('ok', "Karyawan {$name} berhasil dihapus.");
+        DB::transaction(function () use ($person): void {
+            $shiftIds = Shift::where('user_id', $person->id)->pluck('id');
+
+            // Hapus child yang memiliki FK restrictOnDelete terhadap shifts sebelum menghapus shift & user
+            ShiftExchange::where('requester_id', $person->id)
+                ->orWhere('replacement_id', $person->id)
+                ->when($shiftIds->isNotEmpty(), fn ($q) => $q->orWhereIn('requester_shift_id', $shiftIds)->orWhereIn('target_shift_id', $shiftIds))
+                ->delete();
+
+            AttendanceException::where('user_id', $person->id)
+                ->when($shiftIds->isNotEmpty(), fn ($q) => $q->orWhereIn('shift_id', $shiftIds))
+                ->delete();
+
+            Attendance::where('user_id', $person->id)
+                ->when($shiftIds->isNotEmpty(), fn ($q) => $q->orWhereIn('shift_id', $shiftIds))
+                ->delete();
+
+            if ($shiftIds->isNotEmpty()) {
+                Shift::whereIn('id', $shiftIds)->delete();
+            }
+
+            $person->tokens()->delete();
+            $person->delete();
+        });
+
+        Audit::record(
+            'user',
+            $id,
+            'delete',
+            "Akun karyawan {$name} dihapus secara permanen.",
+            ['name' => $name, 'email' => $email, 'was_active' => $wasActive, 'had_history' => $hasHistory],
+            null
+        );
+
+        $fromDetailPage = preg_match("#/people/{$id}(?:\?|$)#", (string) url()->previous()) === 1;
+        $redirect = $fromDetailPage ? redirect()->route('people') : back();
+
+        return $redirect->with('ok', "Karyawan {$name} berhasil dihapus secara permanen.");
     }
 
 
@@ -1025,9 +1066,10 @@ class AdminController extends Controller
             abort_unless($shift->branch_id === auth()->user()->branch_id, 403);
         }
 
-        $people = User::active()->whereIn('role', ['employee', 'manager'])
-            ->where('branch_id', $shift->branch_id)
+        $people = User::active()->with(['branch', 'position'])->whereIn('role', ['employee', 'manager'])
+            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', $shift->branch_id))
             ->where('id', '!=', $shift->user_id)
+            ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [(int) $shift->branch_id])
             ->orderBy('name')->get();
 
         $candidateShifts = Shift::with('user')

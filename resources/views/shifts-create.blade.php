@@ -806,7 +806,10 @@
         }
     }
 
+    const isAdminAssigner = @json(\App\Support\Access::admin());
+
     function filterSingleEmployeesByBranch() {
+        if (isAdminAssigner) return;
         const branchId = getSelectedBranchId();
         const userWrapper = document.getElementById('shift-user-select-wrapper');
         if (!userWrapper) return;
@@ -843,6 +846,7 @@
     let isSyncingBranch = false;
     function syncBranchFromEmployee() {
         if (currentMode !== 'single' || isSyncingBranch) return;
+        if (isAdminAssigner && getSelectedBranchId()) return;
         const userInput = document.getElementById('shift-user-select');
         if (!userInput || !userInput.value) return;
 

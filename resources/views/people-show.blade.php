@@ -62,14 +62,14 @@
 
                     <button 
                         type="button" 
-                        data-confirm="Akun karyawan '{{ $person->name }}' yang dihapus akan dinonaktifkan secara aman jika memiliki riwayat absensi atau dihapus permanen jika belum ada data transaksi."
-                        data-confirm-title="Hapus Karyawan {{ $person->name }}?"
+                        data-confirm="{{ $person->active ? "Akun karyawan '{$person->name}' yang dihapus akan dinonaktifkan secara aman jika memiliki riwayat absensi atau dihapus permanen jika belum ada data transaksi." : "PERHATIAN: Karyawan '{$person->name}' berstatus non-aktif. Menghapus data akan MENGHAPUS TOTAL akun beserta seluruh riwayat absensi, shift, izin, dan slip payroll secara permanen dan tidak dapat dikembalikan." }}"
+                        data-confirm-title="{{ $person->active ? "Hapus Karyawan {$person->name}?" : "Hapus Total Karyawan {$person->name}?" }}"
                         data-confirm-variant="danger"
-                        data-confirm-btn="Ya, Hapus Data"
+                        data-confirm-btn="{{ $person->active ? 'Ya, Hapus Data' : 'Ya, Hapus Total' }}"
                         data-confirm-action="{{ route('people.destroy', $person->id) }}"
                         class="px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold shadow-xs transition-colors cursor-pointer"
                     >
-                        <span>Hapus Data</span>
+                        <span>{{ $person->active ? 'Hapus Data' : 'Hapus Total' }}</span>
                     </button>
                 @endif
             </div>
