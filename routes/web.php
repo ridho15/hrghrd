@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AttendanceBulkController;
 use App\Http\Controllers\AttendanceRecapController;
+use App\Http\Controllers\KpiController;
 use App\Http\Controllers\AttendanceSelfieController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttendanceController;
@@ -138,6 +139,9 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     // Rekap presensi per cabang per periode (+ export Excel)
     Route::get('/attendance-recap', [AttendanceRecapController::class, 'index'])->name('attendance.recap');
     Route::get('/attendance-recap/export', [AttendanceRecapController::class, 'export'])->name('attendance.recap.export');
+
+    // KPI gabungan presensi + aktivitas komputer (per karyawan/cabang/brand)
+    Route::get('/kpi', [KpiController::class, 'index'])->name('kpi.index');
 
     // Notifikasi admin (perangkat terkunci, lupa absen pulang)
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
