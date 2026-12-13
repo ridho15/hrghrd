@@ -24,7 +24,7 @@ class PayrollController extends Controller
     public function index(Request $request, PayrollCalculator $calculator, PayrollService $service)
     {
         $this->admin();
-        $branches = Branch::where('is_test', false)->orderBy('name')->get();
+        $branches = Access::scopedBranches()->where('is_test', false)->values();
         $month = $request->query('month', PayrollPeriod::current());
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month), 422);
         $currentMonth = PayrollPeriod::current();

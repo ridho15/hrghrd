@@ -19,9 +19,9 @@ class AttendanceRecapController extends Controller
     private function selection(Request $request): array
     {
         abort_unless(Access::canReviewAttendance() || Access::canManagePayroll(), 403);
-        $branches = (Access::admin() || Access::hr() || Access::canManagePayroll())
+        $branches = (! Access::brandAdmin() && (Access::admin() || Access::hr() || Access::canManagePayroll()))
             ? Branch::where('is_test', false)->orderBy('name')->get()
-            : Branch::where('id', auth()->user()->branch_id)->get();
+            : Branch::whereIn('id', Access::listBranchIds() ?? [(int) auth()->user()->branch_id])->get();
         $branchId = (int) $request->query('branch_id', $branches->first()?->id);
         abort_unless($branches->contains('id', $branchId), 403);
         $month = (string) $request->query('month', PayrollPeriod::current());

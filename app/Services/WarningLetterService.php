@@ -19,14 +19,22 @@ class WarningLetterService
 {
     public const DISK = 'local';
 
+    /**
+     * Super Admin/HR pusat, atau admin brand (untuk karyawan brand-nya; lihat canManageFor).
+     */
     public static function canManage(): bool
     {
-        return Access::admin() || Access::hr();
+        return Access::admin() || Access::hr() || Access::brandAdmin();
+    }
+
+    public static function canManageFor(int $employeeId): bool
+    {
+        return Access::admin() || Access::hr() || (Access::brandAdmin() && Access::employee($employeeId));
     }
 
     public static function canView(WarningLetter $letter): bool
     {
-        return self::canManage() || (int) $letter->employee_id === (int) auth()->id();
+        return self::canManageFor((int) $letter->employee_id) || (int) $letter->employee_id === (int) auth()->id();
     }
 
     /**

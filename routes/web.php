@@ -8,6 +8,7 @@ use App\Http\Controllers\AttendanceSelfieController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BrandController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\LeaveController;
@@ -142,6 +143,11 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/read-all', [AdminNotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::post('/notifications/{id}/read', [AdminNotificationController::class, 'read'])->name('notifications.read');
+
+    // Brand / anak usaha
+    Route::get('/brands', [BrandController::class, 'index'])->name('brands.index');
+    Route::post('/brands', [BrandController::class, 'store'])->name('brands.store');
+    Route::post('/brands/{id}', [BrandController::class, 'update'])->name('brands.update');
 
     // Surat Peringatan (Hubungan Industrial)
     Route::get('/warning-letters', [WarningLetterController::class, 'index'])->name('warning-letters.index');

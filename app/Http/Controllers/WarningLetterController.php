@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\WarningLetter\WarningLetterFileRequest;
 use App\Http\Requests\WarningLetter\WarningLetterStoreRequest;
 use App\Models\Branch;
+use App\Support\Access;
 use App\Models\User;
 use App\Models\WarningLetter;
 use App\Services\WarningLetterService;
@@ -26,7 +27,9 @@ class WarningLetterController extends Controller
         $type = (string) $request->query('type', '');
         $status = (string) $request->query('status', '');
 
+        $scope = Access::scopedBranchIds();
         $letters = WarningLetter::with(['employee.branch', 'employee.position'])
+            ->when($scope !== null, fn ($q) => $q->whereHas('employee', fn ($e) => $e->whereIn('branch_id', $scope ?: [-1])))
             ->when($branchId > 0, fn ($q) => $q->whereHas('employee', fn ($e) => $e->where('branch_id', $branchId)))
             ->when(in_array($type, WarningLetter::TYPES, true), fn ($q) => $q->where('type', $type))
             ->when($status === 'active', fn ($q) => $q->active())
@@ -34,7 +37,7 @@ class WarningLetterController extends Controller
             ->orderByDesc('letter_date')->orderByDesc('id')
             ->paginate(25)->withQueryString();
 
-        $branches = Branch::orderBy('name')->get(['id', 'name']);
+        $branches = Access::scopedBranches();
 
         return view('warning-letters', compact('letters', 'branches', 'branchId', 'type', 'status'));
     }
@@ -42,6 +45,7 @@ class WarningLetterController extends Controller
     public function store(WarningLetterStoreRequest $request, int $userId, WarningLetterService $service): RedirectResponse
     {
         $employee = User::findOrFail($userId);
+        abort_unless(WarningLetterService::canManageFor($employee->id), 403);
         $letter = $service->create($employee, $request->validated(), $request->file('file'), $request->user());
 
         return redirect()->route('people.show', $employee->id)->with('ok', "{$letter->type} {$letter->letter_number} diunggah.");
@@ -49,7 +53,9 @@ class WarningLetterController extends Controller
 
     public function attachFile(WarningLetterFileRequest $request, int $id, WarningLetterService $service): RedirectResponse
     {
-        $letter = $service->attachPdf(WarningLetter::findOrFail($id), $request->file('file'));
+        $target = WarningLetter::findOrFail($id);
+        abort_unless(WarningLetterService::canManageFor((int) $target->employee_id), 403);
+        $letter = $service->attachPdf($target, $request->file('file'));
 
         return back()->with('ok', "PDF {$letter->letter_number} diunggah.");
     }
@@ -59,6 +65,7 @@ class WarningLetterController extends Controller
         abort_unless(WarningLetterService::canManage(), 403);
         $data = $request->validate(['delete_reason' => 'required|string|min:5|max:500'], ['delete_reason.required' => 'Isi alasan penghapusan.']);
         $letter = WarningLetter::findOrFail($id);
+        abort_unless(WarningLetterService::canManageFor((int) $letter->employee_id), 403);
         $service->delete($letter, $data['delete_reason']);
 
         return back()->with('ok', "SP {$letter->letter_number} dihapus dan tercatat di jejak audit.");

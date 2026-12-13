@@ -434,7 +434,7 @@
         @endif
 
         {{-- Surat Peringatan: hanya Super Admin/HR dan karyawan pemiliknya --}}
-        @if(\App\Services\WarningLetterService::canManage() || auth()->id() === $person->id)
+        @if(\App\Services\WarningLetterService::canManageFor($person->id) || auth()->id() === $person->id)
             @include('partials.warning-letters-card')
         @endif
     </div>

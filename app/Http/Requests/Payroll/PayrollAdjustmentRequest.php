@@ -9,7 +9,8 @@ class PayrollAdjustmentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return Access::canManagePayroll();
+        return Access::canManagePayroll()
+            && (! Access::brandAdmin() || Access::employee((int) $this->input('user_id')));
     }
 
     public function rules(): array

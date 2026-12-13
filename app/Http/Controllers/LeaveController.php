@@ -21,7 +21,7 @@ class LeaveController extends Controller
         $user = auth()->user();
         $query = LeaveRequest::with(['user.branch', 'user.position', 'days'])
             ->where(fn ($q) => Access::manager()
-                ? $q->when(! Access::admin(), fn ($x) => $x->whereHas('user', fn ($u) => $u->where('branch_id', $user->branch_id)))
+                ? $q->when(! Access::admin(), fn ($x) => $x->whereHas('user', fn ($u) => $u->whereIn('branch_id', Access::listBranchIds() ?: [-1])))
                 : $q->where('user_id', $user->id)
             )
             ->when($request->query('search'), function ($q, $search) {
@@ -46,7 +46,7 @@ class LeaveController extends Controller
 
         $people = Access::manager()
             ? User::active()
-                ->when(! Access::admin(), fn ($q) => $q->where('branch_id', $user->branch_id))
+                ->when(! Access::admin(), fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
                 ->orderBy('name')
                 ->get()
             : collect();
@@ -61,7 +61,7 @@ class LeaveController extends Controller
         $user = auth()->user();
         $people = Access::manager()
             ? User::active()
-                ->when(! Access::admin(), fn ($q) => $q->where('branch_id', $user->branch_id))
+                ->when(! Access::admin(), fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
                 ->orderBy('name')
                 ->get()
             : collect();
@@ -69,7 +69,7 @@ class LeaveController extends Controller
         $activeLeaves = LeaveRequest::whereIn('status', ['approved', 'pending'])
             ->whereIn('type', ['leave', 'leave_exchange'])
             ->when(! Access::admin(), fn ($q) => Access::manager()
-                ? $q->whereHas('user', fn ($u) => $u->where('branch_id', $user->branch_id))
+                ? $q->whereHas('user', fn ($u) => $u->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
                 : $q->where('user_id', $user->id)
             )
             ->with(['user', 'days'])
@@ -86,7 +86,7 @@ class LeaveController extends Controller
 
         if (! Access::admin()) {
             if (Access::manager()) {
-                abort_unless($leave->user?->branch_id === $user->branch_id, 403);
+                abort_unless($leave->user && Access::employee((int) $leave->user_id), 403);
             } else {
                 abort_unless($leave->user_id === $user->id, 403);
             }
@@ -173,7 +173,7 @@ class LeaveController extends Controller
         // Karyawan hanya bisa membatalkan miliknya; Manager cabangnya; Admin semua
         if (! Access::admin()) {
             if (Access::manager()) {
-                abort_unless($leave->user?->branch_id === $user->branch_id, 403);
+                abort_unless($leave->user && Access::employee((int) $leave->user_id), 403);
             } else {
                 abort_unless($leave->user_id === $user->id, 403);
             }

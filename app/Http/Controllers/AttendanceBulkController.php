@@ -18,7 +18,7 @@ class AttendanceBulkController extends Controller
         abort_unless(Access::canReviewAttendance(), 403);
         $branches = (Access::admin() || Access::hr())
             ? Branch::orderBy('name')->get()
-            : Branch::where('id', auth()->user()->branch_id)->get();
+            : Branch::whereIn('id', Access::listBranchIds() ?? [(int) auth()->user()->branch_id])->get();
         $branchId = (int) $request->query('branch_id', $branches->first()?->id);
         abort_unless($branches->contains('id', $branchId), 403);
         $date = (string) $request->query('date', now('Asia/Jakarta')->subDay()->toDateString());

@@ -36,6 +36,7 @@ class User extends Authenticatable
         'ended_at',
         'is_test',
         'training_allowance',
+        'brand_id',
         'base_salary',
         'bank_name',
         'bank_account_number',
@@ -117,6 +118,11 @@ class User extends Authenticatable
     public function orgAssignments(): HasMany
     {
         return $this->hasMany(OrgAssignment::class)->orderByDesc('effective_from');
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
     }
 
     public function warningLetters(): \Illuminate\Database\Eloquent\Relations\HasMany

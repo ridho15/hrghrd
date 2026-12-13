@@ -23,6 +23,7 @@ class Branch extends Model
         'network_required',
         'network_ips',
         'checkin_selfie_required',
+        'brand_id',
     ];
 
     protected function casts(): array
@@ -52,5 +53,10 @@ class Branch extends Model
     public function payrollRuns(): HasMany
     {
         return $this->hasMany(PayrollRun::class);
+    }
+
+    public function brand(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
     }
 }

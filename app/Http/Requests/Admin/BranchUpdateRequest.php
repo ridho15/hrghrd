@@ -24,6 +24,7 @@ class BranchUpdateRequest extends FormRequest
             'network_required' => 'sometimes|boolean',
             'network_ips' => 'nullable|string|max:2000',
             'checkin_selfie_required' => 'sometimes|boolean',
+            'brand_id' => 'nullable|exists:brands,id',
         ];
     }
 

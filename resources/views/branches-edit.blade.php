@@ -204,6 +204,18 @@
                 </label>
             </div>
 
+            {{-- Brand / anak usaha cabang ini --}}
+            <div>
+                <label for="brand_id" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Brand</label>
+                <select id="brand_id" name="brand_id" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold">
+                    <option value="">Tanpa brand</option>
+                    @foreach(\App\Models\Brand::where('active', true)->orderBy('name')->get() as $brandOpt)
+                        <option value="{{ $brandOpt->id }}" @selected((int) old('brand_id', $branch->brand_id) === $brandOpt->id)>{{ $brandOpt->name }}</option>
+                    @endforeach
+                </select>
+                <span class="block text-[11px] text-slate-400 mt-1">Admin Brand hanya melihat cabang brand-nya.</span>
+            </div>
+
             {{-- Keamanan check-in: WiFi kantor dan selfie --}}
             <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
                 <h3 class="text-sm font-bold text-slate-900 m-0">Keamanan check-in</h3>

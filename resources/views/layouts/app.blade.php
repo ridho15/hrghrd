@@ -195,11 +195,11 @@
                 </div>
 
                 {{-- Grup 2: Manajemen Operasi (Admin, Manager, atau Capability Review Absensi) --}}
-                @if(in_array(auth()->user()->role, ['admin', 'hr', 'manager']) || auth()->user()->hasCapability('attendance:review'))
+                @if(in_array(auth()->user()->role, ['admin', 'hr', 'manager', 'brand_admin']) || auth()->user()->hasCapability('attendance:review'))
                     <div>
                         <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Manajemen Operasi</div>
                         <div class="space-y-1">
-                            @if(in_array(auth()->user()->role, ['admin', 'manager']))
+                            @if(in_array(auth()->user()->role, ['admin', 'manager', 'brand_admin']))
                                 <a href="{{ route('shifts') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('shifts*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     <span>Jadwal Shift</span>
@@ -231,7 +231,7 @@
                                 @php $unreadNotif = \App\Support\AdminNotifier::unreadCount(); @endphp
                                 @if($unreadNotif > 0)<span class="ml-auto px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold tabular-nums" aria-label="{{ $unreadNotif }} belum dibaca">{{ $unreadNotif }}</span>@endif
                             </a>
-                            @if(in_array(auth()->user()->role, ['admin', 'manager']))
+                            @if(in_array(auth()->user()->role, ['admin', 'manager', 'brand_admin']))
                                 <a href="{{ route('qr.page') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('qr.*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
                                     <span>QR Presensi (Kiosk)</span>
@@ -242,7 +242,7 @@
                 @endif
 
                 {{-- Grup: Hubungan Industrial (Super Admin & HR) --}}
-                @if(in_array(auth()->user()->role, ['admin', 'hr']))
+                @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']))
                     <div>
                         <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Hubungan Industrial</div>
                         <div class="space-y-1">
@@ -280,11 +280,11 @@
                 @endif
 
                 {{-- Grup 4: Administrasi & Finansial (Super Admin, HR, atau Granular Capabilities) --}}
-                @if(in_array(auth()->user()->role, ['admin', 'hr']) || auth()->user()->hasCapability('employee:manage', 'payroll:manage'))
+                @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']) || auth()->user()->hasCapability('employee:manage', 'payroll:manage'))
                     <div>
                         <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Administrasi & Finansial</div>
                         <div class="space-y-1">
-                            @if(in_array(auth()->user()->role, ['admin', 'hr']) || auth()->user()->hasCapability('employee:manage'))
+                            @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']) || auth()->user()->hasCapability('employee:manage'))
                                 <a href="{{ route('people') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('people*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                                     <span>Karyawan</span>
@@ -296,6 +296,10 @@
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                                     <span>Cabang</span>
                                 </a>
+                                <a href="{{ route('brands.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('brands*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
+                                    <span>Brand</span>
+                                </a>
                                 <a href="{{ route('positions.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('positions*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                                     <span>Jabatan</span>
@@ -306,7 +310,7 @@
                                 </a>
                             @endif
 
-                            @if(in_array(auth()->user()->role, ['admin', 'hr']) || auth()->user()->hasCapability('payroll:manage'))
+                            @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']) || auth()->user()->hasCapability('payroll:manage'))
                                 <a href="{{ route('payroll.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('payroll*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     <span>Payroll</span>

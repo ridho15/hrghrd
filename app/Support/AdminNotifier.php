@@ -53,7 +53,7 @@ final class AdminNotifier
         $user = auth()->user();
         $query = DB::table('admin_notifications');
         if (! (Access::admin() || Access::hr())) {
-            $query->where('branch_id', $user?->branch_id ?? -1);
+            $query->whereIn('branch_id', Access::listBranchIds() ?: [-1]);
         }
 
         return $query;

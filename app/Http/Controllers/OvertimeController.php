@@ -27,9 +27,9 @@ class OvertimeController extends Controller
         $month = (string) $request->query('month', PayrollPeriod::current());
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) === 1, 422);
 
-        $branches = (Access::admin() || Access::hr() || Access::canManagePayroll())
+        $branches = (! Access::brandAdmin() && (Access::admin() || Access::hr() || Access::canManagePayroll()))
             ? Branch::orderBy('name')->get()
-            : Branch::where('id', $user->branch_id)->get();
+            : Branch::whereIn('id', Access::listBranchIds() ?? [(int) $user->branch_id])->get();
         $branchId = $isManager ? (int) $request->query('branch_id', $branches->first()?->id) : (int) $user->branch_id;
         abort_if($isManager && $branchId && ! $branches->contains('id', $branchId), 403);
         $status = (string) $request->query('status', '');
@@ -47,7 +47,8 @@ class OvertimeController extends Controller
 
         $employees = $isManager
             ? User::whereIn('role', ['employee', 'manager'])->where('active', true)
-                ->when(! (Access::admin() || Access::hr() || Access::canManagePayroll()), fn ($q) => $q->where('branch_id', $user->branch_id))
+                ->when(Access::brandAdmin(), fn ($q) => $q->whereIn('branch_id', Access::brandBranchIds() ?: [-1]))
+                ->when(! Access::brandAdmin() && ! (Access::admin() || Access::hr() || Access::canManagePayroll()), fn ($q) => $q->where('branch_id', $user->branch_id))
                 ->orderBy('name')->get(['id', 'name', 'branch_id'])
             : collect([$user]);
 

@@ -1,6 +1,6 @@
 {{-- Kartu Surat Peringatan di profil karyawan. Admin/HR: unggah, lampirkan PDF, hapus. Karyawan: lihat miliknya. --}}
 @php
-    $spCanManage = \App\Services\WarningLetterService::canManage();
+    $spCanManage = \App\Services\WarningLetterService::canManageFor($person->id);
     $spLetters = $person->warningLetters;
     $spInput = 'w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600';
     $spLabel = 'block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1';

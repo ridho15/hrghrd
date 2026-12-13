@@ -22,7 +22,7 @@ class AttendanceSelfieController extends Controller
     {
         return (Access::admin() || Access::hr())
             ? Branch::orderBy('name')->get(['id', 'name'])
-            : Branch::where('id', auth()->user()->branch_id)->get(['id', 'name']);
+            : Branch::whereIn('id', Access::listBranchIds() ?? [(int) auth()->user()->branch_id])->get(['id', 'name']);
     }
 
     public function index(Request $request): View

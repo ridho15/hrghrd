@@ -112,6 +112,9 @@ class OvertimeService
      */
     public function canManage(User $employee): bool
     {
+        if (Access::brandAdmin()) {
+            return Access::employee((int) $employee->id);
+        }
         if (Access::admin() || Access::hr() || Access::canManagePayroll()) {
             return true;
         }
