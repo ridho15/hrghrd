@@ -109,7 +109,7 @@ export function employeeSummary(employeeId, q = {}) {
 
   return {
     employee: {
-      id: emp.id, name: emp.name, email: emp.email,
+      id: emp.id, name: emp.name, email: emp.email, hris_user_id: emp.hris_user_id ?? null,
       department: emp.department, position: emp.position,
       target_hours: emp.target_hours, timezone: range.tz, active: emp.active,
     },

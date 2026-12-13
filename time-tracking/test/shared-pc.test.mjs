@@ -176,3 +176,26 @@ test('admin can release a computer and rotate its token', async () => {
   assert.notEqual(rot.json.device.device_token, pc.device_token);
   assert.equal((await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: {} })).status, 401);
 });
+
+function kpiPull(query, { secret = SECRET, ts = Math.floor(Date.now() / 1000) } = {}) {
+  const pathQ = `/api/integration/hris/kpi${query}`;
+  const sig = createHmac('sha256', secret).update(`${ts}.${pathQ}`).digest('hex');
+  return call('GET', pathQ, { headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig } });
+}
+
+test('HRIS pulls per-employee KPI with a signed GET, keyed by HRIS user id', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const from = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const q = `?fromDate=${from}&toDate=${today}`;
+  assert.equal((await call('GET', `/api/integration/hris/kpi${q}`)).status, 401, 'unsigned');
+  assert.equal((await kpiPull(q, { secret: 'wrong' })).status, 401);
+  assert.equal((await kpiPull(`?fromDate=${from}&toDate=${today}&x=1`.replace('&x=1', ''), { ts: 1 })).status, 401, 'stale');
+  assert.equal((await kpiPull('')).status, 400, 'range required');
+  const r = await kpiPull(q);
+  assert.equal(r.status, 200);
+  const v = r.json.employees.find(e => e.hris_user_id === vanessa.id);
+  assert.ok(v, 'Vanessa is linked to her HRIS id');
+  assert.ok(v.active_seconds >= 1200);
+  assert.equal(typeof v.score, 'number');
+  assert.equal(r.json.range.fromDate, from);
+});

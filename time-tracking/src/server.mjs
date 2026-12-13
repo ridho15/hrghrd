@@ -284,6 +284,27 @@ const handler = async (req, res) => {
       return send(res, 200, { ok: true, changed, employee_id: emp.id, device: device.label });
     }
 
+    // ---------- HRIS KPI pull (signed GET: HMAC over `${ts}.${path?query}`) ----------
+    if (path === '/api/integration/hris/kpi' && method === 'GET') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+      if (!url.searchParams.get('fromDate')) throw bad('fromDate/toDate required');
+      const q = rangeQuery(url);
+      const employees = allEmployeesSummary(q).map(s => ({
+        hris_user_id: s.employee.hris_user_id ?? null,
+        email: s.employee.email,
+        name: s.employee.name,
+        active_seconds: s.active_seconds,
+        idle_seconds: s.idle_seconds,
+        active_days: s.active_days,
+        days: s.days,
+        productive_pct: s.kpi.productivePct,
+        activity_pct: s.kpi.activityPct,
+        score: s.kpi.score,
+      }));
+      return send(res, 200, { range: { fromDate: q.fromDate, toDate: q.toDate }, employees });
+    }
+
     // ---------- Agent API (employee token or shared-computer token) ----------
     if (path.startsWith('/api/agent/')) {
       const who = authAgent(req);
