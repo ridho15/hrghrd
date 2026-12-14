@@ -45,6 +45,16 @@ final class Rules
         return (int) ceil(($minutes - self::int('late_grace_minutes')) / max(1, self::int('late_unit_minutes')));
     }
 
+    public static function overtimeMinutes(int $extraMinutes): int
+    {
+        $threshold = max(0, self::int('overtime_threshold_minutes'));
+        if ($extraMinutes <= 0 || $extraMinutes < $threshold) {
+            return 0;
+        }
+
+        return min(max(0, self::int('overtime_max_daily_minutes')), $extraMinutes);
+    }
+
     public static function overtimeUnits(int $minutes): int
     {
         if ($minutes <= 0) return 0;

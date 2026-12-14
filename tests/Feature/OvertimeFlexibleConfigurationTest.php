@@ -449,4 +449,92 @@ class OvertimeFlexibleConfigurationTest extends TestCase
         $slipResponse->assertSee('15.000');
         $slipResponse->assertSee('+ Rp45.000');
     }
+
+    public function test_overtime_threshold_acts_as_minimum_gate_without_subtracting_from_full_overtime(): void
+    {
+        $this->setSetting('overtime_threshold_minutes', '90');
+        $this->setSetting('overtime_max_daily_minutes', '240');
+
+        $admin = $this->actingAsAdmin();
+        $branch = $this->createBranch(['latitude' => -6.175392, 'longitude' => 106.827153, 'radius_m' => 100]);
+        $employee = $this->createUser([
+            'branch_id' => $branch->id,
+            'device_hash' => hash('sha256', 'ot_dev'),
+        ]);
+        $flexEmployee = $this->createUser([
+            'branch_id' => $branch->id,
+            'schedule_type' => 'flexible',
+        ]);
+
+        // Kasus pada screenshot: 07:00-16:00, pulang 20:00 (extra = 240 mnt >= 90 mnt) => harus 240 menit
+        Carbon::setTestNow('2026-12-11 20:00:00');
+        $shift = Shift::create([
+            'user_id' => $employee->id,
+            'branch_id' => $branch->id,
+            'start_at' => '2026-12-11 07:00:00',
+            'end_at' => '2026-12-11 16:00:00',
+            'status' => 'approved',
+        ]);
+        Attendance::create([
+            'shift_id' => $shift->id,
+            'user_id' => $employee->id,
+            'checkin_at' => '2026-12-11 07:00:00',
+            'status' => 'present',
+        ]);
+
+        $service = new \App\Services\AttendanceService();
+        $service->act($employee, $shift->id, 'out', [
+            'qr_code' => \App\Services\AttendanceService::qr($branch),
+            'latitude' => -6.175392,
+            'longitude' => 106.827153,
+            'accuracy' => 10,
+        ], 'ot_dev');
+
+        $this->assertSame(240, Attendance::where('shift_id', $shift->id)->value('overtime_minutes'));
+
+        // Entri manual di bawah threshold (extra = 60 < 90): overtime_minutes = 0 dan overtime_approved_by = null
+        $shiftBelow = Shift::create([
+            'user_id' => $employee->id,
+            'branch_id' => $branch->id,
+            'start_at' => '2026-12-12 07:00:00',
+            'end_at' => '2026-12-12 16:00:00',
+            'status' => 'approved',
+        ]);
+        $manualBelow = $service->createManual($shiftBelow, [
+            'status' => 'present',
+            'checkin_at' => '2026-12-12 07:00:00',
+            'checkout_at' => '2026-12-12 17:00:00',
+            'reason' => 'Pulang tambah 60 menit (di bawah threshold 90)',
+        ], $admin);
+        $this->assertSame(0, $manualBelow->overtime_minutes);
+        $this->assertNull($manualBelow->overtime_approved_by);
+
+        // Koreksi absensi di atas threshold (extra = 240 >= 90) => 240 menit
+        $service->correct($manualBelow, [
+            'status' => 'corrected',
+            'checkin_at' => '2026-12-12 07:00:00',
+            'checkout_at' => '2026-12-12 20:00:00',
+            'reason' => 'Koreksi pulang pukul 20:00',
+        ]);
+        $this->assertSame(240, $manualBelow->fresh()->overtime_minutes);
+
+        // Karyawan fleksibel tetap 0 menit walau lewat entri manual dengan extra 240 menit
+        $flexShift = Shift::create([
+            'user_id' => $flexEmployee->id,
+            'branch_id' => $branch->id,
+            'start_at' => '2026-12-12 07:00:00',
+            'end_at' => '2026-12-12 16:00:00',
+            'status' => 'approved',
+        ]);
+        $flexManual = $service->createManual($flexShift, [
+            'status' => 'present',
+            'checkin_at' => '2026-12-12 07:00:00',
+            'checkout_at' => '2026-12-12 20:00:00',
+            'reason' => 'Uji konsistensi fleksibel',
+        ], $admin);
+        $this->assertSame(0, $flexManual->overtime_minutes);
+        $this->assertNull($flexManual->overtime_approved_by);
+
+        Carbon::setTestNow();
+    }
 }

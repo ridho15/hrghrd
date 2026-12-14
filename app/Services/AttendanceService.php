@@ -336,14 +336,7 @@ final class AttendanceService
                         $status = 'early_checkout';
                     }
 
-                    $extra = max(0, (int) $end->diffInMinutes($now, false));
-                    [$overtime, $rawOvertime, $maxDailyOvertime] = self::overtimeFromExtra($shift, $extra);
-                    if ($isFlexible) {
-                        $overtime = 0;
-                    }
-                    if (! $isFlexible && $maxDailyOvertime > 0 && $rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit), dibatasi ke ' . $maxDailyOvertime . ' menit';
-                    }
+                    $overtime = $this->resolveOvertimeMinutes($shift, $end, $now, $isFlexible, $flags);
 
                     $attendance->update([
                         'checkout_at' => $now,
@@ -431,11 +424,16 @@ final class AttendanceService
         }
     }
 
-    public static function overtimeFromExtra(object $shift, int $extra): array
+    public static function overtimeFromExtra(object $shift, int $extra, bool $isFlexible = false): array
     {
         $positionId = $shift->position_id ?? (isset($shift->user_id) ? \App\Models\User::whereKey($shift->user_id)->value('position_id') : null);
         $policy = \App\Support\OvertimePolicy::for($shift->branch_id ? (int) $shift->branch_id : null, $positionId ? (int) $positionId : null);
-        $raw = max(0, $extra - $policy['threshold_minutes']);
+        if ($isFlexible) {
+            return [0, 0, $policy['max_daily_minutes']];
+        }
+
+        $threshold = max(0, (int) $policy['threshold_minutes']);
+        $raw = ($extra > 0 && $extra >= $threshold) ? $extra : 0;
 
         return [\App\Support\OvertimePolicy::cap($raw, $policy['max_daily_minutes']), $raw, $policy['max_daily_minutes']];
     }
@@ -489,11 +487,14 @@ final class AttendanceService
                         $status = 'early_checkout';
                     }
 
-                    $extra = max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes($claimed, false));
-                    [$overtime, $rawOvertime, $maxDailyOvertime] = self::overtimeFromExtra($shift, $extra);
-                    if ($maxDailyOvertime > 0 && $rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit), dibatasi ke ' . $maxDailyOvertime . ' menit';
-                    }
+                    $isFlexible = (bool) (User::find($ex->user_id)?->isFlexibleSchedule() ?? false);
+                    $overtime = $this->resolveOvertimeMinutes(
+                        $shift,
+                        Carbon::parse($shift->end_at, 'Asia/Jakarta'),
+                        $claimed,
+                        $isFlexible,
+                        $flags
+                    );
 
                     $attendance->update([
                         'checkout_at' => $claimed,
@@ -561,7 +562,11 @@ final class AttendanceService
         }
 
         $late = $checkin ? max(0, (int) Carbon::parse($shift->start_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkin, 'Asia/Jakarta'), false)) : 0;
-        $extra = $checkout ? max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkout, 'Asia/Jakarta'), false)) : 0;
+        $isFlexible = (bool) ($attendance->user?->isFlexibleSchedule() ?? false);
+        $flags = $attendance->flags ?? [];
+        $overtimeMinutes = $checkout
+            ? $this->resolveOvertimeMinutes($shift, Carbon::parse($shift->end_at, 'Asia/Jakarta'), Carbon::parse($checkout, 'Asia/Jakarta'), $isFlexible, $flags)
+            : 0;
 
         $values = [
             'status' => $data['status'],
@@ -569,8 +574,9 @@ final class AttendanceService
             'checkout_at' => $checkout,
             'late_minutes' => $late,
             'late_units' => Rules::lateUnits($late),
-            'overtime_minutes' => self::overtimeFromExtra($shift, $extra)[0],
+            'overtime_minutes' => $overtimeMinutes,
             'overtime_approved_by' => null,
+            'flags' => $flags,
         ];
 
         $before = $attendance->toArray();
@@ -607,7 +613,11 @@ final class AttendanceService
         }
 
         $late = $checkin ? max(0, (int) Carbon::parse($shift->start_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkin, 'Asia/Jakarta'), false)) : 0;
-        $extra = $checkout ? max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkout, 'Asia/Jakarta'), false)) : 0;
+        $isFlexible = (bool) ($shift->user?->isFlexibleSchedule() ?? false);
+        $overtimeFlags = [];
+        $overtimeMinutes = $checkout
+            ? $this->resolveOvertimeMinutes($shift, Carbon::parse($shift->end_at, 'Asia/Jakarta'), Carbon::parse($checkout, 'Asia/Jakarta'), $isFlexible, $overtimeFlags)
+            : 0;
 
         $auditFlag = [
             'manual_admin_entry' => true,
@@ -627,24 +637,35 @@ final class AttendanceService
             'checkout_at' => $checkout,
             'late_minutes' => $late,
             'late_units' => Rules::lateUnits($late),
-            'overtime_minutes' => self::overtimeFromExtra($shift, $extra)[0],
-            'overtime_approved_by' => $extra > 0 ? $admin->id : null,
+            'overtime_minutes' => $overtimeMinutes,
+            'overtime_approved_by' => $overtimeMinutes > 0 ? $admin->id : null,
         ];
 
         if ($attendance) {
-            $flags = $attendance->flags ?? [];
-            $flags[] = $auditFlag;
+            $flags = array_merge($attendance->flags ?? [], $overtimeFlags, [$auditFlag]);
             $values['flags'] = $flags;
             $before = $attendance->toArray();
             $attendance->update($values);
             Audit::record('attendance', $attendance->id, 'manual_admin_update', $data['reason'], $before, $values);
         } else {
-            $values['flags'] = [$auditFlag];
+            $values['flags'] = array_merge($overtimeFlags, [$auditFlag]);
             $attendance = Attendance::create($values);
             Audit::record('attendance', $attendance->id, 'manual_admin_create', $data['reason'], null, $values);
         }
 
         return $attendance;
+    }
+
+    private function resolveOvertimeMinutes(object $shift, Carbon $shiftEnd, Carbon $actualEnd, bool $isFlexible, array &$flags): int
+    {
+        $extra = max(0, (int) $shiftEnd->diffInMinutes($actualEnd, false));
+        [$overtime, $rawOvertime, $maxDaily] = self::overtimeFromExtra($shift, $extra, $isFlexible);
+
+        if (! $isFlexible && $maxDaily > 0 && $rawOvertime > $maxDaily) {
+            $flags[] = 'Lembur melebihi batas legal harian (' . $maxDaily . ' menit), dibatasi ke ' . $maxDaily . ' menit';
+        }
+
+        return $overtime;
     }
 
     private function reject(int $userId, ?int $shiftId, string $action, string $reason, array $evidence, Carbon $now): never
