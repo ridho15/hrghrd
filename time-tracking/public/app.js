@@ -136,6 +136,18 @@ function logout(localOnly = false) {
 $('#logout-btn').addEventListener('click', () => logout());
 
 // ---------- login ----------
+const pwInput = $('#password');
+const pwToggle = $('#toggle-pw');
+if (pwToggle && pwInput) {
+  pwToggle.addEventListener('click', () => {
+    const show = pwInput.type === 'password';
+    pwInput.type = show ? 'text' : 'password';
+    pwToggle.textContent = show ? 'Sembunyi' : 'Lihat';
+    pwToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+    pwToggle.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+  });
+}
+
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('#login-error');
