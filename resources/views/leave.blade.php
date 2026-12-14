@@ -6,68 +6,47 @@
     {{-- Header Modul & Tombol Tambah Pengajuan --}}
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-4 border-b border-slate-200/80">
         <div>
-            <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md mb-2 border border-emerald-200/60">
-                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                <span>Ketentuan Cuti & Sakit</span>
-            </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Pengajuan Izin & Sakit
+                Izin & Sakit
             </h1>
-            <p class="text-sm text-slate-500 mt-1">
-                Kelola permohonan ketidakhadiran karyawan. Izin biasa diajukan minimal H-{{ \App\Support\Rules::int('leave_notice_days') }}, sedangkan sakit wajib melampirkan surat medis dokter.
+            <p class="text-sm text-slate-600 mt-1">
+                Izin dan cuti diajukan paling lambat H-{{ \App\Support\Rules::int('leave_notice_days') }}. Sakit dibayar bila ada surat dokter.
             </p>
         </div>
 
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2.5 sm:shrink-0">
             <a
                 href="{{ route('leave.create') }}"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-12 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-base sm:text-sm font-bold shadow-sm transition-colors"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
                 </svg>
-                <span>+ Ajukan Izin / Sakit</span>
+                <span>Ajukan izin atau sakit</span>
             </a>
         </div>
     </div>
 
-    {{-- Saldo Cuti Tahunan Karyawan (Hanya untuk Super Admin / Manager) --}}
-    @if(\App\Support\Access::manager())
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div class="p-4 rounded-xl bg-white border border-slate-200/90 shadow-2xs flex items-center justify-between">
-                <div>
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Kuota Cuti ({{ now()->year }})</span>
-                    <span class="text-xl font-extrabold text-slate-900 mt-0.5 block">{{ auth()->user()->annual_leave_quota ?? 12 }} <span class="text-xs font-semibold text-slate-500">Hari</span></span>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                </div>
-            </div>
-            <div class="p-4 rounded-xl bg-white border border-slate-200/90 shadow-2xs flex items-center justify-between">
-                <div>
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Cuti Terpakai</span>
-                    <span class="text-xl font-extrabold text-amber-700 mt-0.5 block">{{ auth()->user()->usedLeaveDays(now()->year) }} <span class="text-xs font-semibold text-slate-500">Hari</span></span>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                </div>
-            </div>
-            <div class="p-4 rounded-xl bg-white border border-emerald-200 bg-emerald-50/20 shadow-2xs flex items-center justify-between">
-                <div>
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">Sisa Kuota Cuti</span>
-                    <span class="text-xl font-extrabold text-emerald-700 mt-0.5 block">{{ auth()->user()->remainingLeaveDays() }} <span class="text-xs font-semibold text-emerald-600">Hari</span></span>
-                </div>
-                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                </div>
-            </div>
+    {{-- Saldo cuti tahunan milik pengguna yang login --}}
+    <section aria-label="Saldo cuti {{ now()->year }}" class="grid grid-cols-3 rounded-2xl bg-white border border-slate-200 divide-x divide-slate-200">
+        <div class="p-3 sm:p-4">
+            <span class="text-xs font-semibold text-slate-600 block">Kuota {{ now()->year }}</span>
+            <span class="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">{{ auth()->user()->annual_leave_quota ?? 12 }}</span> <span class="text-xs text-slate-600">hari</span>
         </div>
-    @endif
+        <div class="p-3 sm:p-4">
+            <span class="text-xs font-semibold text-slate-600 block">Terpakai</span>
+            <span class="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums">{{ auth()->user()->usedLeaveDays(now()->year) }}</span> <span class="text-xs text-slate-600">hari</span>
+        </div>
+        <div class="p-3 sm:p-4 bg-emerald-50 rounded-r-2xl">
+            <span class="text-xs font-bold text-emerald-900 block">Sisa</span>
+            <span class="text-xl sm:text-2xl font-extrabold text-emerald-800 tabular-nums">{{ auth()->user()->remainingLeaveDays() }}</span> <span class="text-xs text-emerald-900">hari</span>
+        </div>
+    </section>
 
     {{-- Tabel Bersih Full-Width --}}
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         {{-- Toolbar Filter & Pencarian Pengajuan --}}
-        <x-table-toolbar :action="route('leave')" search-placeholder="Cari nama karyawan atau alasan...">
+        <x-table-toolbar :action="route('leave')" :search-placeholder="\App\Support\Access::manager() ? 'Cari nama karyawan atau alasan' : 'Cari alasan'">
             <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
                 <select name="type" class="h-8 px-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer shadow-2xs">
                     <option value="">Semua Jenis</option>
@@ -136,7 +115,7 @@
                                         <a href="{{ route('leave.show', $r->id) }}" class="font-bold text-slate-900 hover:text-emerald-700 hover:underline block">
                                             {{ $r->employee_name }}
                                         </a>
-                                        <span class="text-[11px] text-slate-400 font-mono">{{ $r->user?->branch?->name ?? 'Cabang —' }}</span>
+                                        <span class="text-[11px] text-slate-500 font-mono">{{ $r->user?->branch?->name ?? 'Cabang —' }}</span>
                                     </div>
                                 </div>
                             </td>
@@ -210,7 +189,7 @@
                                             </span>
                                         @endforeach
                                         @if($days[$r->id]->count() > 3)
-                                            <span class="text-[10px] text-slate-400 font-semibold">+{{ $days[$r->id]->count() - 3 }} hr</span>
+                                            <span class="text-[10px] text-slate-500 font-semibold">+{{ $days[$r->id]->count() - 3 }} hr</span>
                                         @endif
                                     </div>
                                 @endif
@@ -249,13 +228,13 @@
                         <tr>
                             <td colspan="6" class="p-8 text-center text-slate-500">
                                 <div class="max-w-xs mx-auto space-y-2">
-                                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
-                                        <svg class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center">
+                                        <svg class="w-5 h-5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
                                     </div>
                                     <p class="text-xs font-semibold text-slate-700">Belum ada data pengajuan izin atau sakit.</p>
-                                    <p class="text-[11px] text-slate-400">Gunakan tombol "+ Ajukan Izin / Sakit" untuk mengirim permohonan baru.</p>
+                                    <p class="text-xs text-slate-600">Tekan "Ajukan izin atau sakit" di atas untuk membuat pengajuan.</p>
                                 </div>
                             </td>
                         </tr>
@@ -313,16 +292,16 @@
                     {{-- Nama Pemohon jika dibuka oleh Atasan/Admin --}}
                     @if(auth()->user()->role !== 'employee' || $r->user_id !== auth()->id())
                         <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
                             <span>{{ $r->employee_name }}</span>
-                            <span class="text-slate-400 font-normal">({{ $r->user?->branch?->name ?? 'Cabang' }})</span>
+                            <span class="text-slate-500 font-normal">({{ $r->user?->branch?->name ?? 'Cabang' }})</span>
                         </div>
                     @endif
 
                     {{-- Periode Tanggal & Durasi --}}
                     <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between gap-2">
                         <div class="text-xs">
-                            <span class="text-slate-400 text-[10px] uppercase font-bold tracking-wider block">Periode Izin</span>
+                            <span class="text-slate-500 text-[10px] uppercase font-bold tracking-wider block">Periode Izin</span>
                             <strong class="text-slate-900 font-bold tabular-nums">
                                 {{ $startDateFormatted === $endDateFormatted ? $startDateFormatted : "{$startDateFormatted} – {$endDateFormatted}" }}
                             </strong>
@@ -377,13 +356,13 @@
                 </div>
             @empty
                 <div class="p-8 text-center text-slate-500 space-y-2">
-                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
-                        <svg class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center">
+                        <svg class="w-5 h-5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                         </svg>
                     </div>
                     <p class="text-xs font-semibold text-slate-700">Belum ada data pengajuan izin atau sakit.</p>
-                    <p class="text-[11px] text-slate-400">Gunakan tombol "+ Ajukan Izin / Sakit" untuk mengirim permohonan baru.</p>
+                    <p class="text-xs text-slate-600">Tekan "Ajukan izin atau sakit" di atas untuk membuat pengajuan.</p>
                 </div>
             @endforelse
         </div>

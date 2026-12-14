@@ -171,19 +171,21 @@ const mobileBackdrop = document.getElementById('mobile-sidebar-backdrop');
 const appSidebar = document.getElementById('app-sidebar');
 
 if (openSidebarBtn && appSidebar) {
+  openSidebarBtn.setAttribute('aria-expanded', 'false');
   const toggleSidebar = (show) => {
-    if (show) {
-      appSidebar.classList.remove('-translate-x-full');
-      mobileBackdrop?.classList.remove('hidden');
-    } else {
-      appSidebar.classList.add('-translate-x-full');
-      mobileBackdrop?.classList.add('hidden');
-    }
+    appSidebar.classList.toggle('-translate-x-full', !show);
+    mobileBackdrop?.classList.toggle('hidden', !show);
+    openSidebarBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
+    if (show) closeSidebarBtn?.focus();
+    else openSidebarBtn.focus();
   };
 
   openSidebarBtn.addEventListener('click', () => toggleSidebar(true));
   closeSidebarBtn?.addEventListener('click', () => toggleSidebar(false));
   mobileBackdrop?.addEventListener('click', () => toggleSidebar(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !appSidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) toggleSidebar(false);
+  });
 }
 
 // Show / Hide Password Toggle Handler

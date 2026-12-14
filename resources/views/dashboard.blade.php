@@ -8,10 +8,7 @@
     {{-- ======================================================== --}}
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-4 border-b border-slate-200/80">
         <div>
-            <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md mb-2 border border-emerald-200/60">
-                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                <span>{{ now('Asia/Jakarta')->translatedFormat('l, d F Y') }}</span>
-            </div>
+            <p class="text-sm font-semibold text-slate-600 mb-1">{{ now('Asia/Jakarta')->translatedFormat('l, d F Y') }}</p>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Halo, {{ Str::before(auth()->user()->name, ' ') }}
             </h1>
@@ -45,15 +42,15 @@
                     <span>Buka Layar Kiosk QR</span>
                 </a>
             @else
-                <a href="{{ route('shifts.calendar') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-xs transition-colors">
+                <a href="{{ route('shifts.calendar') }}" class="inline-flex items-center gap-2 px-4 py-2.5 min-h-11 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-sm font-bold border border-slate-300 transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     <span>Kalender Kerja Saya</span>
                 </a>
-                <a href="{{ route('leave') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-bold border border-emerald-200/80 transition-colors shadow-xs">
+                <a href="{{ route('leave') }}" class="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-bold border border-emerald-200/80 transition-colors shadow-xs">
                     <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                     <span>Ajukan Cuti / Izin</span>
                 </a>
-                <a href="{{ route('payroll.slip', auth()->id()) }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold border border-slate-200/90 shadow-xs transition-colors">
+                <a href="{{ route('payroll.slip', auth()->id()) }}" class="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold border border-slate-200/90 shadow-xs transition-colors">
                     <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     <span>Slip Gaji</span>
                 </a>
@@ -133,7 +130,7 @@
                 </div>
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                     <span class="flex items-center gap-1 font-medium">
-                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                         {{ $adminStats['total_branches'] }} Cabang Aktif
                     </span>
                     <a href="{{ route('people') }}" class="font-bold text-emerald-700 hover:text-emerald-800 transition-colors">Kelola &rarr;</a>
@@ -147,7 +144,7 @@
                         <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Kehadiran Hari Ini</span>
                         <div class="flex items-baseline gap-2 mt-1">
                             <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">{{ $adminStats['attendance_pct'] }}%</h2>
-                            <span class="text-xs font-bold text-slate-400">({{ $adminStats['attended_today'] }}/{{ $adminStats['shifts_today'] }})</span>
+                            <span class="text-xs font-bold text-slate-500">({{ $adminStats['attended_today'] }}/{{ $adminStats['shifts_today'] }})</span>
                         </div>
                     </div>
                     <div class="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-100 shrink-0">
@@ -238,7 +235,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
                     </div>
                     <span class="block text-xs font-bold text-slate-800 group-hover:text-emerald-700">Kelola Staf</span>
-                    <span class="block text-[10px] text-slate-400 mt-0.5">Daftar & Akun</span>
+                    <span class="block text-[10px] text-slate-500 mt-0.5">Daftar & Akun</span>
                 </a>
 
                 <a href="{{ route('shifts') }}" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-center transition-all group hover:border-emerald-500/50">
@@ -246,7 +243,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     </div>
                     <span class="block text-xs font-bold text-slate-800 group-hover:text-sky-700">Jadwal Shift</span>
-                    <span class="block text-[10px] text-slate-400 mt-0.5">Plot Penugasan</span>
+                    <span class="block text-[10px] text-slate-500 mt-0.5">Plot Penugasan</span>
                 </a>
 
                 <a href="{{ route('attendance.review') }}" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-center transition-all group hover:border-emerald-500/50">
@@ -254,7 +251,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
                     </div>
                     <span class="block text-xs font-bold text-slate-800 group-hover:text-amber-700">Tinjau Presensi</span>
-                    <span class="block text-[10px] text-slate-400 mt-0.5">Lembur & Kendala</span>
+                    <span class="block text-[10px] text-slate-500 mt-0.5">Lembur & Kendala</span>
                 </a>
 
                 <a href="{{ route('payroll.index') }}" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-center transition-all group hover:border-emerald-500/50">
@@ -262,7 +259,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
                     <span class="block text-xs font-bold text-slate-800 group-hover:text-emerald-700">Penggajian</span>
-                    <span class="block text-[10px] text-slate-400 mt-0.5">Kalkulasi Gaji</span>
+                    <span class="block text-[10px] text-slate-500 mt-0.5">Kalkulasi Gaji</span>
                 </a>
 
                 <a href="{{ route('qr.page', ['branch_id' => auth()->user()->branch_id]) }}" target="_blank" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-center transition-all group hover:border-emerald-500/50">
@@ -270,7 +267,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
                     </div>
                     <span class="block text-xs font-bold text-slate-800 group-hover:text-indigo-700">QR Presensi Kiosk</span>
-                    <span class="block text-[10px] text-slate-400 mt-0.5">Tampilkan Layar QR</span>
+                    <span class="block text-[10px] text-slate-500 mt-0.5">Tampilkan Layar QR</span>
                 </a>
 
                 <a href="{{ route('audit') }}" class="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-center transition-all group hover:border-emerald-500/50">
@@ -278,7 +275,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                     </div>
                     <span class="block text-xs font-bold text-slate-800 group-hover:text-rose-700">Audit Log</span>
-                    <span class="block text-[10px] text-slate-400 mt-0.5">Keamanan Sistem</span>
+                    <span class="block text-[10px] text-slate-500 mt-0.5">Keamanan Sistem</span>
                 </a>
             </div>
         </div>
@@ -292,18 +289,18 @@
                     </span>
                     <div>
                         <h2 class="text-base font-bold text-slate-900 tracking-tight">Siaran Langsung Presensi Staf Terkini</h2>
-                        <p class="text-xs text-slate-400 mt-0.5">Aktivitas check-in terbaru di seluruh cabang operasional hari ini</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Aktivitas check-in terbaru di seluruh cabang operasional hari ini</p>
                     </div>
                 </div>
-                <a href="{{ route('attendance.review') }}" class="text-xs font-bold text-emerald-700 hover:text-emerald-800 transition-colors">
-                    Lihat Semua &rarr;
+                <a href="{{ route('attendance.review') }}" class="inline-flex items-center min-h-11 px-2 -mr-2 whitespace-nowrap text-sm font-bold text-emerald-800 hover:text-emerald-900 hover:underline transition-colors">
+                    Lihat semua
                 </a>
             </div>
 
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead>
-                        <tr class="border-b border-slate-100 text-slate-400 text-[11px] uppercase tracking-wider font-bold">
+                        <tr class="border-b border-slate-100 text-slate-500 text-[11px] uppercase tracking-wider font-bold">
                             <th class="py-2.5 px-3">Karyawan</th>
                             <th class="py-2.5 px-3">Cabang</th>
                             <th class="py-2.5 px-3">Waktu Masuk</th>
@@ -321,7 +318,7 @@
                                         </div>
                                         <div>
                                             <span class="font-bold text-slate-900 block text-xs sm:text-sm">{{ $att->user?->name ?? 'Karyawan' }}</span>
-                                            <span class="text-[11px] text-slate-400">{{ $att->user?->email }}</span>
+                                            <span class="text-[11px] text-slate-500">{{ $att->user?->email }}</span>
                                         </div>
                                     </div>
                                 </td>
@@ -352,7 +349,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="py-8 text-center text-slate-400 text-xs">
+                                <td colspan="5" class="py-8 text-center text-slate-500 text-xs">
                                     Belum ada catatan presensi yang tercatat untuk hari ini.
                                 </td>
                             </tr>
@@ -393,7 +390,7 @@
                 <div class="p-4 rounded-xl bg-slate-50/70 border border-slate-200/70">
                     <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block">Jadwal Shift Hari Ini</span>
                     <strong class="text-2xl font-extrabold text-slate-900 mt-1 block">{{ $managerStats['shifts_today'] }} Orang</strong>
-                    <span class="text-[11px] text-slate-400 mt-0.5 block">Staf toko bertugas jam ini</span>
+                    <span class="text-[11px] text-slate-500 mt-0.5 block">Staf toko bertugas jam ini</span>
                 </div>
                 <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/60">
                     <span class="text-xs font-bold text-emerald-800 uppercase tracking-wider block">Sudah Check-in</span>
@@ -416,7 +413,7 @@
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead>
-                            <tr class="border-b border-slate-200 text-slate-400 text-[11px] uppercase tracking-wider font-bold">
+                            <tr class="border-b border-slate-200 text-slate-500 text-[11px] uppercase tracking-wider font-bold">
                                 <th class="py-2 px-3">Nama Staf</th>
                                 <th class="py-2 px-3">Jam Jadwal</th>
                                 <th class="py-2 px-3">Realisasi Presensi</th>
@@ -437,7 +434,7 @@
                                                 &middot; Pulang: {{ \Carbon\Carbon::parse($bShift->attendance->checkout_at)->format('H:i') }}
                                             @endif
                                         @else
-                                            <span class="text-slate-400 italic">Belum check-in</span>
+                                            <span class="text-slate-500 italic">Belum check-in</span>
                                         @endif
                                     </td>
                                     <td class="py-2.5 px-3 text-right">
@@ -452,7 +449,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="4" class="py-6 text-center text-slate-400 italic">
+                                    <td colspan="4" class="py-6 text-center text-slate-500 italic">
                                         Tidak ada jadwal shift staf yang tercatat untuk cabang ini hari ini.
                                     </td>
                                 </tr>
@@ -477,12 +474,9 @@
                     </span>
                     <div>
                         <h2 class="text-base font-bold text-slate-900 tracking-tight m-0">Shift Hari Ini</h2>
-                        <span class="text-xs text-slate-400">Jadwal tugas dan verifikasi kehadiran per hari ini</span>
                     </div>
                 </div>
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                    {{ $shifts->count() }} Jadwal
-                </span>
+                <span class="text-xs font-bold text-slate-600 whitespace-nowrap tabular-nums">{{ $shifts->count() }} jadwal</span>
             </div>
 
             <div class="space-y-4">
@@ -508,7 +502,7 @@
                                     </div>
                                     <div class="flex items-center gap-2 text-xs text-slate-500 mt-1">
                                         <span class="flex items-center gap-1 font-medium text-slate-600">
-                                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                                             {{ $shift->branch_name }}
                                         </span>
                                         @if($shift->attendance_status)
@@ -531,7 +525,7 @@
                                     type="button" 
                                     data-open-attendance="{{ $shift->id }}" 
                                     data-action="{{ $shift->checkin_at ? 'out' : 'in' }}"
-                                    class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer {{ $shift->checkin_at ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-emerald-700 hover:bg-emerald-800 text-white' }}"
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-12 rounded-xl text-base sm:text-sm font-bold transition-colors shadow-xs shrink-0 {{ $shift->checkin_at ? 'bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white' : 'bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white' }}"
                                 >
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     <span>{{ $shift->checkin_at ? 'Check Out' : 'Check In' }}</span>
@@ -572,7 +566,7 @@
                                             <span class="text-xs font-bold text-slate-800 uppercase tracking-wider block">Verifikasi QR Code Cabang</span>
                                             <p class="text-[11px] text-slate-500 m-0">Arahkan kamera ke layar QR Kiosk cabang Anda.</p>
                                         </div>
-                                        <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
+                                        <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-800 text-sm font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
                                             <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                                             <span>Buka Kamera Pemindai</span>
                                         </button>
@@ -602,7 +596,7 @@
                                     {{-- Fallback Manual: Disembunyikan rapi dalam menu bantuan --}}
                                     <details class="text-xs text-slate-500 pt-1 border-t border-slate-200/60">
                                         <summary class="cursor-pointer hover:text-slate-700 font-medium list-none flex items-center gap-1.5">
-                                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                             <span>Kamera tidak bisa memindai? Masukkan 8 Digit Angka Kode Cabang manual</span>
                                         </summary>
                                         <div class="mt-2.5 pt-2 flex flex-col sm:flex-row sm:items-center gap-2">
@@ -618,7 +612,7 @@
                                                     class="w-full sm:w-60 px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 font-mono font-bold tracking-widest focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-xs"
                                                 >
                                             </div>
-                                            <span class="text-[11px] text-slate-400 sm:mt-5">Ketik 8 angka dari layar kiosk cabang</span>
+                                            <span class="text-[11px] text-slate-500 sm:mt-5">Ketik 8 angka dari layar kiosk cabang</span>
                                         </div>
                                     </details>
                                 </div>
@@ -757,7 +751,7 @@
                                                 <span class="text-xs font-bold text-slate-800 uppercase tracking-wider block">Verifikasi QR Code Cabang</span>
                                                 <p class="text-[11px] text-slate-500 m-0">Arahkan kamera ke layar QR Kiosk cabang Anda.</p>
                                             </div>
-                                            <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
+                                            <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-800 text-sm font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
                                                 <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                                                 <span>Buka Kamera Pemindai</span>
                                             </button>
@@ -802,7 +796,7 @@
                         <div class="text-center py-10 px-4 rounded-xl border border-dashed border-slate-200">
                             <svg class="w-10 h-10 text-slate-300 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                             <p class="text-xs sm:text-sm font-semibold text-slate-500 m-0">Belum ada shift terjadwal untuk akun Anda hari ini.</p>
-                            <p class="text-xs text-slate-400 mt-1">Jadwal kerja akan tampil setelah ditetapkan oleh manajer cabang.</p>
+                            <p class="text-xs text-slate-500 mt-1">Jadwal kerja akan tampil setelah ditetapkan oleh manajer cabang.</p>
                             <a href="{{ route('shifts.calendar') }}" class="inline-flex items-center gap-1.5 mt-3.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition-colors shadow-2xs">
                                 <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                                 <span>Lihat Kalender Kerja Bulanan &rarr;</span>
@@ -823,18 +817,16 @@
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         </span>
                         <div>
-                            <h3 class="text-sm font-bold text-slate-900 m-0">Slip Gaji Karyawan</h3>
-                            <span class="text-xs text-slate-500 font-medium">Periode {{ now('Asia/Jakarta')->translatedFormat('F Y') }}</span>
+                            <h3 class="text-sm font-bold text-slate-900 m-0">Slip Gaji</h3>
+                            <span class="text-xs text-slate-600 font-medium">Periode {{ \App\Support\PayrollPeriod::label(\App\Support\PayrollPeriod::current()) }}</span>
                         </div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold">Resmi</span>
                 </div>
                 <p class="text-xs text-slate-600 m-0 leading-relaxed">
-                    Lihat rincian penerimaan gaji pokok, tunjangan kehadiran, dan potongan periode berjalan.
+                    Rincian gaji pokok, lembur, dan potongan periode berjalan.
                 </p>
-                <a href="{{ route('payroll.slip', auth()->id()) }}" class="inline-flex items-center justify-center w-full gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-xs">
-                    <span>Lihat Slip Gaji</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                <a href="{{ route('payroll.slip', auth()->id()) }}" class="inline-flex items-center justify-center w-full px-4 py-3 min-h-11 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-sm transition-colors">
+                    Buka slip gaji
                 </a>
             </div>
             {{-- Status Permohonan Pengecualian Presensi (Jika ada pengajuan aktif) --}}
@@ -847,11 +839,11 @@
                             </span>
                             <div>
                                 <h2 class="text-sm font-bold text-slate-900 tracking-tight m-0">Status Kendala Presensi</h2>
-                                <span class="text-[11px] text-slate-400">Pengecualian kehadiran yang diajukan</span>
+                                <span class="text-[11px] text-slate-500">Pengecualian kehadiran yang diajukan</span>
                             </div>
                         </div>
-                        <a href="{{ route('attendance.today') }}" class="text-xs font-bold text-emerald-700 hover:text-emerald-800 transition-colors">
-                            Buka Presensi &rarr;
+                        <a href="{{ route('attendance.today') }}" class="inline-flex items-center min-h-11 px-2 -mr-2 whitespace-nowrap text-sm font-bold text-emerald-800 hover:text-emerald-900 hover:underline transition-colors">
+                            Buka Presensi
                         </a>
                     </div>
                     <div class="space-y-2.5">
@@ -867,7 +859,7 @@
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-1.5">
                                         <strong class="text-slate-900">Shift {{ $ex->shift?->start_at?->format('d/m') ?? '-' }}</strong>
-                                        <span class="text-slate-400">&middot;</span>
+                                        <span class="text-slate-500">&middot;</span>
                                         <span class="uppercase font-bold text-[10px] text-slate-600">{{ $ex->action === 'in' ? 'Check-in' : 'Check-out' }}</span>
                                         @if($ex->claimed_time)
                                             <span class="px-1.5 py-0.2 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-700 font-semibold">{{ $ex->claimed_time }}</span>
@@ -898,10 +890,10 @@
                         <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-700 flex items-center justify-center font-bold">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         </span>
-                        <h2 class="text-base font-bold text-slate-900 tracking-tight m-0">Pengajuan Izin & Sakit Pribadi</h2>
+                        <h2 class="text-base font-bold text-slate-900 tracking-tight m-0">Izin & sakit saya</h2>
                     </div>
-                    <a href="{{ route('leave') }}" class="text-xs font-bold text-emerald-700 hover:text-emerald-800 transition-colors">
-                        Lihat Semua &rarr;
+                    <a href="{{ route('leave') }}" class="inline-flex items-center min-h-11 px-2 -mr-2 whitespace-nowrap text-sm font-bold text-emerald-800 hover:text-emerald-900 hover:underline transition-colors">
+                        Lihat semua
                     </a>
                 </div>
 
@@ -932,7 +924,7 @@
                         </div>
                     @empty
                         <div class="text-center py-8 px-4 rounded-xl border border-dashed border-slate-200">
-                            <p class="text-xs text-slate-400 m-0">Belum ada riwayat pengajuan izin atau sakit pribadi.</p>
+                            <p class="text-xs text-slate-500 m-0">Belum ada riwayat pengajuan izin atau sakit pribadi.</p>
                         </div>
                     @endforelse
                 </div>

@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Formulir Pengajuan Izin & Sakit')
+@section('title', 'Ajukan Izin')
 
 @section('content')
 <div class="max-w-4xl mx-auto space-y-6">
@@ -15,28 +15,22 @@
     {{-- Header Halaman & Tombol Kembali --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200/80">
         <div>
-            <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md mb-2 border border-emerald-200/60">
-                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                </svg>
-                <span>Pengajuan Cuti & Izin</span>
-            </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Formulir Pengajuan Izin & Sakit
+                Ajukan izin atau sakit
             </h1>
             <p class="text-sm text-slate-500 mt-1">
-                Kirimkan permohonan izin cuti terencana atau pemberitahuan sakit darurat untuk peninjauan manajemen.
+                Isi tanggal dan alasan. Manajer cabang akan meninjau pengajuan ini.
             </p>
         </div>
 
         <a
             href="{{ route('leave') }}"
-            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold uppercase tracking-wider shadow-2xs transition-all self-start sm:self-auto"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-bold min-h-11 shadow-2xs transition-all self-start sm:self-auto"
         >
             <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
             </svg>
-            <span>Kembali ke Riwayat</span>
+            <span>Riwayat</span>
         </a>
     </div>
 
@@ -58,12 +52,12 @@
         </div>
         <div class="flex items-center gap-6 border-t sm:border-t-0 pt-3 sm:pt-0 border-emerald-200/60 shrink-0">
             <div class="text-left sm:text-right">
-                <span class="text-[11px] uppercase tracking-wider text-slate-500 font-bold block">Batas Pengajuan</span>
+                <span class="text-xs text-slate-600 font-bold block">Batas Pengajuan</span>
                 <span class="text-base font-black text-emerald-800">H-{{ \App\Support\Rules::int('leave_notice_days') }}</span>
             </div>
             @if(\App\Support\Access::manager())
                 <div class="text-left sm:text-right pl-4 border-l border-emerald-200/60">
-                    <span class="text-[11px] uppercase tracking-wider text-emerald-800 font-bold block">Sisa Cuti Tahunan</span>
+                    <span class="text-xs text-emerald-800 font-bold block">Sisa Cuti Tahunan</span>
                     <span class="text-base font-black text-slate-900">{{ auth()->user()->remainingLeaveDays() }} / {{ auth()->user()->annual_leave_quota ?? 12 }} Hari</span>
                 </div>
             @endif
@@ -114,7 +108,7 @@
                     </div>
                 @else
                     <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                        <label class="block text-sm font-bold text-slate-800 mb-1.5">
                             Karyawan Pemohon
                         </label>
                         <input
@@ -128,7 +122,7 @@
 
                 {{-- Jenis Pengajuan --}}
                 <div>
-                    <label for="leave-type-select" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    <label for="leave-type-select" class="block text-sm font-bold text-slate-800 mb-1.5">
                         Jenis Pengajuan <span class="text-rose-500">*</span>
                     </label>
                     <select
@@ -160,7 +154,7 @@
                         <span class="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                         </span>
-                        <strong class="text-xs text-sky-950 font-bold uppercase tracking-wider">Pilih Permohonan Cuti Awal yang Ingin Diganti</strong>
+                        <strong class="text-sm text-sky-950 font-bold">Pilih Permohonan Cuti Awal yang Ingin Diganti</strong>
                     </div>
                     <p class="text-[11px] text-sky-800 m-0">
                         Pilih pengajuan cuti aktif yang ingin Anda geser tanggalnya untuk dialokasikan ke jadwal baru.
@@ -203,7 +197,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {{-- Tanggal Mulai --}}
                 <div>
-                    <label for="leave-start-date" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    <label for="leave-start-date" class="block text-sm font-bold text-slate-800 mb-1.5">
                         Tanggal Mulai <span class="text-rose-500">*</span>
                     </label>
                     <input
@@ -221,7 +215,7 @@
 
                 {{-- Tanggal Selesai --}}
                 <div>
-                    <label for="leave-end-date" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    <label for="leave-end-date" class="block text-sm font-bold text-slate-800 mb-1.5">
                         Tanggal Selesai <span class="text-rose-500">*</span>
                     </label>
                     <input
@@ -239,7 +233,7 @@
             </div>
 
             <div>
-                <label for="leave-reason" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                <label for="leave-reason" class="block text-sm font-bold text-slate-800 mb-1.5">
                     Alasan Lengkap Pengajuan <span class="text-rose-500">* (Min. 10 karakter)</span>
                 </label>
                 <textarea
@@ -273,7 +267,7 @@
             </div>
 
             <div class="p-4 bg-slate-50/80 rounded-2xl border border-dashed border-slate-300 space-y-3" id="certificate-dropzone">
-                <label for="leave-certificate" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <label for="leave-certificate" class="block text-sm font-bold text-slate-800">
                     Pilih Berkas Surat Sakit <span id="cert-required-star" class="text-rose-500 hidden">*</span>
                 </label>
                 <input
@@ -281,9 +275,9 @@
                     name="certificate"
                     id="leave-certificate"
                     accept=".pdf,.jpg,.jpeg,.png"
-                    class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+                    class="w-full min-h-11 text-sm text-slate-600 file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
                 >
-                <div class="text-[11px] text-slate-400">
+                <div class="text-[11px] text-slate-500">
                     Format file yang didukung: <strong>PDF, JPG, JPEG, PNG</strong> (Maksimal ukuran 5 MB).
                 </div>
 
@@ -347,13 +341,13 @@
         <div class="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-2">
             <a
                 href="{{ route('leave') }}"
-                class="w-full sm:w-auto px-6 py-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs uppercase tracking-wider text-center transition-all shadow-2xs"
+                class="w-full sm:w-auto px-6 py-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-sm min-h-12 text-center transition-all shadow-2xs"
             >
                 Batal
             </a>
             <button
                 type="submit"
-                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer"
+                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base min-h-12 shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>

@@ -41,7 +41,7 @@
                 <input id="sp-date" type="date" name="letter_date" required value="{{ old('letter_date', now('Asia/Jakarta')->toDateString()) }}" class="{{ $spInput }}">
             </div>
             <div>
-                <label for="sp-until" class="{{ $spLabel }}">Berlaku sampai <span class="normal-case font-medium text-slate-400">(kosong = 6 bulan)</span></label>
+                <label for="sp-until" class="{{ $spLabel }}">Berlaku sampai <span class="normal-case font-medium text-slate-500">(kosong = 6 bulan)</span></label>
                 <input id="sp-until" type="date" name="valid_until" value="{{ old('valid_until') }}" class="{{ $spInput }}">
             </div>
             <div class="sm:col-span-2">

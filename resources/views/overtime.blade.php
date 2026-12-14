@@ -4,18 +4,18 @@
 @php
     $hm = fn (int $m) => intdiv($m, 60) . ' j ' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT) . ' m';
     $statusLabel = ['pending' => ['Menunggu', 'bg-amber-50 text-amber-800 border-amber-200'], 'approved' => ['Disetujui', 'bg-emerald-50 text-emerald-800 border-emerald-200'], 'rejected' => ['Ditolak', 'bg-rose-50 text-rose-800 border-rose-200']];
-    $input = 'w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600';
-    $label = 'block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1';
+    $input = 'w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600';
+    $label = 'block text-xs font-bold text-slate-800 mb-1';
 @endphp
 
 @section('content')
 <div class="space-y-6">
     <div class="pb-2 border-b border-slate-200/80">
         <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Lembur</h1>
-        <p class="text-sm text-slate-500 mt-1">Periode <strong>{{ $periodLabel }}</strong>. Hanya lembur yang disetujui yang masuk payroll.</p>
+        <p class="text-sm text-slate-600 mt-1">Periode <strong>{{ $periodLabel }}</strong>. Hanya lembur yang disetujui yang masuk payroll.</p>
     </div>
 
-    <form method="get" action="{{ route('overtime.index') }}" class="flex flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
+    <form method="get" action="{{ route('overtime.index') }}" class="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
         @if($isManager)
             <div>
                 <label for="ot-branch" class="{{ $label }}">Cabang</label>
@@ -39,8 +39,8 @@
                 @endforeach
             </select>
         </div>
-        <button type="submit" class="h-9 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200">Tampilkan</button>
-        <p class="ml-auto text-xs text-slate-600">
+        <button type="submit" class="col-span-2 sm:col-span-1 h-10 px-4 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-sm font-bold border border-slate-300">Tampilkan</button>
+        <p class="col-span-2 sm:ml-auto text-sm text-slate-700">
             Disetujui: <strong class="tabular-nums">{{ $hm($totals['approved_minutes']) }}</strong>
             &middot; Menunggu: <strong class="tabular-nums">{{ $totals['pending'] }}</strong>
         </p>
@@ -61,7 +61,7 @@
                     </select>
                 </div>
                 <div>
-                    <label for="ot-loc" class="{{ $label }}">Lokasi lembur <span class="normal-case font-medium text-slate-400">(opsional, untuk backup)</span></label>
+                    <label for="ot-loc" class="{{ $label }}">Lokasi lembur <span class="normal-case font-medium text-slate-500">(opsional, untuk backup)</span></label>
                     <select id="ot-loc" name="branch_id" class="{{ $input }}">
                         <option value="">Cabang asal karyawan</option>
                         @foreach(\App\Models\Branch::orderBy('name')->get(['id', 'name']) as $b)
@@ -83,7 +83,7 @@
             <div>
                 <label for="ot-end" class="{{ $label }}">Jam selesai</label>
                 <input id="ot-end" type="time" name="end_time" required value="{{ old('end_time') }}" class="{{ $input }}">
-                <span class="text-[11px] text-slate-400">Lebih awal dari jam mulai = selesai besok.</span>
+                <span class="text-xs text-slate-600">Lebih awal dari jam mulai berarti selesai besok.</span>
             </div>
             <div class="sm:col-span-2 lg:col-span-3">
                 <label for="ot-reason" class="{{ $label }}">Alasan</label>
@@ -97,7 +97,7 @@
                     Langsung setujui (untuk input rekap manual)
                 </label>
             @endif
-            <button type="submit" class="ml-auto px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan lembur</button>
+            <button type="submit" class="w-full sm:w-auto sm:ml-auto px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-base sm:text-sm font-bold">Simpan lembur</button>
         </div>
     </form>
 
@@ -116,11 +116,11 @@
             @endif
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-700">
-                <thead class="bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+            <table class="table-stack w-full text-left text-sm text-slate-700">
+                <thead class="bg-slate-50 text-xs font-bold text-slate-600">
                     <tr>
                         @if($isManager)<th class="py-3 px-3 w-8"><span class="sr-only">Pilih</span></th>@endif
-                        <th class="py-3 px-3">Karyawan</th>
+                        @if($isManager)<th class="py-3 px-3">Karyawan</th>@endif
                         <th class="py-3 px-3">Tanggal</th>
                         <th class="py-3 px-3">Jam</th>
                         <th class="py-3 px-3">Durasi</th>
@@ -133,55 +133,57 @@
                     @forelse($entries as $e)
                         <tr class="align-top">
                             @if($isManager)
-                                <td class="py-3 px-3">
+                                <td class="py-3 px-3" data-label="Pilih">
                                     @if($e->status === 'pending')
                                         <input type="checkbox" name="ids[]" value="{{ $e->id }}" form="ot-bulk" class="rounded border-slate-300" aria-label="Pilih lembur {{ $e->user?->name }} {{ $e->date->toDateString() }}">
                                     @endif
                                 </td>
                             @endif
-                            <td class="py-3 px-3 font-bold text-slate-900">
+                            @if($isManager)
+                            <td class="py-3 px-3 font-bold text-slate-900 stack-title">
                                 {{ $e->user?->name }}
                                 @if($e->branch_id && $e->user && $e->branch_id !== $e->user->branch_id)
-                                    <span class="block text-[11px] font-medium text-slate-500">Backup di {{ $e->branch?->name }}</span>
+                                    <span class="block text-xs font-medium text-slate-600">Backup di {{ $e->branch?->name }}</span>
                                 @endif
                             </td>
-                            <td class="py-3 px-3 whitespace-nowrap tabular-nums">{{ $e->date->translatedFormat('D, j M Y') }}</td>
-                            <td class="py-3 px-3 whitespace-nowrap tabular-nums">{{ $e->start_at->format('H.i') }}-{{ $e->end_at->format('H.i') }}</td>
-                            <td class="py-3 px-3 whitespace-nowrap tabular-nums">{{ $hm($e->minutes) }}</td>
-                            <td class="py-3 px-3">{{ $e->reason }}
-                                @if($e->decision_note)<span class="block text-[11px] text-slate-500">Catatan: {{ $e->decision_note }}</span>@endif
-                            </td>
-                            <td class="py-3 px-3 whitespace-nowrap">
+                            @endif
+                            <td class="py-3 px-3 whitespace-nowrap tabular-nums {{ $isManager ? '' : 'font-bold text-slate-900' }}" data-label="Tanggal">{{ $e->date->translatedFormat('D, j M Y') }}</td>
+                            <td class="py-3 px-3 whitespace-nowrap tabular-nums" data-label="Jam">{{ $e->start_at->format('H.i') }}-{{ $e->end_at->format('H.i') }}</td>
+                            <td class="py-3 px-3 whitespace-nowrap tabular-nums" data-label="Durasi">{{ $hm($e->minutes) }}</td>
+                            <td class="py-3 px-3" data-label="Alasan"><span>{{ $e->reason }}
+                                @if($e->decision_note)<span class="block text-xs text-slate-600">Catatan: {{ $e->decision_note }}</span>@endif
+                            </span></td>
+                            <td class="py-3 px-3 whitespace-nowrap" data-label="Status"><span>
                                 <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold {{ $statusLabel[$e->status][1] }}">{{ $statusLabel[$e->status][0] }}</span>
-                                @if($e->decider)<span class="block text-[11px] text-slate-500 mt-1">oleh {{ $e->decider->name }}</span>@endif
-                            </td>
-                            <td class="py-3 px-3">
+                                @if($e->decider)<span class="block text-xs text-slate-600 mt-1">oleh {{ $e->decider->name }}</span>@endif
+                            </span></td>
+                            <td class="py-3 px-3 stack-full">
                                 <div class="flex flex-wrap justify-end gap-1.5">
                                     @if($isManager && $e->status === 'pending')
                                         <form method="post" action="{{ route('overtime.decide', $e->id) }}">
                                             @csrf
                                             <input type="hidden" name="decision" value="approve">
-                                            <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-bold">Setujui</button>
+                                            <button type="submit" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Setujui</button>
                                         </form>
                                         <form method="post" action="{{ route('overtime.decide', $e->id) }}" class="flex gap-1.5">
                                             @csrf
                                             <input type="hidden" name="decision" value="reject">
                                             <label class="sr-only" for="ot-note-{{ $e->id }}">Alasan tolak</label>
                                             <input id="ot-note-{{ $e->id }}" type="text" name="note" required maxlength="500" placeholder="Alasan tolak" class="w-28 px-2 py-1.5 border border-slate-300 rounded-lg text-[11px]">
-                                            <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 text-[11px] font-bold">Tolak</button>
+                                            <button type="submit" class="px-3 py-2 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold">Tolak</button>
                                         </form>
                                     @endif
                                     @if(($isManager || $e->status === 'pending') && $e->status !== 'rejected')
                                         <form method="post" action="{{ route('overtime.destroy', $e->id) }}">
                                             @csrf
-                                            <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold" data-confirm="Hapus lembur ini?" data-confirm-title="Hapus lembur" data-confirm-variant="danger">Hapus</button>
+                                            <button type="submit" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold" data-confirm="Hapus lembur ini?" data-confirm-title="Hapus lembur" data-confirm-variant="danger">Hapus</button>
                                         </form>
                                     @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-10 text-center text-slate-500">Belum ada lembur di periode ini. Catat lembur dengan formulir di atas.</td></tr>
+                        <tr><td colspan="8" class="stack-full py-10 text-center text-slate-600">Belum ada lembur di periode ini. Catat lembur dengan formulir di atas.</td></tr>
                     @endforelse
                 </tbody>
             </table>

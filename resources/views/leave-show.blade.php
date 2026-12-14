@@ -132,7 +132,7 @@
         {{-- Kartu Metrik Ringkas --}}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6">
             <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-100">
-                <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider block">Rentang Periode</span>
+                <span class="text-slate-500 font-bold uppercase text-[10px] tracking-wider block">Rentang Periode</span>
                 <span class="text-base font-black text-slate-900 block mt-1">
                     {{ \Carbon\Carbon::parse($leave->start_date)->translatedFormat('d M Y') }} – {{ \Carbon\Carbon::parse($leave->end_date)->translatedFormat('d M Y') }}
                 </span>
@@ -140,21 +140,21 @@
             </div>
 
             <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-100">
-                <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider block">Lampiran Surat Dokter</span>
+                <span class="text-slate-500 font-bold uppercase text-[10px] tracking-wider block">Lampiran Surat Dokter</span>
                 <span class="text-base font-bold block mt-1 {{ $leave->certificate_path ? 'text-emerald-700' : 'text-slate-500' }}">
                     {{ $leave->certificate_path ? 'Dokumen Terlampir' : 'Tidak Ada Lampiran' }}
                 </span>
-                <span class="text-[11px] text-slate-400 font-medium block">
+                <span class="text-[11px] text-slate-500 font-medium block">
                     {{ $leave->certificate_name ?: 'Bukan kategori sakit atau nihil' }}
                 </span>
             </div>
 
             <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-100">
-                <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider block">Waktu Pengajuan</span>
+                <span class="text-slate-500 font-bold uppercase text-[10px] tracking-wider block">Waktu Pengajuan</span>
                 <span class="text-base font-bold text-slate-800 block mt-1">
                     {{ $leave->created_at ? $leave->created_at->translatedFormat('d F Y, H:i') : '—' }}
                 </span>
-                <span class="text-[11px] text-slate-400 font-medium block">WIB (Asia/Jakarta)</span>
+                <span class="text-[11px] text-slate-500 font-medium block">WIB (Asia/Jakarta)</span>
             </div>
         </div>
     </div>
@@ -275,7 +275,7 @@
                         </div>
                     @endif
                 @else
-                    <div class="p-6 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                    <div class="p-6 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
                         Tidak ada berkas lampiran yang disertakan pada permohonan ini.
                     </div>
                 @endif
@@ -335,7 +335,7 @@
                                     <strong class="text-slate-800 block">
                                         {{ \Carbon\Carbon::parse($day->date)->translatedFormat('l, d F Y') }}
                                     </strong>
-                                    <span class="text-[11px] text-slate-400">
+                                    <span class="text-[11px] text-slate-500">
                                         {{ $day->paid ? 'Gaji Tetap Dibayar (Paid Leave)' : 'Tidak Dibayar (Unpaid)' }}
                                     </span>
                                 </div>
@@ -353,7 +353,7 @@
                             </div>
                         </div>
                     @empty
-                        <p class="text-xs text-slate-400 py-3 text-center">Tidak ada rincian tanggal.</p>
+                        <p class="text-xs text-slate-500 py-3 text-center">Tidak ada rincian tanggal.</p>
                     @endforelse
                 </div>
             </div>
@@ -651,7 +651,7 @@
                 <button
                     type="button"
                     onclick="closeCertModal()"
-                    class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+                    class="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-colors cursor-pointer"
                     title="Tutup (Esc)"
                 >
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>

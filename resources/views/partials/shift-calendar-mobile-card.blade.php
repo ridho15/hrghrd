@@ -71,7 +71,7 @@
 
         <div class="text-right shrink-0">
             <span class="text-xs font-mono font-bold text-slate-900 block">{{ $startTime }} – {{ $endTime }}</span>
-            <span class="text-[10px] text-slate-400">WIB</span>
+            <span class="text-[10px] text-slate-500">WIB</span>
         </div>
     </div>
 
@@ -99,7 +99,7 @@
     @endif
 
     <div class="pt-2 border-t border-slate-100/90 flex items-center justify-between gap-2">
-        <div class="text-[10px] font-mono text-slate-400">
+        <div class="text-[10px] font-mono text-slate-500">
             v{{ $shiftItem->version }}
         </div>
 

@@ -29,6 +29,42 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* Affordance: setiap kontrol aktif menunjukkan kursor tangan; yang nonaktif tidak. */
+  a[href], button:not(:disabled), summary, select:not(:disabled), label[for],
+  input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled),
+  [role="button"], [role="tab"], [role="switch"] {
+    cursor: pointer;
+  }
+  button:disabled, select:disabled, input:disabled, [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* Fokus keyboard selalu terlihat (banyak kontrol memakai focus:outline-hidden). */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid #047857;
+    outline-offset: 2px;
+  }
+
+  /* HP: font form minimal 16px supaya Safari iOS tidak memperbesar halaman saat mengetik,
+     dan target sentuh tombol minimal 44px. */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea {
+      font-size: 16px !important;
+    }
+    button, a.btn-touch, select, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]) {
+      min-height: 44px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
   /* Custom Clean Scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
@@ -179,4 +215,62 @@
   color: #475569;
   margin-top: 1rem;
   margin-bottom: 1rem;
+}
+
+/* ==========================================================================
+   Tabel bertumpuk di HP: tiap baris jadi kartu, tiap sel tampil dengan labelnya
+   (data-label). Tidak ada scroll ke samping dan tidak ada kolom yang terpotong.
+   ========================================================================== */
+@media (max-width: 639px) {
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .table-stack,
+  .table-stack tbody,
+  .table-stack tr,
+  .table-stack td {
+    display: block;
+    width: 100%;
+  }
+  .table-stack tr {
+    padding: 0.75rem 1rem;
+  }
+  .table-stack td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.25rem 0 !important;
+    text-align: right !important;
+    white-space: normal !important;
+  }
+  .table-stack td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #475569;
+    text-align: left;
+  }
+  .table-stack td.stack-title {
+    display: block;
+    font-size: 0.9375rem;
+    text-align: left !important;
+    padding-bottom: 0.375rem !important;
+  }
+  .table-stack td.stack-full {
+    display: block;
+    text-align: left !important;
+  }
+  .table-stack td.hidden {
+    display: none;
+  }
+  .table-stack td.stack-full > div {
+    justify-content: flex-start;
+  }
 }

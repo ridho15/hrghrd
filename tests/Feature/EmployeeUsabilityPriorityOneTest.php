@@ -27,8 +27,8 @@ class EmployeeUsabilityPriorityOneTest extends TestCase
         $response->assertSee(route('payroll.slip', $employee->id));
 
         // Verifikasi widget dashboard
-        $response->assertSee('Slip Gaji Karyawan');
-        $response->assertSee('Lihat Slip Gaji');
+        $response->assertSee('Slip Gaji');
+        $response->assertSee('Buka slip gaji');
     }
 
     /**

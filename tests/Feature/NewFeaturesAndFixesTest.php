@@ -63,9 +63,9 @@ class NewFeaturesAndFixesTest extends TestCase
         $response = $this->get('/attendance/today');
 
         $response->assertOk();
-        $response->assertSee('Presensi Kerja Hari Ini');
+        $response->assertSee('Absen Hari Ini');
         $response->assertSee($branch->name);
-        $response->assertSee('Kode Cabang 8 Karakter');
+        $response->assertSee('Kode cabang (8 angka)');
     }
 
     public function test_admin_can_store_employee_with_bank_details_and_username(): void
