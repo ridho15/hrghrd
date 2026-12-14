@@ -87,10 +87,11 @@ class LeaveRequest extends Model
     {
         return match ($this->type) {
             'sick' => 'Izin Sakit',
+            'izin' => 'Izin',
             'unpaid_leave' => 'Cuti Tidak Berbayar (Unpaid Leave)',
             'day_off' => 'Pengajuan Hari Libur',
             'leave_exchange' => 'Pergantian Cuti',
-            default => 'Cuti Tahunan / Izin',
+            default => 'Cuti Tahunan',
         };
     }
 

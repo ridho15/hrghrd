@@ -162,8 +162,8 @@ class ShiftApiController extends Controller
             $end->addDay();
         }
 
-        if ($end->diffInHours($start) > 24) {
-            return response()->json(['success' => false, 'message' => 'Durasi shift tidak boleh lebih dari 24 jam.'], 422);
+        if ($reason = \App\Support\ShiftWindow::invalidReason($start, $end)) {
+            return response()->json(['success' => false, 'message' => $reason], 422);
         }
 
         // Cek overlap jika ada user_id

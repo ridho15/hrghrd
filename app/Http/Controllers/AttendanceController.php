@@ -78,7 +78,7 @@ class AttendanceController extends Controller
     public function qrPage(Request $request)
     {
         abort_unless(Access::manager(), 403);
-        $branches = Access::admin() ? Branch::orderBy('name')->get() : Branch::where('id', auth()->user()->branch_id)->get();
+        $branches = Access::listBranches();
         $branch = $branches->firstWhere('id', (int) $request->query('branch_id')) ?: $branches->first();
         abort_unless($branch, 404);
 
@@ -88,7 +88,7 @@ class AttendanceController extends Controller
     public function qr(Request $request)
     {
         abort_unless(Access::manager(), 403);
-        $branchId = (int) ($request->query('branch_id') ?: auth()->user()->branch_id);
+        $branchId = (int) ($request->query('branch_id') ?: Access::defaultBranchId());
         abort_unless(Access::branch($branchId), 403);
         $branch = Branch::findOrFail($branchId);
 
@@ -129,7 +129,7 @@ class AttendanceController extends Controller
         abort_unless(Access::canReviewAttendance(), 403);
         $canSeeAllBranches = Access::admin() || (auth()->user()?->hasCapability('attendance:review') ?? false);
         $branch = auth()->user()->branch_id;
-        $branches = $canSeeAllBranches ? Branch::orderBy('name')->get() : Branch::where('id', $branch)->get();
+        $branches = Access::brandAdmin() ? Access::listBranches() : ($canSeeAllBranches ? Branch::orderBy('name')->get() : Branch::where('id', $branch)->get());
 
         $view = in_array($request->query('view'), ['calendar', 'table'], true)
             ? $request->query('view')
@@ -200,19 +200,21 @@ class AttendanceController extends Controller
 
         $selectedBranchId = Access::admin()
             ? ($request->filled('branch_id') ? (int) $request->query('branch_id') : null)
-            : (int) auth()->user()->branch_id;
+            : (Access::brandAdmin()
+                ? ($request->filled('branch_id') && Access::branch((int) $request->query('branch_id')) ? (int) $request->query('branch_id') : null)
+                : (int) auth()->user()->branch_id);
 
         $people = User::active()->whereIn('role', ['employee', 'manager'])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
-            ->when(Access::admin() && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
+            ->when((Access::admin() || Access::brandAdmin()) && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
             ->orderBy('name')->get();
 
         $attendanceStatus = trim((string) $request->query('attendance_status', ''));
 
         $shiftsQuery = Shift::with(['user.position', 'user.branch', 'branch', 'attendance', 'exceptions'])
             ->whereBetween('start_at', [$gridStart->toDateTimeString(), $gridEnd->toDateTimeString()])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
-            ->when(Access::admin() && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
+            ->when((Access::admin() || Access::brandAdmin()) && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
             ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', (int) $request->query('user_id')))
             ->when($attendanceStatus !== '', function ($q) use ($attendanceStatus) {
                 if ($attendanceStatus === 'present') {
@@ -238,6 +240,7 @@ class AttendanceController extends Controller
             ->orderBy('start_at');
 
         $shifts = $shiftsQuery->get();
+        \App\Support\LeaveLookup::preload($shifts->pluck('user_id')->filter()->unique()->all());
         $groupedShifts = $shifts->groupBy(fn ($s) => $s->start_at->toDateString());
 
         $attendanceSummaryByDate = [];
@@ -278,7 +281,10 @@ class AttendanceController extends Controller
                         $onDutyCount++;
                     }
                 } else {
-                    if ($s->end_at && Carbon::parse($s->end_at, 'Asia/Jakarta')->isPast()) {
+                    // Draf dan hari cuti/izin/sakit yang disetujui bukan Alfa.
+                    if ($s->end_at && Carbon::parse($s->end_at, 'Asia/Jakarta')->isPast()
+                        && ($s->status ?? 'approved') === 'approved'
+                        && ! ($s->user_id && \App\Support\LeaveLookup::on((int) $s->user_id, substr((string) $s->start_at, 0, 10)))) {
                         $absentCount++;
                     }
                 }

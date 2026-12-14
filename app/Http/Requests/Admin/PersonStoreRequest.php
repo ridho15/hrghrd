@@ -19,9 +19,10 @@ class PersonStoreRequest extends FormRequest
             'username' => 'nullable|string|max:60|unique:users,username',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:8',
-            'role' => 'required|in:admin,manager,employee',
+            'role' => 'required|in:' . implode(',', array_unique(array_merge(Access::assignableRoles(), $this->keptRoles()))),
+            'brand_id' => 'nullable|required_if:role,brand_admin|exists:brands,id',
             'schedule_type' => 'nullable|in:shift,office_hours,flexible',
-            'branch_id' => 'nullable|required_unless:role,admin|exists:branches,id',
+            'branch_id' => 'nullable|required_unless:role,admin,brand_admin|exists:branches,id',
             'allow_all_branches' => 'nullable|boolean',
             'position_id' => 'nullable|exists:positions,id',
             'bank_name' => 'nullable|string|max:60',
@@ -50,5 +51,32 @@ class PersonStoreRequest extends FormRequest
             'base_salary.required' => 'Gaji bulanan wajib diisi.',
             'base_salary.min' => 'Gaji bulanan tidak boleh bernilai negatif.',
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function keptRoles(): array
+    {
+        return [];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(fn ($v) => $this->brandScopeErrors($v));
+    }
+
+    /**
+     * Admin brand: cabang harus milik brand-nya dan tidak bisa mengubah akun di luar brand.
+     */
+    protected function brandScopeErrors($validator): void
+    {
+        if (! Access::brandAdmin()) {
+            return;
+        }
+        $branchId = (int) $this->input('branch_id');
+        if (! $branchId || ! Access::branch($branchId)) {
+            $validator->errors()->add('branch_id', 'Pilih cabang milik brand Anda.');
+        }
     }
 }

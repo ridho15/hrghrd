@@ -118,14 +118,22 @@
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                         Tingkat Peran Akun <span class="text-rose-500">*</span>
                     </label>
-                    <select 
-                        name="role" 
-                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
-                    >
-                        <option value="employee" @selected(old('role') === 'employee')>Karyawan Biasa</option>
-                        <option value="manager" @selected(old('role') === 'manager')>Manager Cabang</option>
-                        <option value="admin" @selected(old('role') === 'admin')>Super Admin</option>
+                    @php $roleLabels = ['employee' => 'Karyawan Biasa', 'manager' => 'Manager Cabang', 'brand_admin' => 'Admin Brand (HRD satu brand)', 'admin' => 'Super Admin']; @endphp
+                    <select name="role" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
+                        @foreach(\App\Support\Access::assignableRoles() as $roleOpt)
+                            <option value="{{ $roleOpt }}" @selected(old('role', 'employee') === $roleOpt)>{{ $roleLabels[$roleOpt] ?? ucfirst($roleOpt) }}</option>
+                        @endforeach
                     </select>
+                    @if(! \App\Support\Access::brandAdmin())
+                        <label for="brand_id" class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mt-3 mb-1">Brand (untuk Admin Brand)</label>
+                        <select id="brand_id" name="brand_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
+                            <option value="">-</option>
+                            @foreach(\App\Models\Brand::orderBy('name')->get() as $brandOpt)
+                                <option value="{{ $brandOpt->id }}" @selected((int) old('brand_id', null) === $brandOpt->id)>{{ $brandOpt->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('brand_id')<p class="text-xs font-semibold text-rose-600 mt-1">{{ $message }}</p>@enderror
+                    @endif
                 </div>
 
                 <div>

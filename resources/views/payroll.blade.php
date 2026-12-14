@@ -14,7 +14,7 @@
                 Kalkulasi & Rekap Payroll
             </h1>
             <p class="text-sm text-slate-500 mt-1">
-                Rekapitulasi gaji dan remunerasi cabang <strong>{{ $branch->name }}</strong> untuk periode <strong>{{ \Carbon\Carbon::parse($month.'-01')->translatedFormat('F Y') }}</strong>.
+                Rekapitulasi gaji dan remunerasi cabang <strong>{{ $branch->name }}</strong> untuk periode <strong>{{ $periodLabel }}</strong>.
             </p>
         </div>
 
@@ -103,7 +103,8 @@
                     <label for="payroll-month" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                         Periode Bulan
                     </label>
-                    <input id="payroll-month" type="month" name="month" value="{{ $month }}" required class="h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 tabular-nums">
+                    <input id="payroll-month" type="month" name="month" value="{{ $month }}" required aria-describedby="payroll-month-range" class="h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 tabular-nums">
+                    <span id="payroll-month-range" class="text-[11px] text-slate-500 mt-0.5 block">{{ $periodLabel }}</span>
                 </div>
 
                 <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold uppercase tracking-wider border border-slate-200 transition-colors cursor-pointer h-10">
@@ -192,6 +193,13 @@
             </div>
         </div>
 
+        @if(!empty($excludedNotes))
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-700" role="note">
+                <strong class="block text-slate-900 mb-1">Tidak ikut payroll cabang ini:</strong>
+                {{ implode('; ', $excludedNotes) }}.
+            </div>
+        @endif
+
         {{-- Banner Peringatan 7-Gate Blockers --}}
         @if($blockers)
             <div class="rounded-2xl bg-amber-50/90 border border-amber-200/90 p-4 text-amber-900 flex items-start gap-3 shadow-xs">
@@ -239,6 +247,30 @@
                             placeholder="Pilih Karyawan..."
                             searchPlaceholder="Cari nama karyawan..."
                         />
+                    </div>
+
+                    <div>
+                        <label for="adj-category" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kategori</label>
+                        <select id="adj-category" name="category" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
+                            @foreach(\App\Support\AdjustmentCategory::LABELS as $key => $text)
+                                <option value="{{ $key }}" @selected(old('category', 'lainnya') === $key)>{{ $text }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="adj-branch" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Cabang tujuan <span class="normal-case font-medium text-slate-400">(untuk backup)</span></label>
+                        <select id="adj-branch" name="branch_id" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
+                            <option value="">-</option>
+                            @foreach($branches as $b)
+                                @if($b->id !== $branchId)<option value="{{ $b->id }}" @selected((int) old('branch_id') === $b->id)>{{ $b->name }}</option>@endif
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="adj-date" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tanggal kejadian</label>
+                        <input id="adj-date" type="date" name="event_date" value="{{ old('event_date') }}" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
                     </div>
 
                     <div>
@@ -301,8 +333,14 @@
                                             {{ $emp->name }}
                                         </a>
                                         <span class="text-[11px] text-slate-400 block">
-                                            {{ $emp->position?->name ?? 'Staf' }} &middot; {{ $d['employed_days'] }}/{{ $d['calendar_days'] }} Hari
+                                            {{ $emp->position?->name ?? 'Staf' }} &middot; {{ $d['employed_days'] }}/{{ $d['period_days'] ?? $d['calendar_days'] }} Hari
                                         </span>
+                                        @if(!empty($d['training']))
+                                            <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">Training: Rp{{ number_format($d['training']['allowance'], 0, ',', '.') }} {{ $d['training']['basis'] === 'per_day' ? '/hari masuk' : 'flat' }}</span>
+                                        @endif
+                                        @if(isset($d['late_penalty_enabled']) && ! $d['late_penalty_enabled'] && ($d['late_units'] ?? 0) > 0)
+                                            <span class="block text-[10px] text-slate-400">Denda telat dimatikan untuk cabang ini</span>
+                                        @endif
                                         @if(empty($emp->bank_account_number))
                                             <div class="mt-0.5">
                                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200" title="Nomor rekening bank belum diisi di profil karyawan">
@@ -368,9 +406,14 @@
                                 <span class="text-base font-extrabold text-slate-900 block">
                                     Rp{{ number_format($d['net'], 0, ',', '.') }}
                                 </span>
-                                <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">
-                                    Take Home Pay
-                                </span>
+                                @if(!empty($d['paid_outside']))
+                                    <span class="text-[10px] font-bold text-sky-800 uppercase tracking-wider block">Dibayar di luar sistem</span>
+                                    <span class="text-[11px] text-slate-500 block whitespace-normal max-w-48">{{ $d['paid_outside']['reason'] }}@if($d['paid_outside']['amount_paid'] !== null), Rp{{ number_format($d['paid_outside']['amount_paid'], 0, ',', '.') }}@endif</span>
+                                @else
+                                    <span class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">
+                                        Take Home Pay
+                                    </span>
+                                @endif
                             </td>
 
                             {{-- Tindakan Buka Slip Resmi --}}
@@ -384,6 +427,26 @@
                                     <span>Buka Slip Resmi</span>
                                     <svg class="w-2.5 h-2.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
                                 </a>
+                                @if(!$run || $run->status === 'draft')
+                                    <details class="mt-2 text-left">
+                                        <summary class="cursor-pointer text-[11px] font-bold text-slate-600 hover:text-slate-900">{{ !empty($d['paid_outside']) ? 'Batalkan tanda bayar luar' : 'Sudah dibayar di luar sistem?' }}</summary>
+                                        <form method="post" action="{{ route('payroll.paid-outside') }}" class="mt-2 space-y-1.5 w-56">
+                                            @csrf
+                                            <input type="hidden" name="user_id" value="{{ $emp->id }}">
+                                            <input type="hidden" name="month" value="{{ $month }}">
+                                            @if(!empty($d['paid_outside']))
+                                                <input type="hidden" name="undo" value="1">
+                                                <button type="submit" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold">Hitung lagi di sistem</button>
+                                            @else
+                                                <label class="sr-only" for="po-reason-{{ $emp->id }}">Keterangan</label>
+                                                <input id="po-reason-{{ $emp->id }}" type="text" name="reason" required minlength="3" maxlength="500" placeholder="Keterangan, misal transfer 25 Nov" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-[11px]">
+                                                <label class="sr-only" for="po-amount-{{ $emp->id }}">Nominal dibayar</label>
+                                                <input id="po-amount-{{ $emp->id }}" type="number" name="amount_paid" min="0" placeholder="Nominal (opsional)" class="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-[11px]">
+                                                <button type="submit" class="w-full px-2.5 py-1.5 rounded-lg bg-sky-700 text-white text-[11px] font-bold">Tandai sudah dibayar</button>
+                                            @endif
+                                        </form>
+                                    </details>
+                                @endif
                             </td>
                         </tr>
                     @empty

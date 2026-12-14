@@ -9,7 +9,8 @@ class PayrollSelectionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return Access::canManagePayroll();
+        return Access::canManagePayroll()
+            && (! Access::brandAdmin() || Access::branch((int) $this->input('branch_id')));
     }
 
     public function rules(): array

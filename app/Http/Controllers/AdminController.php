@@ -52,10 +52,37 @@ class AdminController extends Controller
         abort_unless(Access::canManageEmployees(), 403);
     }
 
+    /**
+     * Admin brand hanya boleh mengelola manajer/karyawan di cabang brand-nya.
+     */
+    private function canManagePerson(int $id): void
+    {
+        $this->canManageEmployees();
+        if (Access::brandAdmin()) {
+            $target = User::findOrFail($id);
+            abort_unless(Access::employee($id) && in_array($target->role, ['manager', 'employee'], true), 403);
+        }
+    }
+
+    /**
+     * @param  array<int, int|string>  $ids
+     * @return array<int, int>
+     */
+    private function personIdsInScope(array $ids): array
+    {
+        $ids = array_map('intval', $ids);
+        if (! Access::brandAdmin()) {
+            return $ids;
+        }
+
+        return User::whereIn('id', $ids)->whereIn('branch_id', Access::brandBranchIds() ?: [-1])
+            ->whereIn('role', ['manager', 'employee'])->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
     public function people(Request $request)
     {
         $this->canManageEmployees();
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
         $positions = Position::orderBy('name')->get();
 
         $search = trim((string) $request->query('search'));
@@ -74,6 +101,7 @@ class AdminController extends Controller
                         ->orWhere('username', 'like', "%{$searchUsername}%");
                 });
             })
+            ->when(Access::scopedBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::scopedBranchIds() ?: [-1]))
             ->when($request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->query('branch_id')))
             ->when($request->filled('role'), fn ($q) => $q->where('role', $request->query('role')))
             ->when($request->filled('position_id'), fn ($q) => $q->where('position_id', $request->query('position_id')))
@@ -248,7 +276,7 @@ class AdminController extends Controller
     public function personCreate()
     {
         $this->canManageEmployees();
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
         $positions = Position::orderBy('name')->get();
 
         return view('people-create', compact('branches', 'positions'));
@@ -275,15 +303,18 @@ class AdminController extends Controller
             'leaveRequests' => fn ($q) => $q->latest('id')->take(10),
             'attendances' => fn ($q) => $q->with('shift.branch')->latest('checkin_at')->take(10),
         ])->findOrFail($id);
+        if (\App\Services\WarningLetterService::canManageFor($person->id) || $person->id === auth()->id()) {
+            $person->load('warningLetters');
+        }
 
         return view('people-show', compact('person'));
     }
 
     public function personEdit(int $id)
     {
-        $this->canManageEmployees();
+        $this->canManagePerson($id);
         $person = User::findOrFail($id);
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
         $positions = Position::orderBy('name')->get();
 
         return view('people-edit', compact('person', 'branches', 'positions'));
@@ -294,7 +325,8 @@ class AdminController extends Controller
         $data = $request->validated();
         $data['password'] = Hash::make($data['password']);
         $data['active'] = true;
-        $data['allow_all_branches'] = $request->boolean('allow_all_branches');
+        $data['allow_all_branches'] = Access::brandAdmin() ? false : $request->boolean('allow_all_branches');
+        $data['brand_id'] = ($data['role'] ?? null) === 'brand_admin' ? ($data['brand_id'] ?? null) : null;
         $user = User::create($data);
         Audit::record('user', $user->id, 'create');
 
@@ -305,6 +337,7 @@ class AdminController extends Controller
     {
         $person = User::findOrFail($id);
         $data = $request->validated();
+        $data['brand_id'] = ($data['role'] ?? $person->role) === 'brand_admin' ? ($data['brand_id'] ?? $person->brand_id) : null;
 
         if (! empty($data['password'])) {
             $data['password'] = Hash::make($data['password']);
@@ -317,9 +350,9 @@ class AdminController extends Controller
         }
         unset($data['reset_device']);
 
-        $data['allow_all_branches'] = $request->boolean('allow_all_branches');
+        $data['allow_all_branches'] = Access::brandAdmin() ? (bool) $person->allow_all_branches : $request->boolean('allow_all_branches');
 
-        $trackedFields = ['name', 'email', 'branch_id', 'allow_all_branches', 'position_id', 'role', 'schedule_type', 'base_salary', 'bank_name', 'bank_account_number', 'bank_account_name', 'active'];
+        $trackedFields = ['name', 'email', 'branch_id', 'allow_all_branches', 'position_id', 'role', 'schedule_type', 'base_salary', 'bank_name', 'bank_account_number', 'bank_account_name', 'active', 'is_test', 'employment_status', 'training_allowance'];
         $before = $person->only($trackedFields);
         $person->update($data);
         $after = $person->fresh()->only($trackedFields);
@@ -336,7 +369,7 @@ class AdminController extends Controller
 
     public function personToggleStatus(int $id)
     {
-        $this->canManageEmployees();
+        $this->canManagePerson($id);
         $person = User::findOrFail($id);
         if ($person->id === auth()->id()) {
             return back()->withErrors(['person' => 'Anda tidak dapat mengubah status akun Anda sendiri.']);
@@ -355,7 +388,7 @@ class AdminController extends Controller
 
     public function personResetPassword(int $id)
     {
-        $this->canManageEmployees();
+        $this->canManagePerson($id);
         $person = User::findOrFail($id);
         if ($person->id === auth()->id()) {
             return back()->withErrors(['person' => 'Untuk alasan keamanan, Anda tidak dapat mereset password akun Anda sendiri melalui fitur ini. Silakan gunakan menu ubah kata sandi profil.']);
@@ -383,7 +416,7 @@ class AdminController extends Controller
             'user_ids.*.exists' => 'Data karyawan yang dipilih tidak ditemukan dalam sistem.',
         ]);
 
-        $userIds = array_values(array_filter($validated['user_ids'], fn ($id) => (int) $id !== auth()->id()));
+        $userIds = array_values(array_filter($this->personIdsInScope($validated['user_ids']), fn ($id) => (int) $id !== auth()->id()));
 
         if (empty($userIds)) {
             return back()->withErrors(['bulk' => 'Tidak ada akun karyawan valid yang dapat direset (akun Anda sendiri dikecualikan).']);
@@ -439,7 +472,7 @@ class AdminController extends Controller
 
     public function personGenerateUsername(int $id)
     {
-        $this->canManageEmployees();
+        $this->canManagePerson($id);
         $person = User::with('branch')->findOrFail($id);
         $oldUsername = $person->username;
         $newUsername = $this->buildUniqueUsername($person);
@@ -465,7 +498,7 @@ class AdminController extends Controller
             'user_ids.*.exists' => 'Data karyawan yang dipilih tidak ditemukan dalam sistem.',
         ]);
 
-        $userIds = $validated['user_ids'];
+        $userIds = $this->personIdsInScope($validated['user_ids']);
         $users = User::with('branch')->whereIn('id', $userIds)->get();
 
         DB::transaction(function () use ($users) {
@@ -488,7 +521,7 @@ class AdminController extends Controller
 
     public function personDestroy(int $id)
     {
-        $this->canManageEmployees();
+        $this->canManagePerson($id);
         $person = User::withCount(['attendances', 'payrollLines', 'shifts'])->findOrFail($id);
         if ($person->id === auth()->id()) {
             return back()->withErrors(['person' => 'Anda tidak dapat menghapus akun Anda sendiri.']);
@@ -555,17 +588,17 @@ class AdminController extends Controller
     public function shifts(Request $request)
     {
         abort_unless(Access::manager(), 403);
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
         $people = User::active()->whereIn('role', ['employee', 'manager'])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
             ->orderBy('name')->get();
 
         $search = trim((string) $request->query('search'));
         $searchUsername = ltrim($search, '@');
 
         $query = Shift::with(['user.position', 'user.branch', 'branch', 'attendance'])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
-            ->when(Access::admin() && $request->filled('branch_id'), fn ($q) => $q->where('branch_id', (int) $request->query('branch_id')))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
+            ->when((Access::admin() || Access::brandAdmin()) && $request->filled('branch_id'), fn ($q) => $q->where('branch_id', (int) $request->query('branch_id')))
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($search !== '', function ($q) use ($search, $searchUsername) {
                 $q->whereHas('user', function ($u) use ($search, $searchUsername) {
@@ -602,14 +635,16 @@ class AdminController extends Controller
         $gridStart = $startOfMonth->copy()->startOfWeek(Carbon::MONDAY);
         $gridEnd = $endOfMonth->copy()->endOfWeek(Carbon::SUNDAY);
 
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
         $selectedBranchId = Access::admin()
             ? ($request->filled('branch_id') ? (int) $request->query('branch_id') : null)
-            : (int) auth()->user()->branch_id;
+            : (Access::brandAdmin()
+                ? ($request->filled('branch_id') && Access::branch((int) $request->query('branch_id')) ? (int) $request->query('branch_id') : null)
+                : (int) auth()->user()->branch_id);
 
         $people = User::with('position')->active()->whereIn('role', ['employee', 'manager'])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
-            ->when(Access::admin() && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
+            ->when((Access::admin() || Access::brandAdmin()) && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
             ->orderBy('name')->get();
 
         $mode = in_array($request->query('mode'), ['schedule', 'attendance'], true) ? $request->query('mode') : 'schedule';
@@ -635,8 +670,8 @@ class AdminController extends Controller
 
         $query = Shift::with(['user.position', 'user.branch', 'position', 'branch', 'attendance', 'exceptions'])
             ->whereBetween('start_at', [$gridStart->toDateTimeString(), $gridEnd->toDateTimeString()])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
-            ->when(Access::admin() && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
+            ->when((Access::admin() || Access::brandAdmin()) && $selectedBranchId, fn ($q) => $q->where('branch_id', $selectedBranchId))
             ->when($selectedUserId !== null, fn ($q) => $q->where('user_id', $selectedUserId))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->query('status')))
             ->when($attendanceStatus !== '', function ($q) use ($attendanceStatus) {
@@ -663,6 +698,8 @@ class AdminController extends Controller
             ->orderBy('start_at');
 
         $shifts = $query->get();
+        // Satu query untuk semua izin/cuti/sakit yang disetujui (kalender tidak menampilkannya sebagai Alfa).
+        \App\Support\LeaveLookup::preload($shifts->pluck('user_id')->filter()->unique()->all());
 
         // Kelompokkan per Y-m-d
         $groupedShifts = $shifts->groupBy(fn ($s) => $s->start_at->toDateString());
@@ -706,7 +743,10 @@ class AdminController extends Controller
                         $onDutyCount++;
                     }
                 } else {
-                    if ($s->end_at && Carbon::parse($s->end_at, 'Asia/Jakarta')->isPast()) {
+                    // Draf dan hari cuti/izin/sakit yang disetujui bukan Alfa.
+                    if ($s->end_at && Carbon::parse($s->end_at, 'Asia/Jakarta')->isPast()
+                        && ($s->status ?? 'approved') === 'approved'
+                        && ! ($s->user_id && \App\Support\LeaveLookup::on((int) $s->user_id, substr((string) $s->start_at, 0, 10)))) {
                         $absentCount++;
                     }
                 }
@@ -865,7 +905,7 @@ class AdminController extends Controller
         ])
         ->when(! Access::manager(), fn ($q) => $q->forUser($user->id))
         ->when(Access::manager() && ! Access::admin(), fn ($q) => $q->where('branch_id', $user->branch_id))
-        ->when(Access::admin() && $request->filled('branch_id'), fn ($q) => $q->where('branch_id', (int) $request->query('branch_id')))
+        ->when((Access::admin() || Access::brandAdmin()) && $request->filled('branch_id'), fn ($q) => $q->where('branch_id', (int) $request->query('branch_id')))
         ->when($request->filled('status'), fn ($q) => $q->where('status', $request->query('status')))
         ->when($request->filled('search'), function ($q) use ($request) {
             $s = trim((string) $request->query('search'));
@@ -878,7 +918,7 @@ class AdminController extends Controller
         ->latest('id');
 
         $exchanges = $query->paginate(10)->withQueryString();
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
 
         $userBranchId = Access::admin()
             ? ($request->filled('branch_id') ? (int) $request->query('branch_id') : ($user->branch_id ? (int) $user->branch_id : null))
@@ -1041,10 +1081,10 @@ class AdminController extends Controller
     public function shiftCreate()
     {
         abort_unless(Access::manager(), 403);
-        $branches = Branch::orderBy('name')->get();
+        $branches = Access::scopedBranches();
         $positions = \App\Models\Position::orderBy('name')->get();
         $people = User::active()->whereIn('role', ['employee', 'manager'])
-            ->when(! Access::admin(), fn ($q) => $q->where('branch_id', auth()->user()->branch_id))
+            ->when(Access::listBranchIds() !== null, fn ($q) => $q->whereIn('branch_id', Access::listBranchIds() ?: [-1]))
             ->orderBy('name')->get();
 
         return view('shifts-create', compact('branches', 'people', 'positions'));
@@ -1055,7 +1095,7 @@ class AdminController extends Controller
         abort_unless(Access::manager(), 403);
         $shift = Shift::with(['user.position', 'user.branch', 'branch', 'attendance', 'exchanges.requester', 'exchanges.replacement'])->findOrFail($id);
         if (! Access::admin()) {
-            abort_unless($shift->branch_id === auth()->user()->branch_id, 403);
+            abort_unless(in_array((int) $shift->branch_id, Access::listBranchIds() ?? [(int) $shift->branch_id], true), 403);
         }
 
         $people = User::active()->with(['branch', 'position'])->whereIn('role', ['employee', 'manager'])
@@ -1090,7 +1130,7 @@ class AdminController extends Controller
         abort_unless(Access::manager(), 403);
         $shift = Shift::with(['user.position', 'branch'])->findOrFail($id);
         if (! Access::admin()) {
-            abort_unless($shift->branch_id === auth()->user()->branch_id, 403);
+            abort_unless(in_array((int) $shift->branch_id, Access::listBranchIds() ?? [(int) $shift->branch_id], true), 403);
             abort_if($shift->status === 'approved', 409, 'Shift sudah disetujui, tidak bisa diedit langsung. Silakan batalkan shift dan buat shift baru bila ingin mengubah jadwal.');
         }
         abort_if($shift->attendance()->exists(), 409, 'Shift sudah memiliki rekaman absensi dan tidak dapat diedit langsung.');
@@ -1128,7 +1168,7 @@ class AdminController extends Controller
     {
         $shift = Shift::findOrFail($id);
         if (! Access::admin()) {
-            abort_unless($shift->branch_id === auth()->user()->branch_id, 403);
+            abort_unless(in_array((int) $shift->branch_id, Access::listBranchIds() ?? [(int) $shift->branch_id], true), 403);
             abort_if($shift->status === 'approved', 409, 'Shift sudah disetujui, tidak bisa diedit langsung. Silakan batalkan shift dan buat shift baru bila ingin mengubah jadwal.');
         }
         $data = $request->validated();
@@ -1163,7 +1203,7 @@ class AdminController extends Controller
         abort_unless(Access::manager(), 403);
         $shift = Shift::with(['attendance', 'exceptions', 'user'])->findOrFail($id);
         if (! Access::admin()) {
-            abort_unless($shift->branch_id === auth()->user()->branch_id, 403);
+            abort_unless(in_array((int) $shift->branch_id, Access::listBranchIds() ?? [(int) $shift->branch_id], true), 403);
         }
 
         $hasAttendances = $shift->attendance()->exists();
@@ -1250,12 +1290,7 @@ class AdminController extends Controller
 
     private function times(array $data): array
     {
-        $start = Carbon::parse($data['date'] . ' ' . $data['start_time'], 'Asia/Jakarta');
-        $end = Carbon::parse($data['date'] . ' ' . $data['end_time'], 'Asia/Jakarta');
-        if ($end->lte($start)) {
-            $end->addDay();
-        }
-        abort_if($end->diffInHours($start) > 24, 422, 'Durasi shift tidak valid.');
+        [$start, $end] = \App\Support\ShiftWindow::resolve($data['date'], $data['start_time'], $data['end_time']);
 
         return [$start->toDateTimeString(), $end->toDateTimeString()];
     }

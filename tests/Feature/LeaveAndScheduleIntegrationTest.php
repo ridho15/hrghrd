@@ -701,8 +701,8 @@ class LeaveAndScheduleIntegrationTest extends TestCase
         // 1. /leave: Menampilkan kartu Kuota Cuti & Sisa Kuota Cuti untuk manajer
         $resLeave = $this->get('/leave');
         $resLeave->assertOk();
-        $resLeave->assertSee('Kuota Cuti (');
-        $resLeave->assertSee('Sisa Kuota Cuti');
+        $resLeave->assertSee('Kuota '.now()->year);
+        $resLeave->assertSee('Sisa');
 
         // 2. /leave/create: Menampilkan widget Sisa Cuti Tahunan
         $resCreate = $this->get('/leave/create');

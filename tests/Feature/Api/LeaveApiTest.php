@@ -42,6 +42,9 @@ class LeaveApiTest extends TestCase
 
     public function test_leave_submission_with_certificate(): void
     {
+        // Tanggal tetap: sakit hanya boleh diajukan maks 3 hari ke belakang, jadi
+        // tanpa ini test gagal begitu kalender melewati 8 Nov 2026.
+        $this->travelTo('2026-11-05 09:00:00');
         Storage::fake('local');
         $branch = $this->createBranch();
         $employee = $this->createUser(['branch_id' => $branch->id]);

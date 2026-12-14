@@ -10,7 +10,7 @@ class ShiftBranchAutoSyncTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_single_shift_automatically_aligns_branch_to_employee_branch(): void
+    public function test_admin_single_shift_preserves_selected_branch_for_cross_branch_bko(): void
     {
         $this->actingAsAdmin();
 
@@ -18,7 +18,7 @@ class ShiftBranchAutoSyncTest extends TestCase
         $branchB = $this->createBranch(['name' => 'Cabang Pembantu']);
         $employee = $this->createUser(['branch_id' => $branchA->id]);
 
-        // Kirim request single shift dengan branch_id B yang tidak sengaja berbeda
+        // Admin memilih branch_id berbeda (Cabang B) untuk penugasan pengganti lintas cabang (BKO)
         $response = $this->post('/shifts', [
             'mode' => 'single',
             'user_id' => $employee->id,
@@ -31,10 +31,11 @@ class ShiftBranchAutoSyncTest extends TestCase
         $response->assertSessionHasNoErrors();
         $response->assertRedirect();
 
-        // Pastikan shift tersimpan dengan branch_id Cabang Utama (Branch A)
+        // Pastikan shift tersimpan pada Cabang B dengan izin lintas cabang aktif
         $this->assertDatabaseHas('shifts', [
             'user_id' => $employee->id,
-            'branch_id' => $branchA->id,
+            'branch_id' => $branchB->id,
+            'allow_cross_branch' => true,
             'status' => 'draft',
         ]);
     }

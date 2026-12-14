@@ -6,26 +6,24 @@ use App\Models\Attendance;
 use App\Models\AttendanceException;
 use App\Models\LeaveRequest;
 use App\Models\PayrollAdjustment;
+use App\Models\PayrollExclusion;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Models\Shift;
 use App\Models\User;
+use App\Support\AdjustmentCategory;
 use App\Support\Audit;
-use Carbon\Carbon;
+use App\Support\PayrollPeriod;
 use Illuminate\Support\Facades\DB;
 
 class PayrollService
 {
     public function blockers(int $branchId, string $month): array
     {
-        $first = $month . '-01';
-        $last = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->endOfMonth()->toDateString();
+        $range = PayrollPeriod::range($month, $branchId);
+        $first = $range['start']->toDateString();
+        $last = $range['end']->toDateString();
         $blockers = [];
-
-        if (User::where('branch_id', $branchId)->whereIn('role', ['employee', 'manager'])
-            ->where('active', false)->whereNull('ended_at')->exists()) {
-            $blockers[] = 'Karyawan nonaktif tanpa tanggal akhir kerja';
-        }
 
         if (Shift::where('branch_id', $branchId)->where('start_at', '>=', $first)
             ->where('start_at', '<=', $last . ' 23:59:59')->where('status', 'draft')->exists()) {
@@ -47,6 +45,12 @@ class PayrollService
             $q->where('branch_id', $branchId)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
         })->where('overtime_minutes', '>', 0)->whereNull('overtime_approved_by')->exists()) {
             $blockers[] = 'Lembur belum diputuskan';
+        }
+
+        if (DB::table('overtime_entries')->join('users', 'users.id', '=', 'overtime_entries.user_id')
+            ->where('users.branch_id', $branchId)->where('overtime_entries.status', 'pending')
+            ->whereBetween('overtime_entries.date', [$first, $last])->exists()) {
+            $blockers[] = 'Input lembur belum diputuskan';
         }
 
         if (LeaveRequest::whereHas('user', function ($q) use ($branchId) {
@@ -76,12 +80,12 @@ class PayrollService
                 'status' => 'draft',
             ]);
 
-            $end = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->endOfMonth()->toDateString();
-            $employees = User::where('branch_id', $branchId)
-                ->whereIn('role', ['employee', 'manager'])
-                ->where('hired_at', '<=', $end)
-                ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $month . '-01'))
-                ->get();
+            $range = PayrollPeriod::range($month, $branchId);
+            $payrollRun->update([
+                'period_start' => $range['start']->toDateString(),
+                'period_end' => $range['end']->toDateString(),
+            ]);
+            $employees = $this->employeesFor($branchId, $month);
 
             $payrollRun->lines()->delete();
 
@@ -105,18 +109,14 @@ class PayrollService
     {
         $run = PayrollRun::where('branch_id', $branchId)->where('month', $month)->first();
         abort_unless($run && $run->status === 'draft', 409, 'Buat draf dulu.');
-        abort_if(now('Asia/Jakarta')->lte(Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->endOfMonth()), 409, 'Bulan payroll belum berakhir.');
+        $range = PayrollPeriod::range($month, $branchId);
+        abort_if(now('Asia/Jakarta')->lte($range['end']->copy()->endOfDay()), 409, 'Periode payroll belum berakhir.');
 
         $blockers = $this->blockers($branchId, $month);
         abort_if(! empty($blockers), 409, 'Selesaikan shift, pengajuan, dan pengecualian yang tertunda sebelum persetujuan.');
 
         $saved = $run->lines()->get()->keyBy('user_id');
-        $end = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->endOfMonth()->toDateString();
-        $employees = User::where('branch_id', $branchId)
-            ->whereIn('role', ['employee', 'manager'])
-            ->where('hired_at', '<=', $end)
-            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $month . '-01'))
-            ->get();
+        $employees = $this->employeesFor($branchId, $month);
 
         abort_if($saved->count() !== $employees->count(), 409, 'Draf payroll berubah. Buat ulang dan periksa kembali.');
 
@@ -130,6 +130,8 @@ class PayrollService
         }
 
         $run->update([
+            'period_start' => $range['start']->toDateString(),
+            'period_end' => $range['end']->toDateString(),
             'status' => 'approved',
             'approved_by' => $approver->id,
             'approved_at' => now(),
@@ -145,8 +147,8 @@ class PayrollService
         $run = PayrollRun::where('branch_id', $branchId)->where('month', $month)->first();
         abort_unless($run && $run->status === 'approved', 409, 'Setujui payroll dulu.');
 
-        $last = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->endOfMonth();
-        abort_if(now('Asia/Jakarta')->lte($last), 409, 'Bulan payroll belum berakhir.');
+        $last = PayrollPeriod::range($month, $branchId)['end']->copy()->endOfDay();
+        abort_if(now('Asia/Jakarta')->lte($last), 409, 'Periode payroll belum berakhir.');
         abort_if(! empty($this->blockers($branchId, $month)), 409, 'Masih ada pekerjaan tertunda.');
 
         $run->update([
@@ -160,16 +162,94 @@ class PayrollService
         return $run;
     }
 
+    /**
+     * Karyawan cabang yang bekerja setidaknya satu hari dalam periode payroll.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, User>
+     */
+    public function employeesFor(int $branchId, string $month): \Illuminate\Database\Eloquent\Collection
+    {
+        return $this->employeesQuery($branchId, $month)->get();
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Builder<User>
+     */
+    public function employeesQuery(int $branchId, string $month): \Illuminate\Database\Eloquent\Builder
+    {
+        $range = PayrollPeriod::range($month, $branchId);
+
+        // Akun nonaktif tanpa tanggal berhenti dan akun/cabang uji tidak ikut payroll.
+        return User::where('branch_id', $branchId)
+            ->whereIn('role', ['employee', 'manager'])
+            ->where('is_test', false)
+            ->whereHas('branch', fn ($q) => $q->where('is_test', false))
+            ->where(fn ($q) => $q->where('active', true)->orWhereNotNull('ended_at'))
+            ->where('hired_at', '<=', $range['end']->toDateString())
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $range['start']->toDateString()));
+    }
+
+    /**
+     * Karyawan cabang yang tidak ikut payroll beserta alasannya, untuk ditampilkan
+     * sebagai pengingat (bukan pengunci).
+     *
+     * @return array<int, string>
+     */
+    public function excludedNotes(int $branchId): array
+    {
+        $notes = [];
+        $inactive = User::where('branch_id', $branchId)->whereIn('role', ['employee', 'manager'])
+            ->where('active', false)->whereNull('ended_at')->orderBy('name')->pluck('name');
+        foreach ($inactive as $name) {
+            $notes[] = "{$name} (nonaktif tanpa tanggal berhenti: isi tanggal berhenti bila masih perlu prorata)";
+        }
+        $test = User::where('branch_id', $branchId)->where('is_test', true)->orderBy('name')->pluck('name');
+        foreach ($test as $name) {
+            $notes[] = "{$name} (akun uji)";
+        }
+
+        return $notes;
+    }
+
+    public function markPaidOutside(array $data, User $creator): PayrollExclusion
+    {
+        $employee = User::findOrFail($data['user_id']);
+        abort_if(PayrollRun::where('branch_id', $employee->branch_id)->where('month', $data['month'])
+            ->where('status', '!=', 'draft')->exists(), 409, 'Periode telah disetujui.');
+
+        $exclusion = PayrollExclusion::updateOrCreate(
+            ['user_id' => $employee->id, 'month' => $data['month']],
+            ['reason' => $data['reason'], 'amount_paid' => $data['amount_paid'] ?? null, 'created_by' => $creator->id],
+        );
+        Audit::record('payroll_exclusion', $exclusion->id, 'paid_outside', $data['reason'], null, $exclusion->toArray());
+
+        return $exclusion;
+    }
+
+    public function unmarkPaidOutside(int $userId, string $month): void
+    {
+        $employee = User::findOrFail($userId);
+        abort_if(PayrollRun::where('branch_id', $employee->branch_id)->where('month', $month)
+            ->where('status', '!=', 'draft')->exists(), 409, 'Periode telah disetujui.');
+        $exclusion = PayrollExclusion::where('user_id', $userId)->where('month', $month)->firstOrFail();
+        Audit::record('payroll_exclusion', $exclusion->id, 'undo_paid_outside', null, $exclusion->toArray());
+        $exclusion->delete();
+    }
+
     public function addAdjustment(array $data, User $creator): PayrollAdjustment
     {
         $employee = User::findOrFail($data['user_id']);
         abort_if(PayrollRun::where('branch_id', $employee->branch_id)->where('month', $data['month'])
             ->where('status', '!=', 'draft')->exists(), 409, 'Periode telah disetujui.');
 
+        $category = $data['category'] ?? null;
         $adjustment = PayrollAdjustment::create([
             'user_id' => $data['user_id'],
             'month' => $data['month'],
-            'amount' => $data['amount'],
+            'amount' => $category ? AdjustmentCategory::signed($category, (int) $data['amount']) : $data['amount'],
+            'category' => $category,
+            'branch_id' => $category === 'backup' ? ($data['branch_id'] ?? null) : null,
+            'event_date' => $data['event_date'] ?? null,
             'reason' => $data['reason'],
             'created_by' => $creator->id,
         ]);

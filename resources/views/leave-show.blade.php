@@ -48,11 +48,12 @@
                         </span>
                         @php
                             $typeBadge = match($leave->type) {
-                                'sick' => ['label' => 'Izin Sakit', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
+                                'sick' => ['label' => $leave->certificate_path ? 'Sakit (dengan surat)' : 'Sakit (tanpa surat)', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
+                                'izin' => ['label' => 'Izin', 'class' => 'bg-teal-50 text-teal-800 border-teal-200'],
                                 'unpaid_leave' => ['label' => 'Cuti Tidak Berbayar (Unpaid)', 'class' => 'bg-slate-100 text-slate-700 border-slate-300'],
                                 'day_off' => ['label' => 'Hari Libur (Day Off)', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
                                 'leave_exchange' => ['label' => 'Pergantian Cuti', 'class' => 'bg-sky-50 text-sky-700 border-sky-200'],
-                                default => ['label' => 'Cuti Tahunan / Izin', 'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
+                                default => ['label' => 'Cuti Tahunan', 'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
                             };
                         @endphp
                         <span class="px-2.5 py-0.5 rounded-md text-xs font-bold border {{ $typeBadge['class'] }}">
@@ -119,10 +120,19 @@
             </div>
         </div>
 
+        @if(in_array($leave->type, ['leave', 'leave_exchange'], true))
+            <div class="mt-4 p-4 rounded-2xl bg-blue-50/70 border border-blue-100 text-xs text-slate-700" role="note">
+                <strong class="block text-slate-900 mb-1">Saldo cuti tahunan {{ $balance['year'] }}</strong>
+                Kuota {{ $balance['quota'] }} hari &middot; terpakai sebelum pengajuan ini {{ $balance['used_before'] }} hari
+                (sisa {{ $balance['remaining_before'] }}) &middot; pengajuan ini {{ $balance['this_request'] }} hari &middot;
+                <strong>sisa sesudahnya {{ $balance['remaining_after'] }} hari</strong>.
+            </div>
+        @endif
+
         {{-- Kartu Metrik Ringkas --}}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6">
             <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-100">
-                <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider block">Rentang Periode</span>
+                <span class="text-slate-500 font-bold uppercase text-[10px] tracking-wider block">Rentang Periode</span>
                 <span class="text-base font-black text-slate-900 block mt-1">
                     {{ \Carbon\Carbon::parse($leave->start_date)->translatedFormat('d M Y') }} – {{ \Carbon\Carbon::parse($leave->end_date)->translatedFormat('d M Y') }}
                 </span>
@@ -130,21 +140,21 @@
             </div>
 
             <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-100">
-                <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider block">Lampiran Surat Dokter</span>
+                <span class="text-slate-500 font-bold uppercase text-[10px] tracking-wider block">Lampiran Surat Dokter</span>
                 <span class="text-base font-bold block mt-1 {{ $leave->certificate_path ? 'text-emerald-700' : 'text-slate-500' }}">
                     {{ $leave->certificate_path ? 'Dokumen Terlampir' : 'Tidak Ada Lampiran' }}
                 </span>
-                <span class="text-[11px] text-slate-400 font-medium block">
+                <span class="text-[11px] text-slate-500 font-medium block">
                     {{ $leave->certificate_name ?: 'Bukan kategori sakit atau nihil' }}
                 </span>
             </div>
 
             <div class="p-4 rounded-2xl bg-slate-50/80 border border-slate-100">
-                <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider block">Waktu Pengajuan</span>
+                <span class="text-slate-500 font-bold uppercase text-[10px] tracking-wider block">Waktu Pengajuan</span>
                 <span class="text-base font-bold text-slate-800 block mt-1">
                     {{ $leave->created_at ? $leave->created_at->translatedFormat('d F Y, H:i') : '—' }}
                 </span>
-                <span class="text-[11px] text-slate-400 font-medium block">WIB (Asia/Jakarta)</span>
+                <span class="text-[11px] text-slate-500 font-medium block">WIB (Asia/Jakarta)</span>
             </div>
         </div>
     </div>
@@ -265,7 +275,7 @@
                         </div>
                     @endif
                 @else
-                    <div class="p-6 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                    <div class="p-6 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
                         Tidak ada berkas lampiran yang disertakan pada permohonan ini.
                     </div>
                 @endif
@@ -325,7 +335,7 @@
                                     <strong class="text-slate-800 block">
                                         {{ \Carbon\Carbon::parse($day->date)->translatedFormat('l, d F Y') }}
                                     </strong>
-                                    <span class="text-[11px] text-slate-400">
+                                    <span class="text-[11px] text-slate-500">
                                         {{ $day->paid ? 'Gaji Tetap Dibayar (Paid Leave)' : 'Tidak Dibayar (Unpaid)' }}
                                     </span>
                                 </div>
@@ -343,7 +353,7 @@
                             </div>
                         </div>
                     @empty
-                        <p class="text-xs text-slate-400 py-3 text-center">Tidak ada rincian tanggal.</p>
+                        <p class="text-xs text-slate-500 py-3 text-center">Tidak ada rincian tanggal.</p>
                     @endforelse
                 </div>
             </div>
@@ -434,8 +444,8 @@
                                         <span>Setujui: {{ \Carbon\Carbon::parse($d->date)->translatedFormat('l, d M Y') }}</span>
                                     </label>
 
-                                    @if($leave->type === 'leave')
-                                        <label class="flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer">
+                                    @if(in_array($leave->type, ['leave', 'izin', 'sick'], true))
+                                        <label class="flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer" @if($leave->type === 'sick') title="Kosongkan semua untuk aturan otomatis: dengan surat dibayar maks {{ \App\Support\Rules::int('sick_paid_days_per_case') }} hari kerja, tanpa surat dihitung Alfa" @endif>
                                             <input
                                                 type="checkbox"
                                                 name="paid_dates[]"
@@ -577,6 +587,36 @@
                     </form>
                 </div>
             @endif
+
+            {{-- Revisi keputusan oleh admin/HR (misal unpaid menjadi paid) --}}
+            @if(in_array(auth()->user()->role, ['admin', 'hr'], true) && in_array($leave->status, ['approved', 'partial', 'rejected'], true))
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
+                    <h3 class="text-base font-bold text-slate-900 m-0">Revisi keputusan</h3>
+                    <p class="text-xs text-slate-500 mt-1">Ubah tanggal yang disetujui atau dibayar. Wajib alasan; tercatat di jejak audit. Periode payroll yang sudah dikunci tidak bisa direvisi.</p>
+                    <form method="POST" action="{{ route('leave.revise', $leave->id) }}" class="space-y-3 mt-4">
+                        @csrf
+                        @foreach($leave->days->sortBy('date') as $d)
+                            @php $dDate = substr((string) $d->date, 0, 10); @endphp
+                            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+                                <label class="flex items-center gap-2 font-bold text-slate-800">
+                                    <input type="checkbox" name="approved_dates[]" value="{{ $dDate }}" @checked($d->status === 'approved') class="w-4 h-4 rounded">
+                                    <span>Disetujui: {{ \Carbon\Carbon::parse($dDate)->translatedFormat('D, d M Y') }}</span>
+                                </label>
+                                <label class="flex items-center gap-1.5 font-semibold text-slate-600">
+                                    <input type="checkbox" name="paid_dates[]" value="{{ $dDate }}" @checked($d->paid) class="w-4 h-4 rounded">
+                                    <span class="text-[11px]">Dibayar</span>
+                                </label>
+                            </div>
+                        @endforeach
+                        <div>
+                            <label for="revision_reason" class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Alasan revisi</label>
+                            <input id="revision_reason" type="text" name="revision_reason" required minlength="5" maxlength="1000" placeholder="Contoh: surat dokter menyusul, ubah jadi dibayar" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs">
+                        </div>
+                        <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+                            data-confirm="Simpan revisi keputusan ini?" data-confirm-title="Revisi keputusan" data-confirm-variant="primary">Simpan revisi</button>
+                    </form>
+                </div>
+            @endif
         </div>
     </div>
 </div>
@@ -611,7 +651,7 @@
                 <button
                     type="button"
                     onclick="closeCertModal()"
-                    class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+                    class="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-colors cursor-pointer"
                     title="Tutup (Esc)"
                 >
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>

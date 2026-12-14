@@ -116,11 +116,19 @@
 
                 <div class="space-y-3.5">
                     <div>
+                        <label for="setting_payroll_cutoff_day" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Tanggal Cut-off Payroll
+                        </label>
+                        <input type="number" min="0" max="28" name="payroll_cutoff_day" id="setting_payroll_cutoff_day" value="{{ $settings['payroll_cutoff_day'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Periode berakhir di tanggal ini dan diberi nama bulan akhirnya. Nilai 20: periode Desember = 21 November s.d. 20 Desember. Isi 0 untuk bulan kalender penuh.</span>
+                    </div>
+
+                    <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                             Pembagi Tarif Harian (Daily Divisor)
                         </label>
                         <select name="daily_divisor" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
-                            <option value="calendar" @selected($settings['daily_divisor'] === 'calendar')>Jumlah Hari Kalender Bulan Tersebut (Disetujui)</option>
+                            <option value="calendar" @selected($settings['daily_divisor'] === 'calendar')>Jumlah Hari dalam Periode Payroll (Disetujui)</option>
                             <option value="fixed_30" @selected($settings['daily_divisor'] === 'fixed_30')>Tetap 30 Hari per Bulan</option>
                         </select>
                         <span class="text-[11px] text-slate-400 mt-0.5 block">Dasar pembagian gaji pokok menjadi tarif harian per orang.</span>
@@ -159,7 +167,32 @@
                             Sakit Dibayar per Kejadian (Hari)
                         </label>
                         <input type="number" min="0" name="sick_paid_days_per_case" value="{{ $settings['sick_paid_days_per_case'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                        <span class="text-[11px] text-slate-400 mt-0.5 block">Jumlah hari sakit pertama yang otomatis dibayar penuh (paid).</span>
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Sakit dengan surat dokter: hari kerja pertama yang dibayar per kejadian. Isi 0 untuk tanpa batas (sesuai Pasal 93 UU 13/2003).</span>
+                    </div>
+                    <div>
+                        <label for="set_sick_without_certificate_paid_days" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Sakit Tanpa Surat Dibayar (Hari)</label>
+                        <input id="set_sick_without_certificate_paid_days" type="number" min="0" name="sick_without_certificate_paid_days" value="{{ $settings['sick_without_certificate_paid_days'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">0 = sakit tanpa surat dokter dihitung Alfa.</span>
+                    </div>
+                    <div>
+                        <label for="set_shift_max_hours" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Durasi Shift Maksimal (Jam)</label>
+                        <input id="set_shift_max_hours" type="number" min="1" max="24" name="shift_max_hours" value="{{ $settings['shift_max_hours'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Shift lebih panjang dari ini ditolak sebagai salah input (misal 18.00-15.00).</span>
+                    </div>
+                    <div>
+                        <label for="set_missing_checkout_action" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Lupa Absen Pulang</label>
+                        <select id="set_missing_checkout_action" name="missing_checkout_action" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"><option value="flag" @selected($settings['missing_checkout_action'] === 'flag')>Beri tahu admin saja</option><option value="close_at_shift_end" @selected($settings['missing_checkout_action'] === 'close_at_shift_end')>Isi jam pulang = akhir shift + beri tahu</option></select>
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Dijalankan tiap jam oleh penjadwal server.</span>
+                    </div>
+                    <div>
+                        <label for="set_training_allowance_default" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Uang Training Default (Rp)</label>
+                        <input id="set_training_allowance_default" type="number" min="0" name="training_allowance_default" value="{{ $settings['training_allowance_default'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Dipakai bila karyawan berstatus Training dan uang training-nya kosong.</span>
+                    </div>
+                    <div>
+                        <label for="set_training_allowance_basis" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Dasar Uang Training</label>
+                        <select id="set_training_allowance_basis" name="training_allowance_basis" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"><option value="per_period" @selected($settings['training_allowance_basis'] === 'per_period')>Flat per periode</option><option value="per_day" @selected($settings['training_allowance_basis'] === 'per_day')>Per hari masuk</option></select>
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Flat per periode atau dikalikan hari masuk.</span>
                     </div>
                 </div>
             </div>

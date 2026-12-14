@@ -6,14 +6,10 @@
     {{-- Header & Navigasi Tab --}}
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-4 border-b border-slate-200/80">
         <div>
-            <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md mb-2 border border-emerald-200/60">
-                <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                <span>{{ $mode === 'attendance' ? 'Pusat Audit & Tinjau Kehadiran' : 'Visualisasi Roster & Penjadwalan Tim' }}</span>
-            </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 {{ $mode === 'attendance' ? 'Kalender Tinjau Presensi' : 'Kalender Jadwal Shift' }}
             </h1>
-            <p class="text-sm text-slate-500 mt-1">
+            <p class="hidden sm:block text-sm text-slate-600 mt-1">
                 {{ $mode === 'attendance'
                     ? 'Pantau realisasi kehadiran staf harian, lacak keterlambatan, deteksi mangkir (alfa), dan tinjau bukti GPS/QR presensi.'
                     : 'Pantau distribusi penugasan kerja per hari, deteksi kekurangan tenaga kerja, dan kelola pertukaran shift secara visual.' }}
@@ -25,14 +21,14 @@
             <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 shadow-2xs">
                 <a
                     href="{{ route('shifts.calendar', array_merge(request()->query(), ['mode' => 'schedule'])) }}"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $mode === 'schedule' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-10 rounded-lg text-xs font-bold transition-all {{ $mode === 'schedule' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
                 >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     <span>Jadwal Shift</span>
                 </a>
                 <a
                     href="{{ route('shifts.calendar', array_merge(request()->query(), ['mode' => 'attendance'])) }}"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ $mode === 'attendance' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-10 rounded-lg text-xs font-bold transition-all {{ $mode === 'attendance' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
                 >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     <span>Tinjau Presensi</span>
@@ -44,14 +40,14 @@
                 <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 shadow-2xs">
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->query(), ['scope' => 'me', 'user_id' => auth()->id()])) }}"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ ($scope ?? 'me') === 'me' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-10 rounded-lg text-xs font-bold transition-all {{ ($scope ?? 'me') === 'me' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
                         <span>Jadwal Saya</span>
                     </a>
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->except('user_id'), ['scope' => 'branch'])) }}"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all {{ ($scope ?? '') === 'branch' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-10 rounded-lg text-xs font-bold transition-all {{ ($scope ?? '') === 'branch' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}"
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                         <span>Roster Cabang</span>
@@ -153,7 +149,7 @@
             <div class="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Total Shift Bulan Ini</span>
                 <span class="text-xl font-black text-slate-900 block mt-0.5 tabular-nums">{{ $monthSummary['total_shifts'] }}</span>
-                <span class="text-[10px] text-slate-400">Jadwal aktif terdata</span>
+                <span class="text-[10px] text-slate-500">Jadwal aktif terdata</span>
             </div>
             <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 shadow-2xs">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">Hadir Tepat Waktu</span>
@@ -186,7 +182,7 @@
                 <div class="flex items-center gap-1">
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->query(), ['month' => $prevMonth])) }}"
-                        class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                        class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
                         title="Bulan Sebelumnya"
                         aria-label="Bulan Sebelumnya"
                     >
@@ -197,14 +193,14 @@
                         <h2 class="text-base sm:text-lg font-black text-slate-900 tracking-tight leading-none">
                             {{ $currentMonth->translatedFormat('F Y') }}
                         </h2>
-                        <span class="text-[11px] text-slate-400 font-medium">
+                        <span class="text-[11px] text-slate-500 font-medium">
                             {{ $shifts->count() }} shift tercatat
                         </span>
                     </div>
 
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->query(), ['month' => $nextMonth])) }}"
-                        class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                        class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
                         title="Bulan Berikutnya"
                         aria-label="Bulan Berikutnya"
                     >
@@ -237,7 +233,7 @@
 
             {{-- Switcher Tampilan Khusus Mobile: [ Kalender Mini ] vs [ List Agenda ] --}}
             <div class="flex lg:hidden items-center justify-between border-t border-slate-100 pt-2.5">
-                <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Tampilan Mobile:</span>
+                <span class="text-xs font-bold text-slate-700">Tampilan:</span>
                 <div class="inline-flex p-0.5 bg-slate-100 rounded-lg border border-slate-200 text-xs">
                     <button
                         type="button"
@@ -389,7 +385,7 @@
                 </span>
             @endif
         </div>
-        <div class="text-[11px] text-slate-400">
+        <div class="text-[11px] text-slate-500">
             * {{ $mode === 'attendance' ? 'Klik kartu untuk melihat forensik presensi & rincian' : 'Klik kartu shift untuk rincian & menugaskan staf pengganti · Kotak bergaris oranye (Slot Kosong) siap diajukan untuk ganti hari libur resmi.' }}
         </div>
     </div>
@@ -475,7 +471,7 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
                 <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
                     <div>
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Agenda Detail Harian:</span>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Agenda Detail Harian:</span>
                         <h3 id="mobile-selected-label" class="text-sm font-black text-slate-900 tracking-tight mt-0.5">
                             {{ \Carbon\Carbon::parse($selectedDate)->translatedFormat('l, d F Y') }}
                         </h3>
@@ -500,10 +496,10 @@
                     @forelse($activeDayShifts as $shiftItem)
                         @include('partials.shift-calendar-mobile-card', ['shiftItem' => $shiftItem, 'mode' => $mode])
                     @empty
-                        <div class="text-center py-8 text-slate-400">
+                        <div class="text-center py-8 text-slate-500">
                             <svg class="w-10 h-10 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                             <p class="text-xs font-semibold text-slate-600 m-0">Tidak ada jadwal shift pada tanggal ini.</p>
-                            <p class="text-[11px] text-slate-400 mt-0.5">Ketuk tanggal lain pada kalender mini di atas.</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Ketuk tanggal lain pada kalender mini di atas.</p>
                         </div>
                     @endforelse
                 </div>
@@ -521,7 +517,7 @@
                     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
                         <div class="flex items-center justify-between pb-2 border-b border-slate-100">
                             <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                                 <span>{{ \Carbon\Carbon::parse($listDateStr)->translatedFormat('l, d M Y') }}</span>
                             </div>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
@@ -537,7 +533,7 @@
                     </div>
                 @endforeach
             @else
-                <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">
+                <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500">
                     <p class="text-xs font-semibold text-slate-600">Tidak ada jadwal shift pada periode bulan ini.</p>
                 </div>
             @endif
@@ -576,11 +572,11 @@
                     $daySummary = $attendanceSummaryByDate[$dateStr] ?? null;
                 @endphp
 
-                <div class="min-h-[140px] p-2 flex flex-col justify-between transition-colors {{ $isCurrentMonth ? 'bg-white' : 'bg-slate-50/40 text-slate-400' }} {{ $isToday ? 'ring-2 ring-emerald-500/80 ring-inset bg-emerald-50/10' : '' }}">
+                <div class="min-h-[140px] p-2 flex flex-col justify-between transition-colors {{ $isCurrentMonth ? 'bg-white' : 'bg-slate-50/40 text-slate-500' }} {{ $isToday ? 'ring-2 ring-emerald-500/80 ring-inset bg-emerald-50/10' : '' }}">
                     {{-- Header Sel Tanggal Desktop --}}
                     <div class="flex items-center justify-between mb-1.5">
                         <div class="flex items-center gap-1.5">
-                            <span class="text-xs sm:text-sm font-black tabular-nums {{ $isToday ? 'w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center' : ($isCurrentMonth ? 'text-slate-800' : 'text-slate-400') }}">
+                            <span class="text-xs sm:text-sm font-black tabular-nums {{ $isToday ? 'w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center' : ($isCurrentMonth ? 'text-slate-800' : 'text-slate-500') }}">
                                 {{ $cursor->day }}
                             </span>
                             @if($isToday)
@@ -610,7 +606,7 @@
                             @if(in_array(auth()->user()->role, ['admin', 'manager']))
                                 <a
                                     href="{{ route('shifts.create', ['date' => $dateStr]) }}"
-                                    class="w-5 h-5 rounded-md hover:bg-emerald-100 text-slate-400 hover:text-emerald-700 flex items-center justify-center transition-colors text-xs font-bold"
+                                    class="w-5 h-5 rounded-md hover:bg-emerald-100 text-slate-500 hover:text-emerald-700 flex items-center justify-center transition-colors text-xs font-bold"
                                     title="Tambah shift di tanggal ini"
                                 >
                                     +
@@ -623,7 +619,7 @@
                     <div class="space-y-1.5 flex-1 overflow-y-auto max-h-[130px] pr-0.5">
                         @if($dayCount === 0 && (request()->filled('user_id') || auth()->user()->role === 'employee'))
                             <div class="h-full flex items-center justify-center p-2 min-h-[50px]">
-                                <span class="px-2.5 py-1 rounded-md text-[10px] font-extrabold text-slate-400 bg-slate-100/80 border border-slate-200/60 uppercase tracking-wider">
+                                <span class="px-2.5 py-1 rounded-md text-[10px] font-extrabold text-slate-500 bg-slate-100/80 border border-slate-200/60 uppercase tracking-wider">
                                     Libur
                                 </span>
                             </div>
@@ -669,7 +665,15 @@
                                     $timeColor = 'text-sky-800 font-bold';
                                     $branchColor = 'text-slate-500';
                                     $statusLabel = 'Sedang Berdinas';
-                                } elseif ($attStatus === 'absent' || (! $att && $isPast)) {
+                                } elseif (! $att && $shiftItem->user_id && ($leaveInfo = \App\Support\LeaveLookup::on((int) $shiftItem->user_id, substr((string) $shiftItem->start_at, 0, 10)))) {
+                                    // Cuti / izin / sakit yang disetujui: bukan Alfa
+                                    $chipTheme = 'bg-violet-50 text-violet-950 border-violet-300 hover:bg-violet-100';
+                                    $badgeClass = 'bg-violet-100 text-violet-800 border border-violet-200';
+                                    $dotColor = 'bg-violet-500';
+                                    $timeColor = 'text-slate-500';
+                                    $branchColor = 'text-slate-500';
+                                    $statusLabel = \App\Support\LeaveLookup::label($leaveInfo);
+                                } elseif ($attStatus === 'absent' || (! $att && $isPast && $isApproved)) {
                                     // Alfa / mangkir
                                     $chipTheme = 'bg-rose-50 text-rose-950 border-rose-300 hover:bg-rose-100';
                                     $badgeClass = $isShift1 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300';
@@ -780,7 +784,7 @@
                 <button
                     type="button"
                     data-close-modal
-                    class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+                    class="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
                 >
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
@@ -790,7 +794,7 @@
                 {{-- Profil Karyawan & Cabang --}}
                 <div class="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
                     <div id="dtl-shift-user-box">
-                        <span class="text-slate-400 text-xs block">Karyawan Bertugas:</span>
+                        <span class="text-slate-500 text-xs block">Karyawan Bertugas:</span>
                         <span id="dtl-shift-user-name" class="font-bold text-slate-900 block mt-0.5">-</span>
                         <span id="dtl-shift-user-email" class="text-xs text-slate-500 font-mono">-</span>
                     </div>
@@ -800,7 +804,7 @@
                         <span id="dtl-shift-pos-level" class="text-xs text-emerald-700 font-mono font-bold">Level Jabatan: Staf</span>
                     </div>
                     <div>
-                        <span class="text-slate-400 text-xs block">Lokasi Cabang:</span>
+                        <span class="text-slate-500 text-xs block">Lokasi Cabang:</span>
                         <span id="dtl-shift-branch-name" class="font-bold text-slate-900 block mt-0.5">-</span>
                         <span id="dtl-shift-branch-code" class="text-xs text-slate-500 font-mono">-</span>
                     </div>
@@ -923,7 +927,7 @@
                         <h3 class="text-lg font-black text-slate-900">Tugaskan Pengganti Langsung</h3>
                         <p id="reassign-modal-subtitle" class="text-xs text-slate-500 mt-0.5">Penugasan manajerial langsung tanpa alur pengajuan staf.</p>
                     </div>
-                    <button type="button" data-close-modal class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
+                    <button type="button" data-close-modal class="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                     </button>
                 </div>
@@ -979,7 +983,7 @@
                     <h3 class="text-lg font-black text-slate-900">Ajukan Ganti Shift / Libur</h3>
                     <p class="text-xs text-slate-500 mt-0.5">Ambil jadwal kosong yang tersedia di cabang Anda.</p>
                 </div>
-                <button type="button" data-close-modal class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
+                <button type="button" data-close-modal class="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
             </div>
@@ -1482,10 +1486,10 @@
 
         if (shifts.length === 0) {
             cardsContainer.innerHTML = `
-                <div class="text-center py-8 text-slate-400">
+                <div class="text-center py-8 text-slate-500">
                     <svg class="w-10 h-10 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     <p class="text-xs font-semibold text-slate-600 m-0">Tidak ada jadwal shift pada tanggal ini.</p>
-                    <p class="text-[11px] text-slate-400 mt-0.5">Ketuk tanggal lain pada kalender mini di atas.</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Ketuk tanggal lain pada kalender mini di atas.</p>
                 </div>
             `;
             return;
@@ -1542,7 +1546,7 @@
                         </div>
                         <div class="text-right shrink-0">
                             <span class="text-xs font-mono font-bold text-slate-900 block">${startTime} – ${endTime}</span>
-                            <span class="text-[10px] text-slate-400">WIB</span>
+                            <span class="text-[10px] text-slate-500">WIB</span>
                         </div>
                     </div>
 

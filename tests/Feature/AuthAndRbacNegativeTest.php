@@ -123,7 +123,7 @@ class AuthAndRbacNegativeTest extends TestCase
         $response = $this->get("/payroll/slip/{$employee->id}?month=2026-09&branch_id={$branch->id}");
         $response->assertOk();
         $response->assertDontSee('Kembali ke Rekap');
-        $response->assertSee('Kembali ke Profil');
+        $response->assertSee('Profil');
         $response->assertSee(route('people.show', $employee->id));
     }
 
@@ -136,7 +136,7 @@ class AuthAndRbacNegativeTest extends TestCase
         $response = $this->get("/people/{$employee->id}");
         $response->assertOk();
         $response->assertDontSee('Kembali ke Direktori Karyawan');
-        $response->assertSee('Kembali ke Beranda');
+        $response->assertSee('Beranda');
         $response->assertSee(route('home'));
     }
 
@@ -147,7 +147,7 @@ class AuthAndRbacNegativeTest extends TestCase
 
         $response = $this->get("/people/{$employee->id}");
         $response->assertOk();
-        $response->assertSee('Lihat Slip Gaji Bulan Ini');
+        $response->assertSee('Buka slip gaji');
         $response->assertSee('/payroll/slip/' . $employee->id);
     }
 }

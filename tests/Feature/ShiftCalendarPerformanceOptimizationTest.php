@@ -102,8 +102,10 @@ class ShiftCalendarPerformanceOptimizationTest extends TestCase
         $queryCount = count($queries);
 
         // Memastikan query tetap bounded O(1) dan tidak mengeksekusi query N+1 per shift di Blade
+        // 17 = 16 sebelumnya + 1 query preload izin/cuti (LeaveLookup::preload) agar
+        // hari cuti/sakit tidak tampil Alfa. Tetap konstan, tidak bertambah per shift.
         $this->assertLessThanOrEqual(
-            16,
+            17,
             $queryCount,
             "Query count ({$queryCount}) harus dibatasi O(1) dan tidak mengeksekusi query N+1 per shift di Blade"
         );

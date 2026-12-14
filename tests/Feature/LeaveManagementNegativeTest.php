@@ -31,7 +31,11 @@ class LeaveManagementNegativeTest extends TestCase
         $this->assertDatabaseMissing('leave_requests', ['user_id' => $employee->id]);
     }
 
-    public function test_sick_leave_submission_fails_without_medical_certificate(): void
+    /**
+     * Permintaan HRD: sakit tanpa surat boleh diajukan, tetapi dihitung Alfa
+     * (tidak dibayar) saat ditinjau. Sebelumnya surat wajib di web.
+     */
+    public function test_sick_leave_without_medical_certificate_is_accepted_but_unpaid(): void
     {
         $branch = $this->createBranch();
         $employee = $this->actingAsEmployee($branch);
@@ -46,8 +50,8 @@ class LeaveManagementNegativeTest extends TestCase
             // Missing certificate file!
         ]);
 
-        $response->assertSessionHasErrors('certificate');
-        $this->assertDatabaseMissing('leave_requests', ['user_id' => $employee->id]);
+        $response->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('leave_requests', ['user_id' => $employee->id, 'type' => 'sick', 'certificate_path' => null]);
     }
 
     public function test_leave_submission_fails_when_end_date_before_start_date(): void

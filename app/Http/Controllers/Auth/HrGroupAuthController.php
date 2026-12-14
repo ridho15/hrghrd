@@ -19,6 +19,15 @@ class HrGroupAuthController extends Controller
             return redirect()->route('login')->with('error', 'Integrasi SSO Keycloak sedang dinonaktifkan.');
         }
 
+        // Di server produksi, alamat SSO bawaan (localhost) berarti HRG_ISSUER /
+        // HRG_REDIRECT_URI belum diisi di .env: tampilkan pesan, jangan arahkan
+        // pengguna ke localhost:8080.
+        if (app()->isProduction() && self::pointsToLocalhost()) {
+            Log::error('SSO HR Group belum dikonfigurasi: HRG_ISSUER/HRG_REDIRECT_URI masih localhost.');
+
+            return redirect()->route('login')->with('error', 'Login SSO belum dikonfigurasi di server. Silakan masuk dengan email dan password, atau hubungi admin.');
+        }
+
         $verifier = HrGroupClient::generateCodeVerifier();
         $challenge = HrGroupClient::generateCodeChallenge($verifier);
         $state = HrGroupClient::generateState();
@@ -32,6 +41,18 @@ class HrGroupAuthController extends Controller
         $authUrl = $client->buildAuthorizationUrl($state, $challenge);
 
         return redirect()->away($authUrl);
+    }
+
+    private static function pointsToLocalhost(): bool
+    {
+        foreach (['issuer', 'redirect_uri'] as $key) {
+            $host = strtolower((string) parse_url((string) config("services.hrgroup.{$key}"), PHP_URL_HOST));
+            if ($host === '' || in_array($host, ['localhost', '127.0.0.1', '::1'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function callback(Request $request, AccountResolver $resolver)

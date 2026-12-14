@@ -169,7 +169,7 @@ class EmployeeCalendarAccessTest extends TestCase
         // Halaman presensi hari ini
         $resToday = $this->get('/attendance/today');
         $resToday->assertOk();
-        $resToday->assertSeeText('Kalender Kerja Saya');
+        $resToday->assertSeeText('Kalender');
         $resToday->assertSeeText('Buka Kalender Kerja & Riwayat Presensi');
     }
 

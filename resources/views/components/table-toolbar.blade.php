@@ -50,12 +50,12 @@
             {{-- Tombol Terapkan / Cari --}}
             <button
                 type="submit"
-                class="h-9 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5 shrink-0"
+                class="h-9 px-4 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 border border-slate-300 text-sm font-bold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0"
             >
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path>
                 </svg>
-                <span>Filter</span>
+                <span>Terapkan</span>
             </button>
 
             {{-- Tombol Reset Filter (Tampil jika ada filter aktif) --}}

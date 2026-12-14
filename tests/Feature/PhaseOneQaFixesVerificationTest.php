@@ -99,8 +99,10 @@ class PhaseOneQaFixesVerificationTest extends TestCase
 
         // User dinonaktifkan secara aman, bukan dihapus
         $this->assertDatabaseHas('users', ['id' => $user->id, 'active' => false]);
-        // Shift tidak terhapus diam-diam
-        $this->assertDatabaseHas('shifts', ['id' => $shift->id]);
+        // Shift setelah tanggal berhenti dihapus otomatis (permintaan HRD: tidak ada
+        // jadwal/Alfa palsu setelah resign), dan tercatat di jejak audit.
+        $this->assertDatabaseMissing('shifts', ['id' => $shift->id]);
+        $this->assertDatabaseHas('audit_logs', ['subject_type' => 'shift', 'subject_id' => $shift->id, 'action' => 'delete_after_employment']);
 
         // Audit log deaktivasi tercatat
         $this->assertDatabaseHas('audit_logs', [

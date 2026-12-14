@@ -1,0 +1,157 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\AttendanceService;
+use App\Services\TimeTrackingNotifier;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/**
+ * Komputer bersama: absen masuk lewat QR yang tampil di komputer kantor
+ * memberi tahu Time Tracking siapa yang memakai komputer itu.
+ */
+class TimeTrackingIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'services.time_tracking.url' => 'https://tracker.example.test',
+            'services.time_tracking.secret' => 'rahasia-uji',
+        ]);
+        Http::fake(['tracker.example.test/*' => Http::response(['ok' => true])]);
+    }
+
+    /**
+     * @return array{0: \App\Models\Branch, 1: \App\Models\User, 2: \App\Models\Shift}
+     */
+    private function employeeWithShift(): array
+    {
+        $branch = $this->createBranch(['code' => 'JKT01', 'latitude' => -6.175392, 'longitude' => 106.827153, 'radius_m' => 100]);
+        $employee = $this->createUser([
+            'name' => 'Vanessa',
+            'email' => 'vanessa@hrg.test',
+            'branch_id' => $branch->id,
+            'device_hash' => hash('sha256', 'dev_123'),
+        ]);
+        $shift = $this->createShift($employee, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'end_at' => now('Asia/Jakarta')->addHours(8)->format('Y-m-d H:i:s'),
+        ]);
+
+        return [$branch, $employee, $shift];
+    }
+
+    private function act(int $shiftId, string $action, string $qr)
+    {
+        $challenge = 'chal_' . uniqid();
+        session(['attendance_challenge' => $challenge]);
+
+        return $this->withCookie('hrd_device', 'dev_123')->post("/attendance/{$shiftId}", [
+            'action' => $action,
+            'qr_code' => $qr,
+            'latitude' => -6.175392,
+            'longitude' => 106.827153,
+            'accuracy' => 10,
+            'challenge' => $challenge,
+        ]);
+    }
+
+    public function test_kiosk_with_device_shows_notice_and_puts_the_computer_code_in_the_qr(): void
+    {
+        $branch = $this->createBranch(['code' => 'JKT01']);
+
+        $page = $this->get('/kiosk/qr/JKT01?device=abcd2345');
+        $page->assertOk();
+        $page->assertSee('Komputer ini memakai HRG Tracker (kode ABCD2345)');
+        $page->assertSee('device=ABCD2345', false);
+
+        $code = AttendanceService::qr($branch, intdiv(now()->timestamp, AttendanceService::QR_INTERVAL_SECONDS));
+        $this->getJson('/kiosk/qr/code/JKT01?device=ABCD2345')
+            ->assertOk()
+            ->assertJsonPath('qr_payload', "JKT01:{$code}:DEV-ABCD2345")
+            ->assertJsonPath('code', $code);
+
+        $this->getJson('/kiosk/qr/code/JKT01?device=bad!code')->assertJsonPath('qr_payload', $code);
+        $this->get('/kiosk/qr/JKT01')->assertDontSee('memakai HRG Tracker');
+    }
+
+    public function test_device_code_is_read_only_from_the_third_qr_part(): void
+    {
+        $this->assertSame('ABCD2345', TimeTrackingNotifier::deviceFromQr('jkt01:12345678:dev-abcd2345'));
+        $this->assertNull(TimeTrackingNotifier::deviceFromQr('JKT01:12345678'));
+        $this->assertNull(TimeTrackingNotifier::deviceFromQr('12345678'));
+        $this->assertNull(TimeTrackingNotifier::deviceFromQr('JKT01:12345678:ABCD2345'));
+        $this->assertNull(TimeTrackingNotifier::deviceFromQr('JKT01:12345678:DEV-AB'));
+    }
+
+    public function test_check_in_by_scanning_a_shared_computer_qr_notifies_the_tracker_with_a_valid_signature(): void
+    {
+        [$branch, $employee, $shift] = $this->employeeWithShift();
+        $this->actingAs($employee);
+        $code = AttendanceService::qr($branch);
+
+        $this->act($shift->id, 'in', "JKT01:{$code}:DEV-ABCD2345")->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('attendances', ['shift_id' => $shift->id]);
+
+        Http::assertSent(function (ClientRequest $request) use ($employee): bool {
+            $body = json_decode($request->body(), true);
+            $expected = hash_hmac('sha256', $request->header('X-HRG-Timestamp')[0] . '.' . $request->body(), 'rahasia-uji');
+
+            return $request->url() === 'https://tracker.example.test/api/integration/hris/attendance'
+                && hash_equals($expected, $request->header('X-HRG-Signature')[0])
+                && $body['event'] === 'check_in'
+                && $body['device_code'] === 'ABCD2345'
+                && $body['user']['id'] === $employee->id
+                && $body['user']['email'] === 'vanessa@hrg.test';
+        });
+    }
+
+    public function test_check_in_with_a_plain_branch_code_does_not_notify_but_check_out_does(): void
+    {
+        [$branch, $employee, $shift] = $this->employeeWithShift();
+        $this->actingAs($employee);
+
+        $this->act($shift->id, 'in', AttendanceService::qr($branch))->assertSessionHasNoErrors();
+        Http::assertNothingSent();
+
+        $this->travel(2)->hours();
+        $this->act($shift->id, 'out', AttendanceService::qr($branch))->assertSessionHasNoErrors();
+        Http::assertSent(fn (ClientRequest $r): bool => json_decode($r->body(), true)['event'] === 'check_out');
+    }
+
+    public function test_rejected_check_in_does_not_notify(): void
+    {
+        [, $employee, $shift] = $this->employeeWithShift();
+        $this->actingAs($employee);
+
+        $this->act($shift->id, 'in', 'JKT01:00000000:DEV-ABCD2345')->assertSessionHasErrors('attendance');
+        Http::assertNothingSent();
+    }
+
+    public function test_tracker_outage_never_blocks_attendance(): void
+    {
+        Http::fake(['tracker.example.test/*' => Http::response('down', 503)]);
+        [$branch, $employee, $shift] = $this->employeeWithShift();
+        $this->actingAs($employee);
+
+        $this->act($shift->id, 'in', 'JKT01:' . AttendanceService::qr($branch) . ':DEV-ABCD2345')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('attendances', ['shift_id' => $shift->id]);
+    }
+
+    public function test_nothing_is_sent_when_the_integration_is_not_configured(): void
+    {
+        config(['services.time_tracking.url' => null]);
+        [$branch, $employee, $shift] = $this->employeeWithShift();
+        $this->actingAs($employee);
+
+        $this->act($shift->id, 'in', 'JKT01:' . AttendanceService::qr($branch) . ':DEV-ABCD2345')->assertSessionHasNoErrors();
+        Http::assertNothingSent();
+    }
+}
