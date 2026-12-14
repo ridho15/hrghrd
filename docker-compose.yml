@@ -27,6 +27,8 @@ services:
       RUN_MIGRATIONS: "true"
       SESSION_DRIVER: database
       QUEUE_CONNECTION: database
+      TIME_TRACKING_URL: "${TIME_TRACKING_URL:-http://time_tracking:3000}"
+      TIME_TRACKING_SECRET: "${TIME_TRACKING_SECRET:-}"
     depends_on:
       - mysql
     volumes:
@@ -61,6 +63,30 @@ services:
     networks:
       - hrghrd_net
 
+  # ============================================================================
+  # CONTAINER 3: Time Tracking & KPI Server (Node.js + SQLite)
+  # ============================================================================
+  time_tracking:
+    build:
+      context: ./time-tracking
+      dockerfile: Dockerfile
+    container_name: hrghrd_time_tracking
+    restart: unless-stopped
+    ports:
+      - "${TIME_TRACKING_PORT:-3017}:3000"
+    environment:
+      PORT: "3000"
+      DB_PATH: "/data/hrghrd.db"
+      TRUST_PROXY: "1"
+      ADMIN_PASSWORD: "${TT_ADMIN_PASSWORD:-}"
+      ADMIN_PASSWORD_HASH: "${TT_ADMIN_PASSWORD_HASH:-}"
+      ADMIN_BOOTSTRAP: "${TT_ADMIN_BOOTSTRAP:-on}"
+      HRIS_WEBHOOK_SECRET: "${TIME_TRACKING_SECRET:-}"
+    volumes:
+      - time_tracking_data:/data
+    networks:
+      - hrghrd_net
+
 # ==============================================================================
 # Persistent Volumes & Private Bridge Network
 # ==============================================================================
@@ -68,6 +94,8 @@ volumes:
   mysql_data:
     driver: local
   app_storage:
+    driver: local
+  time_tracking_data:
     driver: local
 
 networks:
