@@ -14,7 +14,7 @@ import {
   listTimesheets, reviewTimesheet, pendingTimesheetCount,
   createUser, listUsers, deleteUser,
   createDevice, getDevice, getDeviceByCode, listDevices, updateDevice, setDeviceActive,
-  regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession, deviceEmployeeAt,
+  regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession, deviceEmployeeForInterval,
   endDeviceSession, endEmployeeDeviceSessions, startDeviceSession, employeeForHrisUser,
   findEmployeeForHrisUser,
 } from './db.mjs';
@@ -296,11 +296,14 @@ const handler = async (req, res) => {
         name: s.employee.name,
         active_seconds: s.active_seconds,
         idle_seconds: s.idle_seconds,
+        keystrokes: s.keystrokes,
+        mouse_moves: s.mouse_moves,
         active_days: s.active_days,
         days: s.days,
         productive_pct: s.kpi.productivePct,
         activity_pct: s.kpi.activityPct,
         score: s.kpi.score,
+        top_apps: s.top_apps,
       }));
       return send(res, 200, { range: { fromDate: q.fromDate, toDate: q.toDate }, employees });
     }
@@ -327,6 +330,7 @@ const handler = async (req, res) => {
             ok: true, mode: 'device',
             employee: current ? current.name : null,
             employee_id: current ? current.employee_id : null,
+            target_hours: current ? current.target_hours : null,
             device: { code: device.code, label: device.label },
             kiosk_url: kioskOpenUrl(device),
           });
@@ -334,7 +338,7 @@ const handler = async (req, res) => {
         if (path === '/api/agent/activity' && method === 'POST') {
           const b = await readJson(req);
           const iv = validateInterval(b);
-          const empId = deviceEmployeeAt(device.id, iv.started_at);
+          const empId = deviceEmployeeForInterval(device.id, iv.started_at, iv.ended_at);
           // Nobody checked in on this computer at that time: nothing is stored.
           if (!empId) return send(res, 200, { ok: true, dropped: 'no_session' });
           const { id, duplicate } = recordInterval(empId, iv);
@@ -352,7 +356,7 @@ const handler = async (req, res) => {
           agent_version: typeof b.agent_version === 'string' ? b.agent_version.slice(0, 32) : null,
           paused: b.paused === true,
         });
-        return send(res, 200, { ok: true, mode: 'employee', employee: emp.name, employee_id: emp.id });
+        return send(res, 200, { ok: true, mode: 'employee', employee: emp.name, employee_id: emp.id, target_hours: emp.target_hours ?? 8 });
       }
 
       if (path === '/api/agent/activity' && method === 'POST') {

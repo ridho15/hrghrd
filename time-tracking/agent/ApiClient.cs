@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace HrgAgent;
 
 /// <summary>What the server says about this agent: personal ("employee") or shared computer ("device").</summary>
-public sealed record HeartbeatInfo(string Mode, string? Employee, string? KioskUrl, string? DeviceLabel)
+public sealed record HeartbeatInfo(string Mode, string? Employee, string? KioskUrl, string? DeviceLabel, double? TargetHours = null)
 {
     public bool IsSharedComputer => Mode == "device";
 }
@@ -54,7 +54,9 @@ public sealed class ApiClient
                     root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 string? label = root.TryGetProperty("device", out var d) && d.ValueKind == JsonValueKind.Object
                     && d.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
-                return new HeartbeatInfo(Str("mode") ?? "employee", Str("employee"), Str("kiosk_url"), label);
+                double? targetHours = root.TryGetProperty("target_hours", out var th) && th.ValueKind == JsonValueKind.Number
+                    && th.TryGetDouble(out var thVal) && thVal >= 1 && thVal <= 24 ? thVal : null;
+                return new HeartbeatInfo(Str("mode") ?? "employee", Str("employee"), Str("kiosk_url"), label, targetHours);
             }
             catch (JsonException)
             {

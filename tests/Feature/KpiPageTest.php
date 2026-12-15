@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\Brand;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -103,5 +104,147 @@ class KpiPageTest extends TestCase
         $this->actingAs($this->ddoseEmp);
         $res = $this->get('/kpi?branch_id=' . $this->limitlessBranch->id)->assertOk()->assertSee('KPI Saya');
         $this->assertSame([$this->ddoseEmp->id], array_column($res->viewData('result')['rows'], 'user_id'));
+    }
+
+    public function test_kpi_page_falls_back_to_attendance_when_tracker_returns_server_error(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response(['error' => 'server down'], 500)]);
+
+        $this->actingAsAdmin();
+        $res = $this->get('/kpi')->assertOk()->assertSee('belum tersedia');
+
+        $result = $res->viewData('result');
+        $this->assertFalse($result['tracker']);
+        $row = collect($result['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertNull($row['parts']['computer']);
+        $this->assertSame(72.6, $row['score']);
+    }
+
+    public function test_kpi_page_falls_back_to_attendance_when_tracker_connection_fails(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(function () {
+            throw new ConnectionException('Connection timed out');
+        });
+
+        $this->actingAsAdmin();
+        $res = $this->get('/kpi')->assertOk()->assertSee('belum tersedia');
+
+        $result = $res->viewData('result');
+        $this->assertFalse($result['tracker']);
+        $row = collect($result['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertNull($row['parts']['computer']);
+        $this->assertSame(72.6, $row['score']);
+    }
+
+    public function test_kpi_page_falls_back_when_tracker_returns_malformed_payload(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response(['employees' => 'not-an-array'], 200)]);
+
+        $this->actingAsAdmin();
+        $res = $this->get('/kpi')->assertOk()->assertSee('belum tersedia');
+
+        $result = $res->viewData('result');
+        $this->assertFalse($result['tracker']);
+        $row = collect($result['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertNull($row['parts']['computer']);
+        $this->assertSame(72.6, $row['score']);
+    }
+
+    public function test_multi_branch_kpi_requests_same_date_range_only_once_when_tracker_fails(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response('unavailable', 503)]);
+
+        $this->actingAsAdmin();
+        $this->get('/kpi')->assertOk()->assertSee('belum tersedia');
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_kpi_matches_personal_computer_employee_by_email_when_hris_user_id_is_null(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response(['employees' => [
+            [
+                'hris_user_id' => null,
+                'email' => strtoupper($this->ddoseEmp->email),
+                'active_seconds' => 18000,
+                'productive_pct' => 75,
+                'score' => 90.0,
+            ],
+        ]])]);
+
+        $this->actingAsAdmin();
+        $res = $this->get('/kpi')->assertOk();
+
+        $row = collect($res->viewData('result')['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertSame(90.0, $row['parts']['computer']);
+        $this->assertSame(5.0, $row['active_hours']);
+        $this->assertSame(77.8, $row['score']);
+    }
+
+    public function test_kpi_does_not_match_by_email_when_entry_belongs_to_different_hris_user_id(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response(['employees' => [
+            [
+                'hris_user_id' => $this->limitlessEmp->id + 9999,
+                'email' => $this->ddoseEmp->email,
+                'active_seconds' => 18000,
+                'productive_pct' => 75,
+                'score' => 90.0,
+            ],
+        ]])]);
+
+        $this->actingAsAdmin();
+        $res = $this->get('/kpi')->assertOk();
+
+        $row = collect($res->viewData('result')['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertNull($row['parts']['computer']);
+        $this->assertSame(72.6, $row['score']);
+    }
+
+    public function test_kpi_displays_activity_metrics_and_top_apps_when_provided(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response(['employees' => [
+            [
+                'hris_user_id' => $this->ddoseEmp->id,
+                'active_seconds' => 36000,
+                'productive_pct' => 82.5,
+                'activity_pct' => 91.0,
+                'keystrokes' => 1450,
+                'mouse_moves' => 3200,
+                'score' => 90.0,
+                'top_apps' => [
+                    ['app_name' => 'Code', 'category' => 'productive', 'active_seconds' => 24000],
+                    ['app_name' => 'excel', 'category' => 'productive', 'active_seconds' => 6000],
+                ],
+            ],
+        ]])]);
+
+        $this->actingAsAdmin();
+        $adminRes = $this->get('/kpi')
+            ->assertOk()
+            ->assertSee('82,5% produktif')
+            ->assertSee('1.450 ketikan')
+            ->assertSee('Code');
+
+        $row = collect($adminRes->viewData('result')['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertSame(1450, $row['keystrokes']);
+        $this->assertSame(3200, $row['mouse_moves']);
+        $this->assertSame(91.0, $row['activity_pct']);
+        $this->assertCount(2, $row['top_apps']);
+
+        $this->actingAs($this->ddoseEmp);
+        $this->get('/kpi')
+            ->assertOk()
+            ->assertSee('82,5% produktif')
+            ->assertSee('1.450 ketikan')
+            ->assertSee('3.200 gerak mouse')
+            ->assertSee('Code');
     }
 }

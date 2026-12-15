@@ -309,7 +309,7 @@ export function observedApps() {
     FROM activity_intervals ai
     LEFT JOIN app_categories ac ON ac.app_name = ai.foreground_app
     WHERE ai.foreground_app IS NOT NULL AND ai.foreground_app <> ''
-    GROUP BY ai.foreground_app, ac.category
+    GROUP BY ai.foreground_app COLLATE NOCASE, ac.category
     ORDER BY active_seconds DESC
     LIMIT 200
   `).all();
@@ -471,7 +471,7 @@ export function recordDeviceHeartbeat(deviceId, { hostname, agent_version, pause
 /** The employee currently checked in on a device, or undefined. */
 export function currentDeviceSession(deviceId) {
   return db.prepare(`
-    SELECT s.id, s.employee_id, s.started_at, e.name, e.active
+    SELECT s.id, s.employee_id, s.started_at, e.name, e.active, e.target_hours
     FROM device_sessions s JOIN employees e ON e.id = s.employee_id
     WHERE s.device_id = ? AND s.ended_at IS NULL
     ORDER BY s.started_at DESC LIMIT 1
@@ -486,6 +486,24 @@ export function deviceEmployeeAt(deviceId, iso) {
     WHERE s.device_id = ? AND s.started_at <= ? AND (s.ended_at IS NULL OR s.ended_at > ?)
     ORDER BY s.started_at DESC LIMIT 1
   `).get(deviceId, iso, iso);
+  return row?.employee_id;
+}
+
+/**
+ * Resolves the employee for a shared-PC interval, allowing up to 15s of PC-vs-server
+ * clock skew at session start when no prior session covered `startedAt`.
+ */
+export function deviceEmployeeForInterval(deviceId, startedAt, endedAt) {
+  const exact = deviceEmployeeAt(deviceId, startedAt);
+  if (exact) return exact;
+  const maxStart = new Date(Date.parse(startedAt) + 15000).toISOString();
+  const row = db.prepare(`
+    SELECT s.employee_id FROM device_sessions s
+    JOIN employees e ON e.id = s.employee_id AND e.active = 1
+    WHERE s.device_id = ? AND s.started_at > ? AND s.started_at <= ?
+      AND (s.ended_at IS NULL OR s.ended_at > ?)
+    ORDER BY s.started_at ASC LIMIT 1
+  `).get(deviceId, startedAt, maxStart, startedAt);
   return row?.employee_id;
 }
 

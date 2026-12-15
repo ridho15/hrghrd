@@ -128,6 +128,13 @@ function showApp(show) {
 function logout(localOnly = false) {
   if (TOKEN && !localOnly) fetch('/api/logout', { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` } }).catch(() => {});
   TOKEN = null;
+  TAB = 'tracker';
+  PENDING = 0;
+  EMPLOYEES = [];
+  STATE.empId = null;
+  STATE.day = null;
+  STATE.summaryRange = null;
+  $('#view').innerHTML = '';
   sessionStorage.removeItem('hrg_token');
   sessionStorage.removeItem('hrg_default_pw');
   showApp(false);
@@ -505,7 +512,7 @@ async function renderSettings() {
 
     <section class="section" aria-labelledby="cat-title">
       <h2 class="section-title" id="cat-title">Kategori aplikasi</h2>
-      <p class="section-desc">Menentukan porsi produktif di skor KPI.${isAdmin ? '' : ' Hanya admin yang bisa mengubah.'}</p>
+      <p class="section-desc">Menentukan porsi produktif (30%) di skor KPI. Bawaan: browser (Chrome/Edge) bernilai Netral karena hanya nama proses yang dicatat, sedangkan chat/sosmed (WhatsApp/Telegram) bernilai Non-produktif — ubah sesuai kebutuhan tim.${isAdmin ? '' : ' Hanya admin yang bisa mengubah.'}</p>
       ${appRows}
     </section>
 

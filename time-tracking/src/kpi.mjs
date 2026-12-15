@@ -62,6 +62,21 @@ function productivityBreakdown(employeeId, from, to) {
   return out;
 }
 
+function topApps(employeeId, from, to, limit = 3) {
+  const { where, params } = rangeClause(from, to);
+  return db.prepare(`
+    SELECT ai.foreground_app AS app_name,
+           COALESCE(ac.category, 'neutral') AS category,
+           SUM(ai.active_seconds) AS active_seconds
+    FROM activity_intervals ai
+    LEFT JOIN app_categories ac ON ac.app_name = ai.foreground_app
+    WHERE ai.employee_id = ? AND ai.foreground_app IS NOT NULL AND ai.foreground_app <> '' ${where}
+    GROUP BY ai.foreground_app COLLATE NOCASE, COALESCE(ac.category, 'neutral')
+    ORDER BY active_seconds DESC
+    LIMIT ?
+  `).all(employeeId, ...params, limit);
+}
+
 // Local dates (in the employee's timezone) on which there was any activity.
 function activeLocalDates(employeeId, from, to, tz) {
   const { where, params } = rangeClause(from, to);
@@ -120,6 +135,7 @@ export function employeeSummary(employeeId, q = {}) {
     keystrokes: agg.keystrokes,
     mouse_moves: agg.mouse_moves,
     productivity: prod,
+    top_apps: topApps(employeeId, range.from, range.to),
     days,
     active_days: activeDates.size,
     kpi: kpiScore({

@@ -61,7 +61,17 @@
                     <span class="px-2.5 py-1 rounded-lg text-sm font-bold {{ $tone($me['score']) }}">{{ $toneLabel($me['score']) }}</span>
                 </div>
                 <dl class="space-y-3">
-                    @foreach([['attendance', 'Kehadiran', $me['present'] . ' masuk, ' . $me['alfa'] . ' alfa'], ['punctuality', 'Tepat waktu', $me['late'] . ' kali telat'], ['computer', 'Aktivitas komputer', $me['active_hours'] !== null ? $fmt($me['active_hours']) . ' jam aktif' : 'tidak dipakai']] as [$key, $name, $detail])
+                    @php
+                        $computerDetail = $me['active_hours'] !== null
+                            ? implode(' · ', array_filter([
+                                $fmt($me['active_hours']) . ' jam aktif',
+                                $me['productive_pct'] !== null ? $fmt($me['productive_pct']) . '% produktif' : null,
+                                $me['keystrokes'] !== null ? number_format($me['keystrokes'], 0, ',', '.') . ' ketikan' : null,
+                                $me['mouse_moves'] !== null ? number_format($me['mouse_moves'], 0, ',', '.') . ' gerak mouse' : null,
+                            ]))
+                            : 'tidak dipakai';
+                    @endphp
+                    @foreach([['attendance', 'Kehadiran', $me['present'] . ' masuk, ' . $me['alfa'] . ' alfa'], ['punctuality', 'Tepat waktu', $me['late'] . ' kali telat'], ['computer', 'Aktivitas komputer', $computerDetail]] as [$key, $name, $detail])
                         <div>
                             <div class="flex items-baseline justify-between gap-3 text-sm">
                                 <dt class="font-bold text-slate-900">{{ $name }} <span class="font-medium text-slate-600">({{ $weights[$key] }}%)</span></dt>
@@ -71,6 +81,20 @@
                                 <div class="h-full rounded-full bg-emerald-700" style="width: {{ (int) round($me['parts'][$key] ?? 0) }}%"></div>
                             </div>
                             <p class="text-xs text-slate-600 mt-1 m-0">{{ $detail }}</p>
+                            @if($key === 'computer' && ! empty($me['top_apps']))
+                                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                    @foreach(array_slice($me['top_apps'], 0, 3) as $app)
+                                        @php
+                                            $appBadge = match ($app['category']) {
+                                                'productive' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                                                'unproductive' => 'bg-rose-50 text-rose-800 border-rose-200',
+                                                default => 'bg-slate-100 text-slate-700 border-slate-200',
+                                            };
+                                        @endphp
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold {{ $appBadge }}">{{ $app['app_name'] }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </dl>
@@ -126,14 +150,31 @@
             <tbody class="divide-y divide-slate-100">
                 @forelse($result['rows'] as $r)
                     <tr>
-                        <td class="py-2 px-3 font-semibold text-slate-900 stack-title"><span class="flex items-baseline justify-between gap-3"><span>{{ $r['name'] }}@if($r['position'])<span class="block text-xs font-medium text-slate-600">{{ $r['position'] }} &middot; {{ $r['branch_name'] }}</span>@endif<span class="sm:hidden block text-xs font-medium text-slate-700 tabular-nums mt-0.5">{{ $r['present'] }} masuk &middot; <span class="{{ $r['alfa'] ? 'text-rose-700 font-bold' : '' }}">{{ $r['alfa'] }} alfa</span> &middot; {{ $r['late'] }} telat @if($r['active_hours'] !== null)&middot; {{ $fmt($r['active_hours']) }} jam komputer @endif</span></span><span class="sm:hidden px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span></span></td>
+                        <td class="py-2 px-3 font-semibold text-slate-900 stack-title"><span class="flex items-baseline justify-between gap-3"><span>{{ $r['name'] }}@if($r['position'])<span class="block text-xs font-medium text-slate-600">{{ $r['position'] }} &middot; {{ $r['branch_name'] }}</span>@endif<span class="sm:hidden block text-xs font-medium text-slate-700 tabular-nums mt-0.5">{{ $r['present'] }} masuk &middot; <span class="{{ $r['alfa'] ? 'text-rose-700 font-bold' : '' }}">{{ $r['alfa'] }} alfa</span> &middot; {{ $r['late'] }} telat @if($r['active_hours'] !== null)&middot; {{ $fmt($r['active_hours']) }} jam komputer @if($r['productive_pct'] !== null)<span>({{ $fmt($r['productive_pct']) }}% produktif)</span>@endif @endif</span></span><span class="sm:hidden px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span></span></td>
                         <td class="hidden sm:table-cell py-2 px-3" data-label="Cabang"><span>{{ $r['branch_name'] }}<span class="block text-xs text-slate-600">{{ $r['brand_name'] }}</span></span></td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Masuk">{{ $r['present'] }}</td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums {{ $r['alfa'] ? 'text-rose-700 font-bold' : '' }}" data-label="Alfa">{{ $r['alfa'] }}</td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Telat">{{ $r['late'] }}</td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Izin/sakit/cuti">{{ $r['leave'] }}</td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Lembur (jam)">{{ $fmt($r['overtime_hours']) }}</td>
-                        <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Aktif komputer (jam)">{{ $fmt($r['active_hours']) }}</td>
+                        <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Aktif komputer (jam)">
+                            <span>{{ $fmt($r['active_hours']) }}</span>
+                            @if($r['active_hours'] !== null && ($r['productive_pct'] !== null || $r['keystrokes'] !== null))
+                                <span class="block text-[11px] font-medium text-slate-500">
+                                    @if($r['productive_pct'] !== null)
+                                        {{ $fmt($r['productive_pct']) }}% produktif
+                                    @endif
+                                    @if($r['keystrokes'] !== null)
+                                        · {{ number_format($r['keystrokes'], 0, ',', '.') }} ketikan
+                                    @endif
+                                </span>
+                            @endif
+                            @if(! empty($r['top_apps']))
+                                <span class="block text-[11px] text-slate-500 truncate max-w-[160px] ml-auto" title="{{ implode(', ', array_column($r['top_apps'], 'app_name')) }}">
+                                    {{ implode(', ', array_column(array_slice($r['top_apps'], 0, 2), 'app_name')) }}
+                                </span>
+                            @endif
+                        </td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Kehadiran">{{ $fmt($r['parts']['attendance']) }}</td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Tepat waktu">{{ $fmt($r['parts']['punctuality']) }}</td>
                         <td class="hidden sm:table-cell py-2 px-3 text-right tabular-nums" data-label="Komputer">{{ $fmt($r['parts']['computer']) }}</td>
