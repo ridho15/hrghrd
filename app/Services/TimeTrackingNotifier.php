@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -34,7 +35,7 @@ final class TimeTrackingNotifier
         return null;
     }
 
-    public function attendance(object $user, string $action, ?string $deviceCode): void
+    public function attendance(object $user, string $action, ?string $deviceCode, ?CarbonInterface $at = null): void
     {
         $url = rtrim((string) config('services.time_tracking.url'), '/');
         $secret = (string) config('services.time_tracking.secret');
@@ -48,6 +49,13 @@ final class TimeTrackingNotifier
             return;
         }
 
+        // Koreksi presensi historis (> 6 hari lalu) tidak boleh menutup sesi aktif hari ini.
+        if ($action === 'out' && $at !== null && $at->lt(now()->subDays(6))) {
+            return;
+        }
+
+        $instant = $at !== null && $at->gt(now()) ? now() : ($at ?? now());
+
         $body = json_encode([
             'event' => $action === 'in' ? 'check_in' : 'check_out',
             'user' => [
@@ -56,7 +64,7 @@ final class TimeTrackingNotifier
                 'name' => $user->name ?? null,
             ],
             'device_code' => $deviceCode,
-            'at' => now()->utc()->format('Y-m-d\TH:i:s\Z'),
+            'at' => $instant->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $timestamp = (string) now()->timestamp;

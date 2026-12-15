@@ -12,8 +12,11 @@ CREATE TABLE IF NOT EXISTS employees (
   target_hours  REAL NOT NULL DEFAULT 8,
   timezone      TEXT NOT NULL DEFAULT 'Asia/Jakarta',
   active        BOOLEAN NOT NULL DEFAULT TRUE,
+  hris_user_id  BIGINT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS uq_employees_hris ON employees(hris_user_id)
+  WHERE hris_user_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS activity_intervals (
   id              BIGSERIAL PRIMARY KEY,
@@ -84,3 +87,28 @@ CREATE TABLE IF NOT EXISTS timesheets (
 );
 CREATE INDEX IF NOT EXISTS idx_timesheets_emp ON timesheets(employee_id, submitted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_timesheets_status ON timesheets(status, submitted_at DESC);
+
+CREATE TABLE IF NOT EXISTS devices (
+  id            BIGSERIAL PRIMARY KEY,
+  code          TEXT UNIQUE NOT NULL,
+  label         TEXT NOT NULL,
+  device_token  TEXT UNIQUE NOT NULL,
+  kiosk_url     TEXT,
+  hostname      TEXT,
+  agent_version TEXT,
+  paused        BOOLEAN NOT NULL DEFAULT FALSE,
+  last_seen     TIMESTAMPTZ,
+  active        BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS device_sessions (
+  id           BIGSERIAL PRIMARY KEY,
+  device_id    BIGINT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  employee_id  BIGINT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  started_at   TIMESTAMPTZ NOT NULL,
+  ended_at     TIMESTAMPTZ,
+  source       TEXT NOT NULL DEFAULT 'hris'
+);
+CREATE INDEX IF NOT EXISTS idx_device_sessions_dev ON device_sessions(device_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_device_sessions_emp ON device_sessions(employee_id, ended_at);

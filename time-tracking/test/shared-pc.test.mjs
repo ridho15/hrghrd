@@ -197,5 +197,37 @@ test('HRIS pulls per-employee KPI with a signed GET, keyed by HRIS user id', asy
   assert.ok(v, 'Vanessa is linked to her HRIS id');
   assert.ok(v.active_seconds >= 1200);
   assert.equal(typeof v.score, 'number');
+  assert.ok(v.keystrokes >= 20, 'KPI payload includes keystrokes');
+  assert.ok(v.mouse_moves >= 40, 'KPI payload includes mouse_moves');
+  assert.ok(Array.isArray(v.top_apps) && v.top_apps[0].app_name === 'excel', 'KPI payload includes top_apps');
   assert.equal(r.json.range.fromDate, from);
+});
+
+test('clock skew up to 15s at check-in is tolerated and heartbeat includes target_hours', async () => {
+  const emp = (await call('POST', '/api/admin/employees', {
+    token: admin, body: { name: 'Rina Target', email: 'rina.target@hrg.test', target_hours: 6 },
+  })).json.employee;
+  const hbPersonal = await call('POST', '/api/agent/heartbeat', { token: emp.agent_token, body: {} });
+  assert.equal(hbPersonal.status, 200);
+  assert.equal(hbPersonal.json.target_hours, 6);
+
+  const dev2 = (await call('POST', '/api/admin/devices', { token: admin, body: { label: 'Kasir Skew' } })).json.device;
+  await hris('check_in', { user: { id: 109, email: 'rina.target@hrg.test', name: 'Rina Target' }, device_code: dev2.code, at: minutesAgo(10) });
+
+  const hbDev = await call('POST', '/api/agent/heartbeat', { token: dev2.device_token, body: {} });
+  assert.equal(hbDev.json.target_hours, 6);
+
+  const skewStart = new Date(Date.now() - 10 * 60000 - 5000).toISOString(); // 5s early PC clock
+  const skewAct = await call('POST', '/api/agent/activity', {
+    token: dev2.device_token,
+    body: { started_at: skewStart, ended_at: minutesAgo(5), active_seconds: 295, idle_seconds: 0, keystrokes: 5, mouse_moves: 5, foreground_app: 'excel' },
+  });
+  assert.equal(skewAct.status, 201);
+
+  const tooEarlyStart = new Date(Date.now() - 10 * 60000 - 120000).toISOString(); // 2m before check-in -> rejected
+  const dropped = await call('POST', '/api/agent/activity', {
+    token: dev2.device_token,
+    body: { started_at: tooEarlyStart, ended_at: minutesAgo(9), active_seconds: 60, idle_seconds: 0, keystrokes: 1, mouse_moves: 1, foreground_app: 'excel' },
+  });
+  assert.equal(dropped.json.dropped, 'no_session');
 });

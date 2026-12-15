@@ -138,8 +138,16 @@ test('XSS payloads are stored as plain data (rendering escapes them)', async () 
     started_at: isoAgo(90), ended_at: isoAgo(80), active_seconds: 100, idle_seconds: 0,
     keystrokes: 1, mouse_moves: 1, foreground_app: payload } });
   assert.equal(r.status, 201);
+  // Case-variant foreground apps (e.g. 'Code' vs 'code') are merged into one observed row.
+  const r2 = await call('POST', '/api/agent/activity', { token: jkt.agent_token, body: {
+    started_at: isoAgo(110), ended_at: isoAgo(100), active_seconds: 120, idle_seconds: 0,
+    keystrokes: 1, mouse_moves: 1, foreground_app: 'code' } });
+  assert.equal(r2.status, 201);
   const obs = (await call('GET', '/api/admin/categories', { token: admin })).json.observed;
   assert.ok(obs.some(o => o.app_name === payload));
+  const codeRows = obs.filter(o => o.app_name.toLowerCase() === 'code');
+  assert.equal(codeRows.length, 1, 'case variants must be merged in observed apps');
+  assert.equal(codeRows[0].active_seconds, 920);
 });
 
 test('timesheets: real dates, timezone-correct totals, overlap, limits', async () => {

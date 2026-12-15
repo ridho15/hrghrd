@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Attendance;
+use App\Services\TimeTrackingNotifier;
 use App\Support\AdminNotifier;
 use App\Support\Audit;
 use App\Support\Period;
@@ -58,6 +59,9 @@ class HandleMissingCheckouts extends Command
                     }
                     $attendance->update($values);
                     Audit::record('attendance', $attendance->id, $autoClose ? 'auto_checkout' : 'missing_checkout_flag', 'Lupa absen pulang');
+                    if ($attendance->user) {
+                        app(TimeTrackingNotifier::class)->attendance($attendance->user, 'out', null, $autoClose ? $end : null);
+                    }
 
                     $name = $attendance->user?->name ?? 'Karyawan';
                     AdminNotifier::push(

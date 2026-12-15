@@ -154,4 +154,108 @@ class TimeTrackingIntegrationTest extends TestCase
         $this->act($shift->id, 'in', 'JKT01:' . AttendanceService::qr($branch) . ':DEV-ABCD2345')->assertSessionHasNoErrors();
         Http::assertNothingSent();
     }
+
+    public function test_approved_checkout_exception_notifies_time_tracking(): void
+    {
+        [$branch, $employee, $shift] = $this->employeeWithShift();
+        $admin = $this->actingAsAdmin();
+
+        \App\Models\Attendance::create([
+            'shift_id' => $shift->id,
+            'user_id' => $employee->id,
+            'checkin_at' => now('Asia/Jakarta')->subHours(4)->format('Y-m-d H:i:s'),
+            'status' => 'present',
+            'late_minutes' => 0,
+            'late_units' => 0,
+            'overtime_minutes' => 0,
+        ]);
+
+        $ex = \App\Models\AttendanceException::create([
+            'user_id' => $employee->id,
+            'shift_id' => $shift->id,
+            'action' => 'out',
+            'claimed_time' => now('Asia/Jakarta')->format('H:i'),
+            'reason' => 'Lupa scan saat pulang',
+            'status' => 'pending',
+        ]);
+
+        app(AttendanceService::class)->reviewException($ex, $admin, 'approved', 'Disetujui');
+
+        Http::assertSent(fn (ClientRequest $r): bool => ($data = json_decode($r->body(), true))
+            && $data['event'] === 'check_out'
+            && $data['user']['id'] === $employee->id);
+    }
+
+    public function test_missing_checkout_command_notifies_time_tracking(): void
+    {
+        $branch = $this->createBranch(['code' => 'JKT01']);
+        $employee = $this->createUser(['email' => 'lupa@hrg.test', 'branch_id' => $branch->id]);
+        $shift = $this->createShift($employee, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->subHours(20)->format('Y-m-d H:i:s'),
+            'end_at' => now('Asia/Jakarta')->subHours(12)->format('Y-m-d H:i:s'),
+        ]);
+        \App\Models\Attendance::create([
+            'shift_id' => $shift->id,
+            'user_id' => $employee->id,
+            'checkin_at' => now('Asia/Jakarta')->subHours(20)->format('Y-m-d H:i:s'),
+            'status' => 'present',
+            'late_minutes' => 0,
+            'late_units' => 0,
+            'overtime_minutes' => 0,
+        ]);
+
+        $this->artisan('hrd:lupa-absen-pulang')->assertExitCode(0);
+
+        Http::assertSent(fn (ClientRequest $r): bool => ($data = json_decode($r->body(), true))
+            && $data['event'] === 'check_out'
+            && $data['user']['id'] === $employee->id);
+    }
+
+    public function test_manual_attendance_checkout_and_correction_notify_time_tracking(): void
+    {
+        $branch = $this->createBranch(['code' => 'JKT01']);
+        $employee = $this->createUser(['email' => 'manual@hrg.test', 'branch_id' => $branch->id]);
+        $admin = $this->actingAsAdmin();
+
+        $shift1 = $this->createShift($employee, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->subHours(5)->format('Y-m-d H:i:s'),
+            'end_at' => now('Asia/Jakarta')->addHours(3)->format('Y-m-d H:i:s'),
+        ]);
+
+        $service = app(AttendanceService::class);
+        $service->createManual($shift1, [
+            'status' => 'present',
+            'checkin_at' => now('Asia/Jakarta')->subHours(5)->format('Y-m-d H:i:s'),
+            'checkout_at' => now('Asia/Jakarta')->subMinutes(10)->format('Y-m-d H:i:s'),
+            'reason' => 'Input manual oleh admin',
+        ], $admin);
+
+        Http::assertSentCount(1);
+
+        // Koreksi historis > 6 hari lalu tidak boleh menutup sesi hari ini
+        $oldShift = $this->createShift($employee, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->subDays(10)->format('Y-m-d 08:00:00'),
+            'end_at' => now('Asia/Jakarta')->subDays(10)->format('Y-m-d 16:00:00'),
+        ]);
+        $oldAtt = \App\Models\Attendance::create([
+            'shift_id' => $oldShift->id,
+            'user_id' => $employee->id,
+            'checkin_at' => now('Asia/Jakarta')->subDays(10)->format('Y-m-d 08:00:00'),
+            'status' => 'present',
+            'late_minutes' => 0,
+            'late_units' => 0,
+            'overtime_minutes' => 0,
+        ]);
+
+        $service->correct($oldAtt, [
+            'status' => 'corrected',
+            'checkout_at' => now('Asia/Jakarta')->subDays(10)->format('Y-m-d 16:00:00'),
+            'reason' => 'Koreksi masa lalu',
+        ]);
+
+        Http::assertSentCount(1);
+    }
 }

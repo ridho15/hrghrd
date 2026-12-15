@@ -42,7 +42,7 @@ public sealed class StatusForm : Form
 
     private const int Pad = 16;
     private const int Width_ = 340;
-    private const double TargetHours = 8;
+    private const double DefaultTargetHours = 8;
 
     public StatusForm(ActivityTracker tracker, OfflineQueue queue, Config cfg, ApiClient api, Func<HeartbeatInfo?> identity)
     {
@@ -138,14 +138,14 @@ public sealed class StatusForm : Form
         int work = active + idle;
         var t = TimeSpan.FromSeconds(work);
         _work.Text = $"{(int)t.TotalHours}:{t.Minutes:00} jam";
-        double share = Math.Min(1.0, work / (TargetHours * 3600));
+        var info = _identity();
+        double targetHours = info?.TargetHours ?? DefaultTargetHours;
+        double share = Math.Min(1.0, work / (targetHours * 3600));
         _ruleFill.Width = (int)(_rule.Width * share);
-        _ruleCaption.Text = $"{share * 100:0}% dari {TargetHours:0} jam";
+        _ruleCaption.Text = $"{share * 100:0}% dari {targetHours:0} jam";
         _activity.Text = work > 0 ? $"{active * 100.0 / work:0}%" : "0%";
         _keys.Text = _tracker.TodayKeystrokes.ToString("N0");
         _mouse.Text = _tracker.TodayMouseMoves.ToString("N0");
-
-        var info = _identity();
         if (info is { IsSharedComputer: true })
         {
             _who.Text = info.Employee != null

@@ -446,7 +446,8 @@ final class AttendanceService
         abort_if($ex->user_id === $reviewer->id && ! Access::admin(), 403, 'Manajer tidak dapat menyetujui pengajuan pengecualian sendiri.');
         Period::writable($shift->branch_id, $shift->start_at->toDateString());
 
-        DB::transaction(function () use ($ex, $shift, $reviewer, $decision, $reviewNote, $actualTime) {
+        $checkoutAt = null;
+        DB::transaction(function () use ($ex, $shift, $reviewer, $decision, $reviewNote, $actualTime, &$checkoutAt) {
             if ($decision === 'approved') {
                 $attendance = Attendance::where('shift_id', $shift->id)->first();
                 $shiftDate = Carbon::parse($shift->start_at, 'Asia/Jakarta')->toDateString();
@@ -503,6 +504,7 @@ final class AttendanceService
                         'overtime_minutes' => $overtime,
                         'flags' => $flags,
                     ]);
+                    $checkoutAt = $claimed;
                 }
             } elseif ($decision === 'rejected') {
                 $attendance = Attendance::where('shift_id', $shift->id)
@@ -545,6 +547,10 @@ final class AttendanceService
 
             Audit::record('attendance_exception', $ex->id, $decision, $reviewNote);
         });
+
+        if ($decision === 'approved' && $ex->action === 'out') {
+            $this->notifyCheckout((int) $ex->user_id, $checkoutAt);
+        }
     }
 
     public function correct(Attendance $attendance, array $data): void
@@ -582,6 +588,10 @@ final class AttendanceService
         $before = $attendance->toArray();
         $attendance->update($values);
         Audit::record('attendance', $attendance->id, 'correction', $data['reason'], $before, $values);
+
+        if (($before['checkout_at'] ?? null) === null && ($checkout !== null || $data['status'] === 'absent')) {
+            $this->notifyCheckout((int) $attendance->user_id, $checkout ? Carbon::parse($checkout, 'Asia/Jakarta') : null);
+        }
     }
 
     public function approveOvertime(Attendance $attendance, User $approver, string $reason): void
@@ -653,7 +663,19 @@ final class AttendanceService
             Audit::record('attendance', $attendance->id, 'manual_admin_create', $data['reason'], null, $values);
         }
 
+        if ($checkout !== null || $data['status'] === 'absent') {
+            $this->notifyCheckout((int) $shift->user_id, $checkout ? Carbon::parse($checkout, 'Asia/Jakarta') : null);
+        }
+
         return $attendance;
+    }
+
+    private function notifyCheckout(int $userId, ?Carbon $at = null): void
+    {
+        $user = User::find($userId);
+        if ($user) {
+            app(TimeTrackingNotifier::class)->attendance($user, 'out', null, $at);
+        }
     }
 
     private function resolveOvertimeMinutes(object $shift, Carbon $shiftEnd, Carbon $actualEnd, bool $isFlexible, array &$flags): int
