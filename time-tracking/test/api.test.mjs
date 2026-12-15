@@ -57,9 +57,15 @@ test('health + security headers incl. CSP', async () => {
   const r = await call('GET', '/api/health');
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-security-policy'), /script-src 'self'/);
+  assert.match(r.headers.get('content-security-policy'), /media-src 'self' data:/);
   const page = await call('GET', '/');
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy'), /object-src 'none'/);
+  const fav = await call('GET', '/favicon.ico');
+  assert.equal(fav.status, 204);
+  const svg = await call('GET', '/favicon.svg');
+  assert.equal(svg.status, 200);
+  assert.match(svg.headers.get('content-type'), /image\/svg\+xml/);
 });
 
 test('static path traversal is blocked', async () => {

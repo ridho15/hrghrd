@@ -48,6 +48,7 @@ internal sealed class SetupForm : Form
 
     public SetupForm(Config current)
     {
+        SuspendLayout();
         Text = "HRG Tracker: pengaturan awal";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -91,6 +92,11 @@ internal sealed class SetupForm : Form
 
         AcceptButton = _connect;
         _connect.Click += async (_, _) => await ConnectAsync();
+
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     private async Task ConnectAsync()
