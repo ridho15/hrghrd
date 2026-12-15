@@ -33,6 +33,7 @@
       <div class="page-actions" id="page-actions"></div>
     </div>
 
+    <div id="alert-region" class="alert-stack" aria-live="polite"></div>
     <div id="notices"></div>
 
     <section id="login" class="login" aria-labelledby="login-title">
@@ -57,7 +58,10 @@
 
     <div id="app" class="hidden">
       <div class="filters" id="filters">
-        <label class="field"><span>Karyawan</span><select id="emp-select"></select></label>
+        <div class="field">
+          <label for="emp-search" class="field-label">Karyawan</label>
+          <div id="emp-combobox-wrap"></div>
+        </div>
         <label class="field"><span>Tanggal</span><input type="date" id="day"></label>
       </div>
       <div id="view" aria-live="polite"></div>
@@ -66,6 +70,6 @@
 
   <nav class="tabs tabs-bottom hidden" aria-label="Menu utama" data-nav></nav>
 
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

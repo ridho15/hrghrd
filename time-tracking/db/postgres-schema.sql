@@ -115,3 +115,29 @@ CREATE TABLE IF NOT EXISTS device_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_device_sessions_dev ON device_sessions(device_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_device_sessions_emp ON device_sessions(employee_id, ended_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL DEFAULT 'dashboard',
+  user_id     BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  employee_id BIGINT REFERENCES employees(id) ON DELETE CASCADE,
+  role        TEXT NOT NULL,
+  username    TEXT NOT NULL DEFAULT '',
+  csrf_token  TEXT NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id             BIGSERIAL PRIMARY KEY,
+  actor          TEXT NOT NULL,
+  actor_role     TEXT NOT NULL,
+  action         TEXT NOT NULL,
+  target_type    TEXT NOT NULL,
+  target_id      TEXT,
+  detail         TEXT,
+  reference_code TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at DESC);

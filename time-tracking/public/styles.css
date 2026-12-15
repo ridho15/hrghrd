@@ -282,6 +282,79 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 }
 
 @media print {
-  .topbar, .tabs, .page-actions, .filters { display: none !important; }
+  .topbar, .tabs, .page-actions, .filters, .alert-stack, .modal-backdrop, .pager, .search-bar { display: none !important; }
   body { background: #fff; }
 }
+
+/* ---------- SDLC Contracts: Alert Stack, Confirm Modal, Combobox, Search & Pagination ---------- */
+.alert-stack { display: grid; gap: 8px; margin-bottom: 16px; position: sticky; top: 12px; z-index: 40; }
+.alert-stack:empty { display: none; }
+.alert-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  border-radius: var(--r-lg); padding: 12px 14px; font-size: 14px; border: 1px solid;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, .10);
+}
+.alert-item-body { flex: 1; min-width: 0; }
+.alert-item-title { font-weight: 700; display: block; }
+.alert-item-msg { margin-top: 2px; }
+.alert-item-ref { font-size: 12px; opacity: .85; margin-top: 4px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.alert-count {
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(15, 23, 42, .12); font-size: 11px; font-weight: 700;
+}
+.alert-close {
+  border: 0; background: transparent; color: inherit; min-width: 32px; min-height: 32px;
+  border-radius: var(--r-sm); font-size: 16px; line-height: 1; flex: none;
+}
+.alert-close:hover { background: rgba(15, 23, 42, .08); }
+.alert-ok { background: var(--brand-soft); border-color: #a7f3d0; color: #065f46; }
+.alert-warn { background: var(--warn-soft); border-color: #fde68a; color: #92400e; }
+.alert-danger { background: var(--danger-soft); border-color: #fecdd3; color: #9f1239; }
+.alert-info { background: var(--surface); border-color: var(--line-strong); color: var(--ink); }
+
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .52);
+  display: grid; place-items: center; padding: 16px;
+}
+.modal-card {
+  width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-lg); padding: 20px; box-shadow: 0 20px 45px rgba(15, 23, 42, .18);
+}
+.modal-title { font-size: 17px; font-weight: 700; color: var(--ink); }
+.modal-desc { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+
+.combobox { position: relative; }
+.combobox-control { position: relative; display: flex; align-items: center; }
+.combobox-control input { padding-right: 68px; }
+.combobox-actions { position: absolute; right: 4px; display: flex; align-items: center; gap: 2px; }
+.combobox-btn {
+  border: 0; background: transparent; color: var(--muted); min-width: 32px; min-height: 36px;
+  border-radius: var(--r-sm); display: grid; place-items: center; font-size: 13px; font-weight: 700;
+}
+.combobox-btn:hover { background: var(--track); color: var(--ink); }
+.combobox-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  max-height: 260px; overflow-y: auto; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  box-shadow: 0 10px 25px rgba(15, 23, 42, .12);
+}
+.combobox-opt {
+  padding: 10px 12px; font-size: 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px;
+}
+.combobox-opt + .combobox-opt { border-top: 1px solid var(--line); }
+.combobox-opt:hover, .combobox-opt[aria-selected="true"], .combobox-opt.is-focused { background: var(--brand-soft); color: var(--brand); }
+.combobox-opt-sub { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.combobox-state { padding: 12px; font-size: 13px; color: var(--muted); text-align: center; }
+
+.search-bar {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px;
+}
+.search-bar .field { flex: 1 1 220px; }
+.search-bar select { min-width: 150px; }
+.pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 12px; font-size: 13px; color: var(--muted);
+}
+.pager-btns { display: flex; align-items: center; gap: 8px; }
+.pager-btns .btn { min-height: 38px; padding: 0 12px; font-size: 13px; }

@@ -126,6 +126,34 @@ CREATE TABLE IF NOT EXISTS device_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_device_sessions_dev ON device_sessions(device_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_device_sessions_emp ON device_sessions(employee_id, ended_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL DEFAULT 'dashboard',
+  user_id     INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  employee_id INTEGER REFERENCES employees(id) ON DELETE CASCADE,
+  role        TEXT NOT NULL,
+  username    TEXT NOT NULL DEFAULT '',
+  csrf_token  TEXT NOT NULL,
+  expires_at  TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_emp ON sessions(employee_id);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor          TEXT NOT NULL,
+  actor_role     TEXT NOT NULL,
+  action         TEXT NOT NULL,
+  target_type    TEXT NOT NULL,
+  target_id      TEXT,
+  detail         TEXT,
+  reference_code TEXT,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at DESC);
 `);
 
 // ---- Migrations for databases created by older versions ----
@@ -208,12 +236,17 @@ export function listEmployees({ includeToken = false } = {}) {
 export function setEmployeeActive(id, active) {
   const info = db.prepare('UPDATE employees SET active = ? WHERE id = ?').run(active ? 1 : 0, id);
   if (info.changes === 0) throw new Error('employee not found');
+  if (!active) {
+    endEmployeeDeviceSessions(id, new Date().toISOString());
+    deleteSessionsByEmployee(id);
+  }
   return getEmployee(id);
 }
 
 export function regenerateAgentToken(id) {
   const info = db.prepare('UPDATE employees SET agent_token = ? WHERE id = ?').run(newToken(), id);
   if (info.changes === 0) throw new Error('employee not found');
+  deleteSessionsByEmployee(id);
   return getEmployee(id);
 }
 
@@ -699,4 +732,142 @@ export function listUsers() {
 }
 export function deleteUser(id) {
   return db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0;
+}
+
+// ---- Persistent Sessions ----
+export function createSessionRecord({ id, kind = 'dashboard', userId = null, employeeId = null, role, username = '', csrfToken, expiresAt }) {
+  db.prepare(`
+    INSERT INTO sessions (id, kind, user_id, employee_id, role, username, csrf_token, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, kind, userId, employeeId, role, username, csrfToken, expiresAt);
+}
+export function getSessionRecord(id) {
+  if (!id) return undefined;
+  return db.prepare('SELECT * FROM sessions WHERE id = ?').get(id);
+}
+export function deleteSessionRecord(id) {
+  if (id) db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+}
+export function deleteSessionsByUser(userId) {
+  if (userId != null) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}
+export function deleteSessionsByEmployee(employeeId) {
+  if (employeeId != null) db.prepare('DELETE FROM sessions WHERE employee_id = ?').run(employeeId);
+}
+export function pruneExpiredSessions(nowIso) {
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(nowIso);
+}
+
+// ---- Audit Logs (SEC-09) ----
+export function writeAuditLog({ actor, actorRole, action, targetType, targetId = null, detail = null, referenceCode = null }) {
+  db.prepare(`
+    INSERT INTO audit_logs (actor, actor_role, action, target_type, target_id, detail, reference_code)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(actor || 'system', actorRole || 'system', action, targetType, targetId == null ? null : String(targetId), detail, referenceCode);
+}
+export function listAuditLogs(limit = 50) {
+  return db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?').all(limit);
+}
+
+// ---- Paginated & Searchable Queries (SDLC Contracts) ----
+function likePattern(q) {
+  const s = String(q || '').trim().toLowerCase();
+  if (!s) return null;
+  return '%' + s.replace(/[\\%_]/g, '\\$&') + '%';
+}
+
+export function paginationMeta(total, page, limit) {
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+  const safePage = Math.max(1, Math.min(totalPages, Number(page) || 1));
+  return { page: safePage, limit: safeLimit, total, total_pages: totalPages };
+}
+
+export function queryEmployees({ includeToken = false, q = '', active = 'all', page = 1, limit = 20 } = {}) {
+  const cols = includeToken ? '*' : EMP_PUBLIC_COLS;
+  const where = [];
+  const params = [];
+  const pat = likePattern(q);
+  if (pat) {
+    where.push("(lower(name) LIKE ? ESCAPE '\\' OR lower(COALESCE(department,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(position,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(email,'')) LIKE ? ESCAPE '\\')");
+    params.push(pat, pat, pat, pat);
+  }
+  if (active === '1' || active === 1 || active === true) where.push('active = 1');
+  else if (active === '0' || active === 0 || active === false) where.push('active = 0');
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM employees ${whereSql}`).get(...params).n;
+  const meta = paginationMeta(total, page, limit);
+  const rows = db.prepare(`SELECT ${cols} FROM employees ${whereSql} ORDER BY active DESC, name LIMIT ? OFFSET ?`)
+    .all(...params, meta.limit, (meta.page - 1) * meta.limit);
+  return { rows, pagination: meta };
+}
+
+export function queryDevices({ includeToken = false, q = '', active = 'all', page = 1, limit = 20 } = {}) {
+  const where = [];
+  const params = [];
+  const pat = likePattern(q);
+  if (pat) {
+    where.push("(lower(d.label) LIKE ? ESCAPE '\\' OR lower(d.code) LIKE ? ESCAPE '\\' OR lower(COALESCE(d.branch_code,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(e.name,'')) LIKE ? ESCAPE '\\')");
+    params.push(pat, pat, pat, pat);
+  }
+  if (active === '1' || active === 1 || active === true) where.push('d.active = 1');
+  else if (active === '0' || active === 0 || active === false) where.push('d.active = 0');
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`
+    SELECT COUNT(*) AS n FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    ${whereSql}
+  `).get(...params).n;
+  const meta = paginationMeta(total, page, limit);
+  const rows = db.prepare(`
+    SELECT ${DEVICE_COLS}${includeToken ? ', d.device_token' : ''},
+           s.employee_id AS current_employee_id, e.name AS current_employee_name,
+           s.started_at AS current_since
+    FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    ${whereSql}
+    ORDER BY d.active DESC, d.label
+    LIMIT ? OFFSET ?
+  `).all(...params, meta.limit, (meta.page - 1) * meta.limit);
+  return { rows, pagination: meta };
+}
+
+export function queryTimesheets({ status = '', q = '', page = 1, limit = 20 } = {}) {
+  const where = [];
+  const params = [];
+  if (status) { where.push('t.status = ?'); params.push(status); }
+  const pat = likePattern(q);
+  if (pat) {
+    where.push("(lower(e.name) LIKE ? ESCAPE '\\' OR lower(COALESCE(e.department,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(t.note,'')) LIKE ? ESCAPE '\\')");
+    params.push(pat, pat, pat);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`
+    SELECT COUNT(*) AS n FROM timesheets t JOIN employees e ON e.id = t.employee_id ${whereSql}
+  `).get(...params).n;
+  const meta = paginationMeta(total, page, limit);
+  const rows = db.prepare(`
+    SELECT ${TS_COLS}, e.name, e.department, e.position
+    FROM timesheets t JOIN employees e ON e.id = t.employee_id
+    ${whereSql}
+    ORDER BY (t.status = 'submitted') DESC, t.submitted_at DESC, t.id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, meta.limit, (meta.page - 1) * meta.limit);
+  return { rows, pagination: meta };
+}
+
+export function queryObservedApps({ q = '', category = '', page = 1, limit = 20 } = {}) {
+  const all = observedApps();
+  const qLow = String(q || '').trim().toLowerCase();
+  const cat = String(category || '').trim().toLowerCase();
+  const filtered = all.filter(row => {
+    if (cat && cat !== 'all' && String(row.category || '').toLowerCase() !== cat) return false;
+    if (qLow && !String(row.app_name || '').toLowerCase().includes(qLow)) return false;
+    return true;
+  });
+  const meta = paginationMeta(filtered.length, page, limit);
+  const rows = filtered.slice((meta.page - 1) * meta.limit, meta.page * meta.limit);
+  return { rows, pagination: meta };
 }

@@ -29,14 +29,23 @@ function startServer() {
 }
 
 async function call(method, path, { token, body, headers = {}, raw } = {}) {
+  const authHeaders = typeof token === 'object' && token
+    ? { cookie: token.cookie, 'x-csrf-token': token.csrf }
+    : (token ? { authorization: `Bearer ${token}` } : {});
   const res = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    headers: { 'content-type': 'application/json', ...authHeaders, ...headers },
     body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
   let json; try { json = JSON.parse(text); } catch {}
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
+}
+
+async function loginSession(body) {
+  const r = await call('POST', '/api/login', { body });
+  const rawCookie = r.headers.get('set-cookie') || '';
+  return { cookie: rawCookie.split(';')[0], csrf: r.json.csrf_token };
 }
 
 function hris(event, { secret = SECRET, ts = Math.floor(Date.now() / 1000), ...payload } = {}) {
@@ -59,7 +68,7 @@ const fikri = { id: 102, email: 'fikri@hrg.test', name: 'Fikri' };
 
 before(async () => {
   srv = await startServer();
-  admin = (await call('POST', '/api/login', { body: { password: 'admin123' } })).json.token;
+  admin = await loginSession({ password: 'admin123' });
   pc = (await call('POST', '/api/admin/devices', { token: admin,
     body: { label: 'Kasir 1', kiosk_url: 'https://hris.example.test/kiosk/qr/JKT' } })).json.device;
   other = (await call('POST', '/api/admin/devices', { token: admin, body: { label: 'Gudang' } })).json.device;
@@ -159,7 +168,7 @@ test('device tokens cannot read personal data; managers cannot manage computers'
   assert.equal((await call('GET', '/api/agent/me', { token: pc.device_token })).status, 403);
   assert.equal((await call('POST', '/api/admin/users', { token: admin,
     body: { username: 'mgr1', password: 'Password123!', role: 'manager' } })).status, 201);
-  const mgr = (await call('POST', '/api/login', { body: { username: 'mgr1', password: 'Password123!' } })).json.token;
+  const mgr = await loginSession({ username: 'mgr1', password: 'Password123!' });
   const list = await call('GET', '/api/admin/devices', { token: mgr });
   assert.equal(list.status, 200);
   assert.equal(list.json.devices[0].device_token, undefined, 'managers never see device tokens');
