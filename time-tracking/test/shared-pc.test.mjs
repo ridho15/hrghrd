@@ -231,3 +231,72 @@ test('clock skew up to 15s at check-in is tolerated and heartbeat includes targe
   });
   assert.equal(dropped.json.dropped, 'no_session');
 });
+
+test('HRIS sync auto-provisions branch default PC and users, with branch check-in fallback', async () => {
+  const signed = (method, path, bodyObj) => {
+    const ts = Math.floor(Date.now() / 1000);
+    const raw = bodyObj === undefined ? undefined : JSON.stringify(bodyObj);
+    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw ?? path}`).digest('hex');
+    return call(method, path, {
+      ...(raw !== undefined ? { raw } : {}),
+      headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
+    });
+  };
+
+  // Initial sync creates branch default PC + synced employee
+  const s1 = await signed('POST', '/api/integration/hris/sync', {
+    branches: [{ code: 'BDG99', name: 'Cabang Bandung', active: true, kiosk_url: 'http://localhost:8017/kiosk/qr/BDG99' }],
+    users: [{ id: 501, name: 'Tari Operasional', email: 'tari@hrg.test', department: 'Cabang Bandung', position: 'Kasir', active: true }],
+  });
+  assert.equal(s1.status, 200);
+  assert.equal(s1.json.branches_synced, 1);
+  assert.equal(s1.json.users_synced, 1);
+
+  const empBefore = await signed('GET', '/api/integration/hris/employees/501');
+  assert.equal(empBefore.status, 200);
+  assert.equal(empBefore.json.employee.name, 'Tari Operasional');
+  assert.ok(empBefore.json.employee.agent_token);
+
+  // Re-sync updates employee metadata without rotating personal agent_token
+  const s2 = await signed('POST', '/api/integration/hris/sync', {
+    branches: [{ code: 'BDG99', name: 'Cabang Bandung', active: true, kiosk_url: 'http://localhost:8017/kiosk/qr/BDG99' }],
+    users: [{ id: 501, name: 'Tari Senior', email: 'tari@hrg.test', department: 'Cabang Bandung', position: 'Supervisor', active: true }],
+  });
+  assert.equal(s2.status, 200);
+  const empAfter = await signed('GET', '/api/integration/hris/employees/501');
+  assert.equal(empAfter.json.employee.name, 'Tari Senior');
+  assert.equal(empAfter.json.employee.agent_token, empBefore.json.employee.agent_token);
+
+  // Branch devices list includes the auto-created default PC, and HRIS can add a 2nd PC
+  const devs1 = await signed('GET', '/api/integration/hris/branches/BDG99/devices');
+  assert.equal(devs1.status, 200);
+  assert.equal(devs1.json.devices.length, 1);
+  assert.equal(devs1.json.devices[0].is_default, 1);
+  const defaultDev = devs1.json.devices[0];
+
+  const added = await signed('POST', '/api/integration/hris/branches/BDG99/devices', {
+    label: 'Kasir 2 Bandung', kiosk_url: 'http://localhost:8017/kiosk/qr/BDG99',
+  });
+  assert.equal(added.status, 201);
+  assert.equal(added.json.device.is_default, 0);
+
+  // Check-in without device_code falls back to branch default shared computer
+  const fb = await hris('check_in', {
+    user: { id: 501, email: 'tari@hrg.test', name: 'Tari Senior' },
+    branch_code: 'BDG99',
+    at: minutesAgo(3),
+  });
+  assert.equal(fb.status, 200);
+  assert.equal(fb.json.device_code, defaultDev.code);
+  assert.equal(fb.json.fallback, true);
+
+  // Heartbeat on default branch PC reports Tari Senior is active
+  const hb = await call('POST', '/api/agent/heartbeat', { token: defaultDev.device_token, body: {} });
+  assert.equal(hb.status, 200);
+  assert.equal(hb.json.employee, 'Tari Senior');
+
+  // Token regeneration works via HRIS integration endpoint
+  const rot = await signed('POST', '/api/integration/hris/employees/501/token', {});
+  assert.equal(rot.status, 200);
+  assert.notEqual(rot.json.employee.agent_token, empBefore.json.employee.agent_token);
+});

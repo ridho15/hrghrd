@@ -47,9 +47,11 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/people',[AdminController::class,'person'])->name('people.store');
     Route::post('/people/bulk-reset-password',[AdminController::class,'peopleBulkResetPassword'])->name('people.bulk_reset_password');
     Route::post('/people/bulk-generate-username',[AdminController::class,'peopleBulkGenerateUsername'])->name('people.bulk_generate_username');
+    Route::post('/people/sync-time-tracking',[AdminController::class,'syncTimeTracking'])->name('people.sync_time_tracking');
     Route::get('/people/{id}',[AdminController::class,'personShow'])->name('people.show');
     Route::get('/people/{id}/edit',[AdminController::class,'personEdit'])->name('people.edit');
     Route::post('/people/{id}',[AdminController::class,'personUpdate'])->name('people.update');
+    Route::post('/people/{id}/tracker-token',[AdminController::class,'personRegenerateTrackerToken'])->name('people.tracker_token');
     Route::post('/people/{id}/reset-password',[AdminController::class,'personResetPassword'])->name('people.reset_password');
     Route::post('/people/{id}/generate-username',[AdminController::class,'personGenerateUsername'])->name('people.generate_username');
     Route::post('/people/{id}/toggle-status',[AdminController::class,'personToggleStatus'])->name('people.toggle_status');
@@ -61,6 +63,7 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::get('/branches/create', [AdminController::class, 'branchCreate'])->name('branches.create');
     Route::post('/branches', [AdminController::class, 'branch'])->name('branches.store');
     Route::get('/branches/{id}', [AdminController::class, 'branchShow'])->name('branches.show');
+    Route::post('/branches/{id}/devices', [AdminController::class, 'branchAddDevice'])->name('branches.devices.store');
     Route::get('/branches/{id}/edit', [AdminController::class, 'branchEdit'])->name('branches.edit');
     Route::post('/branches/{id}', [AdminController::class, 'branchUpdate'])->name('branches.update');
     Route::post('/branches/{id}/delete', [AdminController::class, 'branchDestroy'])->name('branches.destroy');

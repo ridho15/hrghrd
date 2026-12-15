@@ -573,6 +573,74 @@
         </section>
     </div>
 
+    @if($canViewTrackerToken ?? false)
+        {{-- Pengaturan Agent Desktop Time Tracking (HrgTracker.exe) --}}
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900 tracking-tight m-0">
+                        Aplikasi Desktop Time Tracking (HrgTracker.exe)
+                    </h3>
+                    <p class="text-xs text-slate-500 m-0 mt-0.5">
+                        Untuk PC atau laptop pribadi karyawan. Akun disinkronkan otomatis dari data HRIS ini.
+                    </p>
+                </div>
+                @php
+                    $agentState = $trackerEmployee['agent']['state'] ?? 'none';
+                    $agentBadge = [
+                        'online' => ['Online', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+                        'paused' => ['Dijeda', 'bg-amber-50 text-amber-700 border-amber-200'],
+                        'offline' => ['Offline', 'bg-rose-50 text-rose-700 border-rose-200'],
+                        'none' => ['Agent belum terpasang', 'bg-slate-100 text-slate-600 border-slate-200'],
+                    ][$agentState] ?? ['Belum terhubung', 'bg-slate-100 text-slate-600 border-slate-200'];
+                @endphp
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold border self-start sm:self-auto {{ $agentBadge[1] }}">
+                    {{ $agentBadge[0] }}
+                </span>
+            </div>
+
+            @if($trackerEmployee && ! empty($trackerEmployee['agent_token']))
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Alamat Server</div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" readonly value="{{ $trackerServerUrl }}" class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800">
+                            <button type="button" data-copy-text="{{ $trackerServerUrl }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer shrink-0">Salin Server</button>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Token Karyawan (PC Pribadi)</div>
+                        <div class="flex items-center gap-2">
+                            <input id="tt-emp-token" type="password" readonly value="{{ $trackerEmployee['agent_token'] }}" class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800">
+                            <button type="button" onclick="const inp = document.getElementById('tt-emp-token'); inp.type = inp.type === 'password' ? 'text' : 'password'; this.textContent = inp.type === 'password' ? 'Lihat' : 'Tutup';" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer shrink-0">Lihat</button>
+                            <button type="button" data-copy-text="{{ $trackerEmployee['agent_token'] }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0">Salin Token</button>
+                        </div>
+                    </div>
+                </div>
+
+                @if(\App\Support\Access::admin())
+                    <div class="flex items-center justify-between gap-3 pt-1 flex-wrap">
+                        <p class="text-xs text-slate-500 m-0">Gunakan tombol buat ulang hanya jika token lama bocor atau perlu diganti.</p>
+                        <button type="button"
+                            data-confirm="Token lama untuk {{ $person->name }} akan langsung berhenti bekerja di HrgTracker.exe sampai token baru dipasang."
+                            data-confirm-title="Buat Token Desktop Baru?"
+                            data-confirm-variant="warning"
+                            data-confirm-btn="Ya, Buat Token Baru"
+                            data-confirm-action="{{ route('people.tracker_token', $person->id) }}"
+                            class="px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold cursor-pointer">
+                            Buat Token Baru
+                        </button>
+                    </div>
+                @endif
+            @else
+                <p class="text-xs text-slate-500 m-0">
+                    Data token belum tersedia karena server Time Tracking belum merespons. Pastikan server aktif lalu coba segarkan halaman.
+                </p>
+            @endif
+        </section>
+    @endif
+
     @if(auth()->id() === $person->id || \App\Support\Access::admin())
         {{-- Pengaturan Keamanan & Ganti Kata Sandi --}}
         <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">

@@ -113,17 +113,25 @@ class TimeTrackingIntegrationTest extends TestCase
         });
     }
 
-    public function test_check_in_with_a_plain_branch_code_does_not_notify_but_check_out_does(): void
+    public function test_check_in_with_a_plain_branch_code_falls_back_to_branch_default_device(): void
     {
         [$branch, $employee, $shift] = $this->employeeWithShift();
         $this->actingAs($employee);
 
         $this->act($shift->id, 'in', AttendanceService::qr($branch))->assertSessionHasNoErrors();
-        Http::assertNothingSent();
+        Http::assertSent(function (ClientRequest $r) use ($employee): bool {
+            $body = json_decode($r->body(), true);
+
+            return str_contains($r->url(), '/api/integration/hris/attendance')
+                && ($body['event'] ?? null) === 'check_in'
+                && ($body['device_code'] ?? null) === null
+                && ($body['branch_code'] ?? null) === 'JKT01'
+                && ($body['user']['id'] ?? null) === $employee->id;
+        });
 
         $this->travel(2)->hours();
         $this->act($shift->id, 'out', AttendanceService::qr($branch))->assertSessionHasNoErrors();
-        Http::assertSent(fn (ClientRequest $r): bool => json_decode($r->body(), true)['event'] === 'check_out');
+        Http::assertSent(fn (ClientRequest $r): bool => (json_decode($r->body(), true)['event'] ?? null) === 'check_out');
     }
 
     public function test_rejected_check_in_does_not_notify(): void
@@ -132,7 +140,7 @@ class TimeTrackingIntegrationTest extends TestCase
         $this->actingAs($employee);
 
         $this->act($shift->id, 'in', 'JKT01:00000000:DEV-ABCD2345')->assertSessionHasErrors('attendance');
-        Http::assertNothingSent();
+        Http::assertNotSent(fn (ClientRequest $r): bool => str_contains($r->url(), '/api/integration/hris/attendance'));
     }
 
     public function test_tracker_outage_never_blocks_attendance(): void
@@ -181,9 +189,10 @@ class TimeTrackingIntegrationTest extends TestCase
 
         app(AttendanceService::class)->reviewException($ex, $admin, 'approved', 'Disetujui');
 
-        Http::assertSent(fn (ClientRequest $r): bool => ($data = json_decode($r->body(), true))
-            && $data['event'] === 'check_out'
-            && $data['user']['id'] === $employee->id);
+        Http::assertSent(fn (ClientRequest $r): bool => str_contains($r->url(), '/api/integration/hris/attendance')
+            && ($data = json_decode($r->body(), true))
+            && ($data['event'] ?? null) === 'check_out'
+            && ($data['user']['id'] ?? null) === $employee->id);
     }
 
     public function test_missing_checkout_command_notifies_time_tracking(): void
@@ -207,9 +216,10 @@ class TimeTrackingIntegrationTest extends TestCase
 
         $this->artisan('hrd:lupa-absen-pulang')->assertExitCode(0);
 
-        Http::assertSent(fn (ClientRequest $r): bool => ($data = json_decode($r->body(), true))
-            && $data['event'] === 'check_out'
-            && $data['user']['id'] === $employee->id);
+        Http::assertSent(fn (ClientRequest $r): bool => str_contains($r->url(), '/api/integration/hris/attendance')
+            && ($data = json_decode($r->body(), true))
+            && ($data['event'] ?? null) === 'check_out'
+            && ($data['user']['id'] ?? null) === $employee->id);
     }
 
     public function test_manual_attendance_checkout_and_correction_notify_time_tracking(): void
@@ -232,7 +242,10 @@ class TimeTrackingIntegrationTest extends TestCase
             'reason' => 'Input manual oleh admin',
         ], $admin);
 
-        Http::assertSentCount(1);
+        $attendanceCount = fn (): int => collect(Http::recorded())
+            ->filter(fn (array $pair): bool => str_contains($pair[0]->url(), '/api/integration/hris/attendance'))
+            ->count();
+        $this->assertSame(1, $attendanceCount());
 
         // Koreksi historis > 6 hari lalu tidak boleh menutup sesi hari ini
         $oldShift = $this->createShift($employee, $branch, [
@@ -256,6 +269,6 @@ class TimeTrackingIntegrationTest extends TestCase
             'reason' => 'Koreksi masa lalu',
         ]);
 
-        Http::assertSentCount(1);
+        $this->assertSame(1, $attendanceCount());
     }
 }

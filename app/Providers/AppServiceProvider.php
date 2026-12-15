@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Branch;
+use App\Models\User;
+use App\Services\TimeTrackingSyncService;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +22,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        User::saved(function (User $user): void {
+            app(TimeTrackingSyncService::class)->syncUser($user);
+        });
+
+        User::deleted(function (User $user): void {
+            app(TimeTrackingSyncService::class)->deactivateDeletedUser($user);
+        });
+
+        Branch::saved(function (Branch $branch): void {
+            app(TimeTrackingSyncService::class)->syncBranch($branch);
+        });
     }
 }

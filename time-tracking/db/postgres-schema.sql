@@ -98,9 +98,12 @@ CREATE TABLE IF NOT EXISTS devices (
   agent_version TEXT,
   paused        BOOLEAN NOT NULL DEFAULT FALSE,
   last_seen     TIMESTAMPTZ,
+  branch_code   TEXT,
+  is_default    BOOLEAN NOT NULL DEFAULT FALSE,
   active        BOOLEAN NOT NULL DEFAULT TRUE,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS uq_devices_branch_default ON devices(branch_code) WHERE branch_code IS NOT NULL AND is_default;
 
 CREATE TABLE IF NOT EXISTS device_sessions (
   id           BIGSERIAL PRIMARY KEY,

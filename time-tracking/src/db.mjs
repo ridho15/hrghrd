@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS devices (
   agent_version TEXT,
   paused        INTEGER NOT NULL DEFAULT 0,
   last_seen     TEXT,
+  branch_code   TEXT,
+  is_default    INTEGER NOT NULL DEFAULT 0,
   active        INTEGER NOT NULL DEFAULT 1,
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -139,6 +141,11 @@ if (!hasColumn('agent_status', 'paused'))
 if (!hasColumn('employees', 'hris_user_id'))
   db.exec('ALTER TABLE employees ADD COLUMN hris_user_id INTEGER');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_employees_hris ON employees(hris_user_id) WHERE hris_user_id IS NOT NULL');
+if (!hasColumn('devices', 'branch_code'))
+  db.exec('ALTER TABLE devices ADD COLUMN branch_code TEXT');
+if (!hasColumn('devices', 'is_default'))
+  db.exec('ALTER TABLE devices ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_devices_branch_default ON devices(branch_code) WHERE branch_code IS NOT NULL AND is_default = 1');
 // Remove duplicate intervals left by older agents, then enforce uniqueness so
 // retries/replays can never double-count time.
 db.exec(`
@@ -401,21 +408,73 @@ function newDeviceCode() {
   return code;
 }
 
-const DEVICE_COLS = `d.id, d.code, d.label, d.kiosk_url, d.hostname, d.agent_version, d.paused, d.active,
+const DEVICE_COLS = `d.id, d.code, d.label, d.kiosk_url, d.branch_code, d.is_default, d.hostname, d.agent_version, d.paused, d.active,
   strftime('%Y-%m-%dT%H:%M:%SZ', d.last_seen) AS last_seen,
   strftime('%Y-%m-%dT%H:%M:%SZ', d.created_at) AS created_at`;
 
-export function createDevice({ label, kiosk_url = null }) {
+export function createDevice({ label, kiosk_url = null, branch_code = null, is_default = false }) {
+  const bc = branch_code ? String(branch_code).trim().toUpperCase() : null;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      const info = db.prepare('INSERT INTO devices (code, label, device_token, kiosk_url) VALUES (?, ?, ?, ?)')
-        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url);
+      const info = db.prepare('INSERT INTO devices (code, label, device_token, kiosk_url, branch_code, is_default) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url, bc, is_default ? 1 : 0);
       return getDevice(Number(info.lastInsertRowid), { includeToken: true });
     } catch (e) {
       if (!/UNIQUE/.test(String(e))) throw e;
     }
   }
   throw new Error('could not allocate a device code');
+}
+
+export function getDefaultDeviceByBranch(branchCode) {
+  if (!branchCode) return undefined;
+  return db.prepare('SELECT * FROM devices WHERE branch_code = ? AND is_default = 1 AND active = 1').get(String(branchCode).trim().toUpperCase());
+}
+
+export function listDevicesByBranch(branchCode, { includeToken = false } = {}) {
+  const bc = String(branchCode).trim().toUpperCase();
+  return db.prepare(`
+    SELECT ${DEVICE_COLS}${includeToken ? ', d.device_token' : ''},
+           s.employee_id AS current_employee_id, e.name AS current_employee_name,
+           s.started_at AS current_since
+    FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    WHERE d.branch_code = ?
+    ORDER BY d.is_default DESC, d.active DESC, d.label
+  `).all(bc);
+}
+
+export function syncHrisBranch({ code, name, active = true, kiosk_url = null }) {
+  const bc = String(code || '').trim().toUpperCase();
+  if (!bc) return null;
+  let existing = db.prepare('SELECT * FROM devices WHERE branch_code = ? AND is_default = 1').get(bc);
+  if (!existing) {
+    // Adopt an unlinked branch device whose kiosk_url already targets this branch code.
+    const candidates = db.prepare('SELECT * FROM devices WHERE branch_code IS NULL ORDER BY id').all();
+    const match = candidates.find(d => {
+      if (!d.kiosk_url) return false;
+      try {
+        const parts = new URL(d.kiosk_url).pathname.replace(/\/+$/, '').split('/');
+        return String(parts.at(-1) || '').toUpperCase() === bc;
+      } catch { return false; }
+    });
+    if (match) {
+      db.prepare('UPDATE devices SET branch_code = ?, is_default = 1, kiosk_url = COALESCE(?, kiosk_url) WHERE id = ?')
+        .run(bc, kiosk_url, match.id);
+      existing = getDevice(match.id);
+    }
+  }
+  if (!existing) {
+    if (!active) return null;
+    const label = name ? `PC ${name}` : `PC ${bc}`;
+    return createDevice({ label: label.slice(0, 80), kiosk_url, branch_code: bc, is_default: true });
+  }
+  const nextActive = active ? 1 : 0;
+  const nextKiosk = kiosk_url || existing.kiosk_url;
+  db.prepare('UPDATE devices SET active = ?, kiosk_url = ? WHERE id = ?').run(nextActive, nextKiosk, existing.id);
+  if (!nextActive) endDeviceSession(existing.id, new Date().toISOString());
+  return getDevice(existing.id, { includeToken: true });
 }
 
 export function getDevice(id, { includeToken = false } = {}) {
@@ -577,6 +636,48 @@ export function employeeForHrisUser({ id, email, name }) {
     emp = getEmployee(created.id);
   }
   return emp;
+}
+
+export function getEmployeeByHrisUser(hrisUserId) {
+  return db.prepare('SELECT * FROM employees WHERE hris_user_id = ?').get(hrisUserId);
+}
+
+/** Upserts an HRIS employee/manager record into Time Tracking without resetting agent_token. */
+export function syncHrisUser({ id, name, email = null, department = null, position = null, active = true, target_hours = 8 }) {
+  const existing = findEmployeeForHrisUser({ id, email });
+  const nextActive = active ? 1 : 0;
+  if (!existing) {
+    if (!active) return null;
+    const created = createEmployee({
+      name: name || email || `Karyawan HRIS ${id}`,
+      email,
+      department,
+      position,
+      target_hours: Number(target_hours) > 0 ? Number(target_hours) : 8,
+    });
+    db.prepare('UPDATE employees SET hris_user_id = ? WHERE id = ?').run(id, created.id);
+    return getEmployee(created.id);
+  }
+  let safeEmail = existing.email;
+  if (email) {
+    const clash = db.prepare('SELECT id FROM employees WHERE lower(email) = lower(?) AND id != ?').get(email, existing.id);
+    if (!clash) safeEmail = email;
+  }
+  db.prepare(`
+    UPDATE employees
+    SET name = ?, email = ?, department = ?, position = ?, active = ?, hris_user_id = ?
+    WHERE id = ?
+  `).run(
+    name || existing.name,
+    safeEmail,
+    department ?? existing.department,
+    position ?? existing.position,
+    nextActive,
+    id,
+    existing.id,
+  );
+  if (!nextActive) endEmployeeDeviceSessions(existing.id, new Date().toISOString());
+  return getEmployee(existing.id);
 }
 
 // ---- Users (dashboard accounts) ----

@@ -13,10 +13,10 @@ import {
   trackedSeconds, hasOverlappingTimesheet, createTimesheet, listTimesheetsByEmployee,
   listTimesheets, reviewTimesheet, pendingTimesheetCount,
   createUser, listUsers, deleteUser,
-  createDevice, getDevice, getDeviceByCode, listDevices, updateDevice, setDeviceActive,
-  regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession, deviceEmployeeForInterval,
-  endDeviceSession, endEmployeeDeviceSessions, startDeviceSession, employeeForHrisUser,
-  findEmployeeForHrisUser,
+  createDevice, getDevice, getDeviceByCode, getDefaultDeviceByBranch, listDevices, listDevicesByBranch,
+  updateDevice, setDeviceActive, regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession,
+  deviceEmployeeForInterval, endDeviceSession, endEmployeeDeviceSessions, startDeviceSession,
+  employeeForHrisUser, findEmployeeForHrisUser, getEmployeeByHrisUser, syncHrisBranch, syncHrisUser,
 } from './db.mjs';
 import {
   login, logout, hasRole, rateLimited, clientIp, authAgent, purgeUserSessions,
@@ -274,19 +274,116 @@ const handler = async (req, res) => {
       const at = eventInstant(b.at);
       const code = b.device_code == null ? null : String(b.device_code).trim().toUpperCase();
       if (code && !/^[A-Z0-9]{4,16}$/.test(code)) throw bad('device_code format');
+      const branchCode = b.branch_code == null ? null : String(b.branch_code).trim().toUpperCase();
+      if (branchCode && !/^[A-Z0-9_-]{1,24}$/.test(branchCode)) throw bad('branch_code format');
 
       if (event === 'check_out') {
         const existing = findEmployeeForHrisUser({ id: u.id, email });
         const ended = existing ? endEmployeeDeviceSessions(existing.id, at) : 0;
         return send(res, 200, { ok: true, ended });
       }
-      if (!code) return send(res, 200, { ok: true, ignored: 'no_device' });
-      const device = getDeviceByCode(code);
-      if (!device) return send(res, 200, { ok: true, ignored: 'unknown_device' });
+      const device = code ? getDeviceByCode(code) : (branchCode ? getDefaultDeviceByBranch(branchCode) : null);
+      if (!code && !branchCode) return send(res, 200, { ok: true, ignored: 'no_device' });
+      if (!device) return send(res, 200, { ok: true, ignored: code ? 'unknown_device' : 'no_branch_device' });
       const emp = employeeForHrisUser({ id: u.id, email, name });
       if (!emp.active) return send(res, 200, { ok: true, ignored: 'employee_inactive' });
       const { changed } = startDeviceSession(device.id, emp.id, at);
-      return send(res, 200, { ok: true, changed, employee_id: emp.id, device: device.label });
+      return send(res, 200, {
+        ok: true,
+        changed,
+        employee_id: emp.id,
+        device: device.label,
+        device_code: device.code,
+        fallback: !code && Boolean(branchCode),
+      });
+    }
+
+    // ---------- HRIS master sync (branches -> default shared PC, users -> employees) ----------
+    if (path === '/api/integration/hris/sync' && method === 'POST') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const raw = await readRaw(req, 512 * 1024);
+      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      const b = parseJsonObject(raw);
+      const branches = Array.isArray(b.branches) ? b.branches : [];
+      const users = Array.isArray(b.users) ? b.users : [];
+
+      let branchesSynced = 0;
+      for (const br of branches) {
+        if (!br || typeof br !== 'object') continue;
+        const code = optStr(br.code, 24, 'branch.code');
+        const name = optStr(br.name, 100, 'branch.name');
+        if (!code || !name) continue;
+        syncHrisBranch({
+          code,
+          name,
+          active: br.active !== false,
+          kiosk_url: br.kiosk_url ? validKioskUrl(br.kiosk_url) : null,
+        });
+        branchesSynced += 1;
+      }
+
+      let usersSynced = 0;
+      for (const u of users) {
+        if (!u || typeof u !== 'object' || !Number.isInteger(u.id) || u.id <= 0) continue;
+        const email = optStr(u.email, 120, 'user.email');
+        const name = optStr(u.name, 100, 'user.name') || email || `Karyawan HRIS ${u.id}`;
+        const dept = optStr(u.department, 80, 'user.department');
+        const pos = optStr(u.position, 80, 'user.position');
+        const resEmp = syncHrisUser({
+          id: u.id,
+          name,
+          email,
+          department: dept,
+          position: pos,
+          active: u.active !== false,
+          target_hours: u.target_hours ?? 8,
+        });
+        if (resEmp) usersSynced += 1;
+      }
+
+      return send(res, 200, { ok: true, branches_synced: branchesSynced, users_synced: usersSynced });
+    }
+
+    const mHrisEmp = /^\/api\/integration\/hris\/employees\/(\d+)(?:\/(token))?$/.exec(path);
+    if (mHrisEmp) {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const hrisUserId = Number(mHrisEmp[1]);
+      if (method === 'GET' && !mHrisEmp[2]) {
+        if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+        const emp = getEmployeeByHrisUser(hrisUserId);
+        if (!emp) return send(res, 404, { error: 'employee not found' });
+        const state = agentStates(offlineThresholdMin()).find(s => s.id === emp.id) || { state: 'none' };
+        return send(res, 200, { employee: { ...emp, agent: state } });
+      }
+      if (method === 'POST' && mHrisEmp[2] === 'token') {
+        const raw = await readRaw(req, 16 * 1024);
+        if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+        let emp = getEmployeeByHrisUser(hrisUserId);
+        if (!emp) return send(res, 404, { error: 'employee not found' });
+        emp = regenerateAgentToken(emp.id);
+        return send(res, 200, { employee: emp });
+      }
+    }
+
+    const mHrisBranchDev = /^\/api\/integration\/hris\/branches\/([A-Za-z0-9_-]{1,24})\/devices$/.exec(path);
+    if (mHrisBranchDev) {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const branchCode = mHrisBranchDev[1].toUpperCase();
+      if (method === 'GET') {
+        if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+        const devices = listDevicesByBranch(branchCode, { includeToken: true }).map(deviceView);
+        return send(res, 200, { branch_code: branchCode, devices });
+      }
+      if (method === 'POST') {
+        const raw = await readRaw(req, 16 * 1024);
+        if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+        const b = parseJsonObject(raw);
+        const label = optStr(b.label, 80, 'label');
+        if (!label) throw bad('Nama komputer wajib diisi');
+        const kioskUrl = b.kiosk_url ? validKioskUrl(b.kiosk_url) : null;
+        const dev = createDevice({ label, kiosk_url: kioskUrl, branch_code: branchCode, is_default: false });
+        return send(res, 201, { device: deviceView(dev) });
+      }
     }
 
     // ---------- HRIS KPI pull (signed GET: HMAC over `${ts}.${path?query}`) ----------
@@ -527,7 +624,10 @@ const handler = async (req, res) => {
         const b = await readJson(req, 4096);
         const label = optStr(b.label, 80, 'label');
         if (!label) throw bad('Nama komputer wajib diisi');
-        return send(res, 201, { device: deviceView(createDevice({ label, kiosk_url: validKioskUrl(b.kiosk_url) })) });
+        const branchCode = optStr(b.branch_code, 24, 'branch_code');
+        return send(res, 201, {
+          device: deviceView(createDevice({ label, kiosk_url: validKioskUrl(b.kiosk_url), branch_code: branchCode })),
+        });
       }
       const mDev = /^\/api\/admin\/devices\/(\d+)(?:\/(active|regenerate-token|release))?$/.exec(path);
       if (mDev && method === 'POST') {
