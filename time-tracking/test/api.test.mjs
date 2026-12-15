@@ -28,10 +28,13 @@ function startServer(dbPath, p, env = {}) {
 }
 const stop = (c) => new Promise(r => { if (!c || c.exitCode !== null) return r(); c.on('exit', r); c.kill('SIGTERM'); });
 
-async function call(method, path, { token, body, raw, p = port } = {}) {
+async function call(method, path, { token, body, raw, headers = {}, p = port, omitCsrf = false } = {}) {
+  const authHeaders = typeof token === 'object' && token
+    ? { cookie: token.cookie, ...(omitCsrf ? {} : { 'x-csrf-token': token.csrf }) }
+    : (token ? { authorization: `Bearer ${token}` } : {});
   const res = await fetch(`http://127.0.0.1:${p}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { 'content-type': 'application/json', ...authHeaders, ...headers },
     body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -39,13 +42,19 @@ async function call(method, path, { token, body, raw, p = port } = {}) {
   return { status: res.status, json, text, headers: res.headers };
 }
 
+async function loginSession(body, p = port) {
+  const r = await call('POST', '/api/login', { p, body });
+  const rawCookie = r.headers.get('set-cookie') || '';
+  return { ...r, session: r.status === 200 ? { cookie: rawCookie.split(';')[0], csrf: r.json.csrf_token, setCookie: rawCookie } : null };
+}
+
 const isoAgo = (min) => new Date(Date.now() - min * 60000).toISOString();
 const localDate = (tz, d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d);
-let admin, jkt, wit; // admin session token, employees
+let admin, jkt, wit; // admin cookie+csrf session, employees
 
 before(async () => {
   srv = await startServer(DB, port);
-  admin = (await call('POST', '/api/login', { body: { password: 'admin123' } })).json.token;
+  admin = (await loginSession({ password: 'admin123' })).session;
   jkt = (await call('POST', '/api/admin/employees', { token: admin,
     body: { name: 'Uji Jakarta', department: 'QA', timezone: 'Asia/Jakarta' } })).json.employee;
   wit = (await call('POST', '/api/admin/employees', { token: admin,
@@ -88,7 +97,7 @@ test('employee validation: timezone, target hours, email', async () => {
 
 test('agent tokens are hidden from managers; managers cannot mutate config', async () => {
   await call('POST', '/api/admin/users', { token: admin, body: { username: 'mgr1', password: 'rahasia123', role: 'manager' } });
-  const mgr = (await call('POST', '/api/login', { body: { username: 'mgr1', password: 'rahasia123' } })).json.token;
+  const mgr = (await loginSession({ username: 'mgr1', password: 'rahasia123' })).session;
   const asMgr = (await call('GET', '/api/admin/employees', { token: mgr })).json.employees;
   assert.ok(asMgr.length >= 2);
   assert.ok(asMgr.every(e => !('agent_token' in e)), 'manager must not see tokens');
@@ -219,20 +228,24 @@ test('paused heartbeat shows as paused, not offline', async () => {
   assert.equal(k.json.employees.find(e => e.employee.id === jkt.id).agent.state, 'paused');
 });
 
-test('sessions: logout and deleted users are revoked immediately', async () => {
+test('sessions: HttpOnly cookies, CSRF guard, restart persistence, logout & deletion revoke', async () => {
+  assert.match(admin.setCookie, /HttpOnly/i);
+  assert.match(admin.setCookie, /SameSite=Lax/i);
+  assert.equal((await call('POST', '/api/admin/settings', { token: admin, omitCsrf: true, body: { offline_threshold_min: 10 } })).status, 403);
+
   const u = (await call('POST', '/api/admin/users', { token: admin, body: { username: 'temp.user', password: 'rahasia123' } })).json.user;
-  const t = (await call('POST', '/api/login', { body: { username: 'temp.user', password: 'rahasia123' } })).json.token;
+  const t = (await loginSession({ username: 'temp.user', password: 'rahasia123' })).session;
   assert.equal((await call('GET', '/api/admin/kpi', { token: t })).status, 200);
   await call('DELETE', `/api/admin/users/${u.id}`, { token: admin });
   assert.equal((await call('GET', '/api/admin/kpi', { token: t })).status, 401);
 
-  const t2 = (await call('POST', '/api/login', { body: { password: 'admin123' } })).json.token;
+  const t2 = (await loginSession({ password: 'admin123' })).session;
   await call('POST', '/api/logout', { token: t2 });
   assert.equal((await call('GET', '/api/admin/kpi', { token: t2 })).status, 401);
   assert.equal((await call('POST', '/api/admin/users', { token: admin, body: { username: '   ', password: 'rahasia123' } })).status, 400);
 });
 
-test('offline alerts are not duplicated across restarts', async () => {
+test('offline alerts are not duplicated across restarts and sessions survive restart', async () => {
   await call('POST', '/api/agent/heartbeat', { token: wit.agent_token, body: { hostname: 'PC2' } });
   const db = new DatabaseSync(DB);
   db.prepare(`UPDATE agent_status SET last_seen = datetime('now','-2 hours') WHERE employee_id = ?`).run(wit.id);
@@ -240,18 +253,55 @@ test('offline alerts are not duplicated across restarts', async () => {
   await stop(srv); srv = await startServer(DB, port);
   await new Promise(r => setTimeout(r, 300));
   assert.equal(count(), 1);
+  assert.equal((await call('GET', '/api/admin/kpi', { token: admin })).status, 200, 'SQLite session survives server restart');
   await stop(srv); srv = await startServer(DB, port);
   await new Promise(r => setTimeout(r, 300));
   assert.equal(count(), 1, 'restart must not re-alert');
   db.close();
-  admin = (await call('POST', '/api/login', { body: { password: 'admin123' } })).json.token;
+});
+
+test('SSRF protection on alert webhook, audit logs, and portal/agent rate limit', async () => {
+  for (const badUrl of [
+    'http://127.0.0.1:8000/hook',
+    'http://localhost:3000/hook',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://192.168.1.1/hook',
+    'http://10.0.0.5/hook',
+    'http://app/internal',
+  ]) {
+    const r = await call('POST', '/api/admin/settings', { token: admin, body: { alert_webhook_url: badUrl } });
+    assert.equal(r.status, 400, `SSRF URL must be blocked: ${badUrl}`);
+  }
+  assert.equal((await call('POST', '/api/admin/settings', { token: admin, body: { alert_webhook_url: 'https://hooks.slack.com/services/T0/B0/XX' } })).status, 200);
+
+  const logs = await call('GET', '/api/admin/audit-logs', { token: admin });
+  assert.equal(logs.status, 200);
+  assert.ok(logs.json.logs.some(l => l.action === 'employee_create'));
+  assert.ok(logs.json.logs.some(l => l.action === 'settings_update'));
+
+  // Portal cookie session + CSRF + agent rate limit
+  const pLogin = await call('POST', '/api/portal/login', { body: { token: jkt.agent_token } });
+  assert.equal(pLogin.status, 200);
+  const pSess = { cookie: (pLogin.headers.get('set-cookie') || '').split(';')[0], csrf: pLogin.json.csrf_token };
+  assert.equal((await call('GET', '/api/portal/me', { token: pSess })).status, 200);
+  assert.equal((await call('POST', '/api/portal/timesheets', { token: pSess, omitCsrf: true, body: {} })).status, 403);
+
+  const p3 = port + 2, db3 = join(TMP, 'rl_agent.db');
+  const s3 = await startServer(db3, p3);
+  try {
+    for (let i = 0; i < 20; i++) {
+      await call('POST', '/api/portal/login', { p: p3, body: { token: 'invalid-tok' } });
+    }
+    const blocked = await call('POST', '/api/portal/login', { p: p3, body: { token: 'invalid-tok' } });
+    assert.equal(blocked.status, 429);
+  } finally { await stop(s3); }
 });
 
 test('login rate limit is not reset by a successful login', async () => {
   const p2 = port + 1, db2 = join(TMP, 'rl.db');
   const s2 = await startServer(db2, p2);
   try {
-    const a = (await call('POST', '/api/login', { p: p2, body: { password: 'admin123' } })).json.token;
+    const a = (await loginSession({ password: 'admin123' }, p2)).session;
     await call('POST', '/api/admin/users', { p: p2, token: a, body: { username: 'mgr2', password: 'rahasia123' } });
     for (let round = 0; round < 3; round++) {
       for (let i = 0; i < 4; i++) await call('POST', '/api/login', { p: p2, body: { password: 'wrong' } });
@@ -270,4 +320,54 @@ test('seed refuses to wipe a database that has employees', async () => {
   });
   assert.equal(r.code, 1);
   assert.match(r.err, /Refusing to seed/);
+});
+
+test('server-side pagination, search, filters and friendly messages (no HTTP/technical leaks)', async () => {
+  // Pagination + search on employees
+  const empP1 = await call('GET', '/api/admin/employees?limit=1&page=1', { token: admin });
+  assert.equal(empP1.status, 200);
+  assert.equal(empP1.json.employees.length, 1);
+  assert.ok(empP1.json.pagination.total >= 2);
+  assert.ok(empP1.json.pagination.total_pages >= 2);
+
+  const empSearch = await call('GET', `/api/admin/employees?q=${encodeURIComponent(wit.name)}&active=1`, { token: admin });
+  assert.equal(empSearch.status, 200);
+  assert.ok(empSearch.json.employees.some(e => e.id === wit.id));
+
+  // Pagination + search + sort on KPI
+  const kpiP = await call('GET', '/api/admin/kpi?limit=1&page=1&sort=name_asc', { token: admin });
+  assert.equal(kpiP.status, 200);
+  assert.equal(kpiP.json.employees.length, 1);
+  assert.ok(kpiP.json.pagination.total >= 2);
+
+  // Pagination + filter on timesheets
+  const tsP = await call('GET', '/api/admin/timesheets?status=submitted&limit=5&page=1', { token: admin });
+  assert.equal(tsP.status, 200);
+  assert.ok(tsP.json.pagination);
+
+  // Pagination + category filter on categories
+  const catP = await call('GET', '/api/admin/categories?q=code&limit=5&page=1', { token: admin });
+  assert.equal(catP.status, 200);
+  assert.ok(catP.json.pagination);
+
+  // Devices pagination
+  const devP = await call('GET', '/api/admin/devices?limit=5&page=1', { token: admin });
+  assert.equal(devP.status, 200);
+  assert.ok(devP.json.pagination);
+
+  // Friendly message compliance: no raw HTTP status codes or English tech jargon
+  const unauth = await call('GET', '/api/admin/kpi');
+  assert.equal(unauth.status, 401);
+  assert.doesNotMatch(unauth.json.error, /\b(401|403|404|500|unauthorized|admin only|SQL|JSON)\b/i);
+
+  const mgrUser = await call('POST', '/api/admin/users', { token: admin, body: { username: 'mgr.page', password: 'rahasia123', role: 'manager' } });
+  const mgrSess = (await loginSession({ username: 'mgr.page', password: 'rahasia123' })).session;
+  const mgrDenied = await call('POST', '/api/admin/settings', { token: mgrSess, body: { offline_threshold_min: 10 } });
+  assert.equal(mgrDenied.status, 403);
+  assert.doesNotMatch(mgrDenied.json.error, /\b(401|403|admin only)\b/i);
+  await call('DELETE', `/api/admin/users/${mgrUser.json.user.id}`, { token: admin });
+
+  const notFound = await call('GET', '/api/admin/employees/999999/timeline', { token: admin });
+  assert.equal(notFound.status, 404);
+  assert.doesNotMatch(notFound.json.error, /\b(404|not found)\b/i);
 });

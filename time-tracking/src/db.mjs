@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS devices (
   agent_version TEXT,
   paused        INTEGER NOT NULL DEFAULT 0,
   last_seen     TEXT,
+  branch_code   TEXT,
+  is_default    INTEGER NOT NULL DEFAULT 0,
   active        INTEGER NOT NULL DEFAULT 1,
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -124,6 +126,34 @@ CREATE TABLE IF NOT EXISTS device_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_device_sessions_dev ON device_sessions(device_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_device_sessions_emp ON device_sessions(employee_id, ended_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL DEFAULT 'dashboard',
+  user_id     INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  employee_id INTEGER REFERENCES employees(id) ON DELETE CASCADE,
+  role        TEXT NOT NULL,
+  username    TEXT NOT NULL DEFAULT '',
+  csrf_token  TEXT NOT NULL,
+  expires_at  TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_emp ON sessions(employee_id);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor          TEXT NOT NULL,
+  actor_role     TEXT NOT NULL,
+  action         TEXT NOT NULL,
+  target_type    TEXT NOT NULL,
+  target_id      TEXT,
+  detail         TEXT,
+  reference_code TEXT,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at DESC);
 `);
 
 // ---- Migrations for databases created by older versions ----
@@ -139,6 +169,11 @@ if (!hasColumn('agent_status', 'paused'))
 if (!hasColumn('employees', 'hris_user_id'))
   db.exec('ALTER TABLE employees ADD COLUMN hris_user_id INTEGER');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_employees_hris ON employees(hris_user_id) WHERE hris_user_id IS NOT NULL');
+if (!hasColumn('devices', 'branch_code'))
+  db.exec('ALTER TABLE devices ADD COLUMN branch_code TEXT');
+if (!hasColumn('devices', 'is_default'))
+  db.exec('ALTER TABLE devices ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_devices_branch_default ON devices(branch_code) WHERE branch_code IS NOT NULL AND is_default = 1');
 // Remove duplicate intervals left by older agents, then enforce uniqueness so
 // retries/replays can never double-count time.
 db.exec(`
@@ -201,12 +236,17 @@ export function listEmployees({ includeToken = false } = {}) {
 export function setEmployeeActive(id, active) {
   const info = db.prepare('UPDATE employees SET active = ? WHERE id = ?').run(active ? 1 : 0, id);
   if (info.changes === 0) throw new Error('employee not found');
+  if (!active) {
+    endEmployeeDeviceSessions(id, new Date().toISOString());
+    deleteSessionsByEmployee(id);
+  }
   return getEmployee(id);
 }
 
 export function regenerateAgentToken(id) {
   const info = db.prepare('UPDATE employees SET agent_token = ? WHERE id = ?').run(newToken(), id);
   if (info.changes === 0) throw new Error('employee not found');
+  deleteSessionsByEmployee(id);
   return getEmployee(id);
 }
 
@@ -401,21 +441,73 @@ function newDeviceCode() {
   return code;
 }
 
-const DEVICE_COLS = `d.id, d.code, d.label, d.kiosk_url, d.hostname, d.agent_version, d.paused, d.active,
+const DEVICE_COLS = `d.id, d.code, d.label, d.kiosk_url, d.branch_code, d.is_default, d.hostname, d.agent_version, d.paused, d.active,
   strftime('%Y-%m-%dT%H:%M:%SZ', d.last_seen) AS last_seen,
   strftime('%Y-%m-%dT%H:%M:%SZ', d.created_at) AS created_at`;
 
-export function createDevice({ label, kiosk_url = null }) {
+export function createDevice({ label, kiosk_url = null, branch_code = null, is_default = false }) {
+  const bc = branch_code ? String(branch_code).trim().toUpperCase() : null;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      const info = db.prepare('INSERT INTO devices (code, label, device_token, kiosk_url) VALUES (?, ?, ?, ?)')
-        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url);
+      const info = db.prepare('INSERT INTO devices (code, label, device_token, kiosk_url, branch_code, is_default) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url, bc, is_default ? 1 : 0);
       return getDevice(Number(info.lastInsertRowid), { includeToken: true });
     } catch (e) {
       if (!/UNIQUE/.test(String(e))) throw e;
     }
   }
   throw new Error('could not allocate a device code');
+}
+
+export function getDefaultDeviceByBranch(branchCode) {
+  if (!branchCode) return undefined;
+  return db.prepare('SELECT * FROM devices WHERE branch_code = ? AND is_default = 1 AND active = 1').get(String(branchCode).trim().toUpperCase());
+}
+
+export function listDevicesByBranch(branchCode, { includeToken = false } = {}) {
+  const bc = String(branchCode).trim().toUpperCase();
+  return db.prepare(`
+    SELECT ${DEVICE_COLS}${includeToken ? ', d.device_token' : ''},
+           s.employee_id AS current_employee_id, e.name AS current_employee_name,
+           s.started_at AS current_since
+    FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    WHERE d.branch_code = ?
+    ORDER BY d.is_default DESC, d.active DESC, d.label
+  `).all(bc);
+}
+
+export function syncHrisBranch({ code, name, active = true, kiosk_url = null }) {
+  const bc = String(code || '').trim().toUpperCase();
+  if (!bc) return null;
+  let existing = db.prepare('SELECT * FROM devices WHERE branch_code = ? AND is_default = 1').get(bc);
+  if (!existing) {
+    // Adopt an unlinked branch device whose kiosk_url already targets this branch code.
+    const candidates = db.prepare('SELECT * FROM devices WHERE branch_code IS NULL ORDER BY id').all();
+    const match = candidates.find(d => {
+      if (!d.kiosk_url) return false;
+      try {
+        const parts = new URL(d.kiosk_url).pathname.replace(/\/+$/, '').split('/');
+        return String(parts.at(-1) || '').toUpperCase() === bc;
+      } catch { return false; }
+    });
+    if (match) {
+      db.prepare('UPDATE devices SET branch_code = ?, is_default = 1, kiosk_url = COALESCE(?, kiosk_url) WHERE id = ?')
+        .run(bc, kiosk_url, match.id);
+      existing = getDevice(match.id);
+    }
+  }
+  if (!existing) {
+    if (!active) return null;
+    const label = name ? `PC ${name}` : `PC ${bc}`;
+    return createDevice({ label: label.slice(0, 80), kiosk_url, branch_code: bc, is_default: true });
+  }
+  const nextActive = active ? 1 : 0;
+  const nextKiosk = kiosk_url || existing.kiosk_url;
+  db.prepare('UPDATE devices SET active = ?, kiosk_url = ? WHERE id = ?').run(nextActive, nextKiosk, existing.id);
+  if (!nextActive) endDeviceSession(existing.id, new Date().toISOString());
+  return getDevice(existing.id, { includeToken: true });
 }
 
 export function getDevice(id, { includeToken = false } = {}) {
@@ -579,6 +671,48 @@ export function employeeForHrisUser({ id, email, name }) {
   return emp;
 }
 
+export function getEmployeeByHrisUser(hrisUserId) {
+  return db.prepare('SELECT * FROM employees WHERE hris_user_id = ?').get(hrisUserId);
+}
+
+/** Upserts an HRIS employee/manager record into Time Tracking without resetting agent_token. */
+export function syncHrisUser({ id, name, email = null, department = null, position = null, active = true, target_hours = 8 }) {
+  const existing = findEmployeeForHrisUser({ id, email });
+  const nextActive = active ? 1 : 0;
+  if (!existing) {
+    if (!active) return null;
+    const created = createEmployee({
+      name: name || email || `Karyawan HRIS ${id}`,
+      email,
+      department,
+      position,
+      target_hours: Number(target_hours) > 0 ? Number(target_hours) : 8,
+    });
+    db.prepare('UPDATE employees SET hris_user_id = ? WHERE id = ?').run(id, created.id);
+    return getEmployee(created.id);
+  }
+  let safeEmail = existing.email;
+  if (email) {
+    const clash = db.prepare('SELECT id FROM employees WHERE lower(email) = lower(?) AND id != ?').get(email, existing.id);
+    if (!clash) safeEmail = email;
+  }
+  db.prepare(`
+    UPDATE employees
+    SET name = ?, email = ?, department = ?, position = ?, active = ?, hris_user_id = ?
+    WHERE id = ?
+  `).run(
+    name || existing.name,
+    safeEmail,
+    department ?? existing.department,
+    position ?? existing.position,
+    nextActive,
+    id,
+    existing.id,
+  );
+  if (!nextActive) endEmployeeDeviceSessions(existing.id, new Date().toISOString());
+  return getEmployee(existing.id);
+}
+
 // ---- Users (dashboard accounts) ----
 export function createUser({ username, password_hash, role = 'manager' }) {
   if (!['admin', 'manager'].includes(role)) throw new Error('invalid role');
@@ -598,4 +732,142 @@ export function listUsers() {
 }
 export function deleteUser(id) {
   return db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0;
+}
+
+// ---- Persistent Sessions ----
+export function createSessionRecord({ id, kind = 'dashboard', userId = null, employeeId = null, role, username = '', csrfToken, expiresAt }) {
+  db.prepare(`
+    INSERT INTO sessions (id, kind, user_id, employee_id, role, username, csrf_token, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, kind, userId, employeeId, role, username, csrfToken, expiresAt);
+}
+export function getSessionRecord(id) {
+  if (!id) return undefined;
+  return db.prepare('SELECT * FROM sessions WHERE id = ?').get(id);
+}
+export function deleteSessionRecord(id) {
+  if (id) db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+}
+export function deleteSessionsByUser(userId) {
+  if (userId != null) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}
+export function deleteSessionsByEmployee(employeeId) {
+  if (employeeId != null) db.prepare('DELETE FROM sessions WHERE employee_id = ?').run(employeeId);
+}
+export function pruneExpiredSessions(nowIso) {
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(nowIso);
+}
+
+// ---- Audit Logs (SEC-09) ----
+export function writeAuditLog({ actor, actorRole, action, targetType, targetId = null, detail = null, referenceCode = null }) {
+  db.prepare(`
+    INSERT INTO audit_logs (actor, actor_role, action, target_type, target_id, detail, reference_code)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(actor || 'system', actorRole || 'system', action, targetType, targetId == null ? null : String(targetId), detail, referenceCode);
+}
+export function listAuditLogs(limit = 50) {
+  return db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?').all(limit);
+}
+
+// ---- Paginated & Searchable Queries (SDLC Contracts) ----
+function likePattern(q) {
+  const s = String(q || '').trim().toLowerCase();
+  if (!s) return null;
+  return '%' + s.replace(/[\\%_]/g, '\\$&') + '%';
+}
+
+export function paginationMeta(total, page, limit) {
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
+  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+  const safePage = Math.max(1, Math.min(totalPages, Number(page) || 1));
+  return { page: safePage, limit: safeLimit, total, total_pages: totalPages };
+}
+
+export function queryEmployees({ includeToken = false, q = '', active = 'all', page = 1, limit = 20 } = {}) {
+  const cols = includeToken ? '*' : EMP_PUBLIC_COLS;
+  const where = [];
+  const params = [];
+  const pat = likePattern(q);
+  if (pat) {
+    where.push("(lower(name) LIKE ? ESCAPE '\\' OR lower(COALESCE(department,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(position,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(email,'')) LIKE ? ESCAPE '\\')");
+    params.push(pat, pat, pat, pat);
+  }
+  if (active === '1' || active === 1 || active === true) where.push('active = 1');
+  else if (active === '0' || active === 0 || active === false) where.push('active = 0');
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM employees ${whereSql}`).get(...params).n;
+  const meta = paginationMeta(total, page, limit);
+  const rows = db.prepare(`SELECT ${cols} FROM employees ${whereSql} ORDER BY active DESC, name LIMIT ? OFFSET ?`)
+    .all(...params, meta.limit, (meta.page - 1) * meta.limit);
+  return { rows, pagination: meta };
+}
+
+export function queryDevices({ includeToken = false, q = '', active = 'all', page = 1, limit = 20 } = {}) {
+  const where = [];
+  const params = [];
+  const pat = likePattern(q);
+  if (pat) {
+    where.push("(lower(d.label) LIKE ? ESCAPE '\\' OR lower(d.code) LIKE ? ESCAPE '\\' OR lower(COALESCE(d.branch_code,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(e.name,'')) LIKE ? ESCAPE '\\')");
+    params.push(pat, pat, pat, pat);
+  }
+  if (active === '1' || active === 1 || active === true) where.push('d.active = 1');
+  else if (active === '0' || active === 0 || active === false) where.push('d.active = 0');
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`
+    SELECT COUNT(*) AS n FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    ${whereSql}
+  `).get(...params).n;
+  const meta = paginationMeta(total, page, limit);
+  const rows = db.prepare(`
+    SELECT ${DEVICE_COLS}${includeToken ? ', d.device_token' : ''},
+           s.employee_id AS current_employee_id, e.name AS current_employee_name,
+           s.started_at AS current_since
+    FROM devices d
+    LEFT JOIN device_sessions s ON s.device_id = d.id AND s.ended_at IS NULL
+    LEFT JOIN employees e ON e.id = s.employee_id
+    ${whereSql}
+    ORDER BY d.active DESC, d.label
+    LIMIT ? OFFSET ?
+  `).all(...params, meta.limit, (meta.page - 1) * meta.limit);
+  return { rows, pagination: meta };
+}
+
+export function queryTimesheets({ status = '', q = '', page = 1, limit = 20 } = {}) {
+  const where = [];
+  const params = [];
+  if (status) { where.push('t.status = ?'); params.push(status); }
+  const pat = likePattern(q);
+  if (pat) {
+    where.push("(lower(e.name) LIKE ? ESCAPE '\\' OR lower(COALESCE(e.department,'')) LIKE ? ESCAPE '\\' OR lower(COALESCE(t.note,'')) LIKE ? ESCAPE '\\')");
+    params.push(pat, pat, pat);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = db.prepare(`
+    SELECT COUNT(*) AS n FROM timesheets t JOIN employees e ON e.id = t.employee_id ${whereSql}
+  `).get(...params).n;
+  const meta = paginationMeta(total, page, limit);
+  const rows = db.prepare(`
+    SELECT ${TS_COLS}, e.name, e.department, e.position
+    FROM timesheets t JOIN employees e ON e.id = t.employee_id
+    ${whereSql}
+    ORDER BY (t.status = 'submitted') DESC, t.submitted_at DESC, t.id DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, meta.limit, (meta.page - 1) * meta.limit);
+  return { rows, pagination: meta };
+}
+
+export function queryObservedApps({ q = '', category = '', page = 1, limit = 20 } = {}) {
+  const all = observedApps();
+  const qLow = String(q || '').trim().toLowerCase();
+  const cat = String(category || '').trim().toLowerCase();
+  const filtered = all.filter(row => {
+    if (cat && cat !== 'all' && String(row.category || '').toLowerCase() !== cat) return false;
+    if (qLow && !String(row.app_name || '').toLowerCase().includes(qLow)) return false;
+    return true;
+  });
+  const meta = paginationMeta(filtered.length, page, limit);
+  const rows = filtered.slice((meta.page - 1) * meta.limit, meta.page * meta.limit);
+  return { rows, pagination: meta };
 }

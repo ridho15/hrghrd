@@ -1,18 +1,20 @@
-// Auth: scrypt-hashed passwords, dashboard users with roles, agent tokens,
-// in-memory sessions (re-validated on every request), and login rate limiting.
+// Auth: scrypt-hashed passwords, persistent SQLite sessions via HttpOnly cookies,
+// CSRF verification, login & agent brute-force rate limiting.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { getEmployeeByToken, getDeviceByToken, getUserByUsername, getUserById } from './db.mjs';
+import {
+  getEmployee, getEmployeeByToken, getDeviceByToken, getUserByUsername, getUserById,
+  createSessionRecord, getSessionRecord, deleteSessionRecord, deleteSessionsByUser, pruneExpiredSessions,
+} from './db.mjs';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
-// Optional pre-hashed admin password: "scrypt$<saltHex>$<keyHex>" (see hash-password.mjs).
 const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
-// Set ADMIN_BOOTSTRAP=off once real admin users exist to disable the env-password login.
 const BOOTSTRAP_ENABLED = (process.env.ADMIN_BOOTSTRAP || 'on').toLowerCase() !== 'off';
-// Set TRUST_PROXY=1 when running behind nginx/Caddy so the client IP comes from X-Forwarded-For.
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 
-const sessions = new Map(); // token -> { userId, role, username, exp }
+export const DASHBOARD_COOKIE = 'hrg_sid';
+export const PORTAL_COOKIE = 'hrg_me_sid';
 const TTL_MS = 12 * 60 * 60 * 1000;
+const TTL_SEC = TTL_MS / 1000;
 
 // ---- Password hashing (scrypt) ----
 export function hashPassword(password) {
@@ -48,57 +50,185 @@ export function clientIp(req) {
     const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
     if (fwd) return fwd;
   }
-  return req.socket.remoteAddress || 'unknown';
+  return req.socket?.remoteAddress || 'unknown';
 }
 
-// ---- Login rate limiting ----
-// Failures are counted per IP AND per target account and are NOT reset by a
-// successful login (so a valid login can't be used to keep brute-forcing).
-const attempts = new Map(); // key -> { count, first }
-const WINDOW_MS = 10 * 60 * 1000;
-const LIMITS = { ip: 30, user: 10 };
-function keysFor(ip, username) {
-  return [['ip', `ip:${ip}`], ['user', `user:${(username || '#bootstrap-admin').toLowerCase()}`]];
+// ---- Cookies & CSRF ----
+export function parseCookies(req) {
+  const out = new Map();
+  const raw = req.headers['cookie'];
+  if (!raw) return out;
+  for (const part of String(raw).split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    try { out.set(k, decodeURIComponent(v)); } catch { out.set(k, v); }
+  }
+  return out;
 }
-function prune(now) {
+
+export function isSecureRequest(req) {
+  if (req.socket?.encrypted) return true;
+  if (TRUST_PROXY) {
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (proto === 'https') return true;
+  }
+  return false;
+}
+
+export function sessionCookieHeader(name, value, req, maxAge = TTL_SEC) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (maxAge != null) parts.push(`Max-Age=${maxAge}`);
+  if (isSecureRequest(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function verifyCsrf(req, session) {
+  if (!session || !session.csrfToken) return false;
+  const hdr = String(req.headers['x-csrf-token'] || '');
+  const expected = String(session.csrfToken);
+  if (!hdr || hdr.length !== expected.length) return false;
+  let tokenMatch = false;
+  try {
+    tokenMatch = timingSafeEqual(Buffer.from(hdr), Buffer.from(expected));
+  } catch { return false; }
+  if (!tokenMatch) return false;
+
+  const origin = req.headers['origin'];
+  const host = req.headers['host'];
+  if (origin && host) {
+    try {
+      if (new URL(origin).host !== host) return false;
+    } catch { return false; }
+  }
+  return true;
+}
+
+// ---- Rate limiting (login + agent/portal token failures) ----
+// Failures are never reset by a successful login so valid credentials cannot bypass brute-force checks.
+const attempts = new Map();
+const WINDOW_MS = 10 * 60 * 1000;
+const LIMITS = { ip: 30, user: 10, agent: 20 };
+
+function pruneAttempts(now) {
   if (attempts.size < 5000) return;
   for (const [k, v] of attempts) if (now - v.first > WINDOW_MS) attempts.delete(k);
 }
-export function rateLimited(ip, username) {
+function checkLimit(keys) {
   const now = Date.now();
-  prune(now);
-  return keysFor(ip, username).some(([kind, key]) => {
+  pruneAttempts(now);
+  return keys.some(([kind, key]) => {
     const a = attempts.get(key);
-    if (!a || now - a.first > WINDOW_MS) return false;
-    return a.count >= LIMITS[kind];
+    return Boolean(a && now - a.first <= WINDOW_MS && a.count >= LIMITS[kind]);
   });
 }
-function noteFailure(ip, username) {
+function recordFailure(keys) {
   const now = Date.now();
-  for (const [, key] of keysFor(ip, username)) {
+  for (const [, key] of keys) {
     const a = attempts.get(key);
     if (!a || now - a.first > WINDOW_MS) attempts.set(key, { count: 1, first: now });
     else a.count++;
   }
 }
 
-// ---- Login / sessions ----
+function loginKeys(ip, username) {
+  return [['ip', `ip:${ip}`], ['user', `user:${(username || '#bootstrap-admin').toLowerCase()}`]];
+}
+export function rateLimited(ip, username) {
+  return checkLimit(loginKeys(ip, username));
+}
+export function rateLimitedAgent(ip) {
+  return checkLimit([['agent', `agent:${ip}`]]);
+}
+export function noteAgentFailure(ip) {
+  recordFailure([['agent', `agent:${ip}`]]);
+}
+
+// ---- Login & Persistent Sessions ----
+function maybePruneSessions() {
+  if (Math.random() < 0.05) pruneExpiredSessions(new Date().toISOString());
+}
+
 export function login({ username, password, ip }) {
-  let session = null;
+  let identity = null;
   const name = typeof username === 'string' ? username.trim() : '';
   if (name) {
     const user = getUserByUsername(name);
     const ok = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
-    if (user && ok) session = { userId: user.id, role: user.role, username: user.username };
+    if (user && ok) identity = { userId: user.id, role: user.role, username: user.username };
   } else if (BOOTSTRAP_ENABLED) {
     const ok = ADMIN_PASSWORD_HASH ? verifyPassword(password, ADMIN_PASSWORD_HASH)
                                    : plainEqual(password, ADMIN_PASSWORD);
-    if (ok) session = { userId: null, role: 'admin', username: 'admin' };
+    if (ok) identity = { userId: null, role: 'admin', username: 'admin' };
   }
-  if (!session) { noteFailure(ip, name); return null; }
-  const token = randomBytes(24).toString('hex');
-  sessions.set(token, { ...session, exp: Date.now() + TTL_MS });
-  return { token, role: session.role, username: session.username };
+  if (!identity) {
+    recordFailure(loginKeys(ip, name));
+    return null;
+  }
+  maybePruneSessions();
+  const sid = randomBytes(24).toString('hex');
+  const csrfToken = randomBytes(24).toString('hex');
+  const expiresAt = new Date(Date.now() + TTL_MS).toISOString();
+  createSessionRecord({
+    id: sid, kind: 'dashboard', userId: identity.userId,
+    role: identity.role, username: identity.username, csrfToken, expiresAt,
+  });
+  return { sid, csrfToken, role: identity.role, username: identity.username };
+}
+
+export function portalLogin({ token, ip }) {
+  const emp = getEmployeeByToken(String(token || '').trim());
+  if (!emp) {
+    noteAgentFailure(ip);
+    return null;
+  }
+  maybePruneSessions();
+  const sid = randomBytes(24).toString('hex');
+  const csrfToken = randomBytes(24).toString('hex');
+  const expiresAt = new Date(Date.now() + TTL_MS).toISOString();
+  createSessionRecord({
+    id: sid, kind: 'portal', employeeId: emp.id,
+    role: 'employee', username: emp.name, csrfToken, expiresAt,
+  });
+  return { sid, csrfToken, employee: emp };
+}
+
+// Re-reads live DB state on every call so revocations, deletions, or role changes take effect immediately.
+export function getSession(req, kind = 'dashboard') {
+  const sid = parseCookies(req).get(kind === 'portal' ? PORTAL_COOKIE : DASHBOARD_COOKIE);
+  if (!sid) return null;
+  const s = getSessionRecord(sid);
+  if (!s || s.kind !== kind || Date.parse(s.expires_at) < Date.now()) {
+    if (s) deleteSessionRecord(sid);
+    return null;
+  }
+  if (kind === 'portal') {
+    const emp = s.employee_id != null ? getEmployee(s.employee_id) : null;
+    if (!emp || !emp.active) { deleteSessionRecord(sid); return null; }
+    return { sid, employeeId: emp.id, employee: emp, role: 'employee', username: emp.name, csrfToken: s.csrf_token };
+  }
+  if (s.user_id != null) {
+    const user = getUserById(s.user_id);
+    if (!user) { deleteSessionRecord(sid); return null; }
+    return { sid, userId: user.id, role: user.role, username: user.username, csrfToken: s.csrf_token };
+  }
+  if (!BOOTSTRAP_ENABLED) { deleteSessionRecord(sid); return null; }
+  return { sid, userId: null, role: s.role, username: s.username, csrfToken: s.csrf_token };
+}
+
+export function hasRole(req, roles) {
+  const s = getSession(req, 'dashboard');
+  return s && roles.includes(s.role) ? s : null;
+}
+
+export function logout(req, kind = 'dashboard') {
+  const sid = parseCookies(req).get(kind === 'portal' ? PORTAL_COOKIE : DASHBOARD_COOKIE);
+  if (sid) deleteSessionRecord(sid);
+}
+
+export function purgeUserSessions(userId) {
+  deleteSessionsByUser(userId);
 }
 
 function bearer(req) {
@@ -106,39 +236,6 @@ function bearer(req) {
   return m ? m[1] : null;
 }
 
-// Returns the live session, re-reading the user so deletions/demotions apply now.
-export function getSession(req) {
-  const token = bearer(req);
-  if (!token) return null;
-  const s = sessions.get(token);
-  if (!s || s.exp < Date.now()) { sessions.delete(token); return null; }
-  if (s.userId != null) {
-    const user = getUserById(s.userId);
-    if (!user) { sessions.delete(token); return null; }
-    s.role = user.role;
-    s.username = user.username;
-  } else if (!BOOTSTRAP_ENABLED) {
-    sessions.delete(token);
-    return null;
-  }
-  return s;
-}
-
-export function hasRole(req, roles) {
-  const s = getSession(req);
-  return s && roles.includes(s.role) ? s : null;
-}
-
-export function logout(req) {
-  const token = bearer(req);
-  if (token) sessions.delete(token);
-}
-
-export function purgeUserSessions(userId) {
-  for (const [t, s] of sessions) if (s.userId === userId) sessions.delete(t);
-}
-
-// Agents authenticate with their per-employee token.
 /** Agent credentials: a personal employee token, or a shared-computer device token. */
 export function authAgent(req) {
   const token = bearer(req);

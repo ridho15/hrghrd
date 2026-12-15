@@ -13,16 +13,21 @@ import {
   trackedSeconds, hasOverlappingTimesheet, createTimesheet, listTimesheetsByEmployee,
   listTimesheets, reviewTimesheet, pendingTimesheetCount,
   createUser, listUsers, deleteUser,
-  createDevice, getDevice, getDeviceByCode, listDevices, updateDevice, setDeviceActive,
-  regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession, deviceEmployeeForInterval,
-  endDeviceSession, endEmployeeDeviceSessions, startDeviceSession, employeeForHrisUser,
-  findEmployeeForHrisUser,
+  createDevice, getDevice, getDeviceByCode, getDefaultDeviceByBranch, listDevices, listDevicesByBranch,
+  updateDevice, setDeviceActive, regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession,
+  deviceEmployeeForInterval, endDeviceSession, endEmployeeDeviceSessions, startDeviceSession,
+  employeeForHrisUser, findEmployeeForHrisUser, getEmployeeByHrisUser, syncHrisBranch, syncHrisUser,
+  writeAuditLog, listAuditLogs,
+  paginationMeta, queryEmployees, queryDevices, queryTimesheets, queryObservedApps,
 } from './db.mjs';
+import { FRIENDLY, makeReferenceCode, toFriendlyError } from './messages.mjs';
 import {
-  login, logout, hasRole, rateLimited, clientIp, authAgent, purgeUserSessions,
-  isUsingDefaultAdminPassword, hashPassword, USERNAME_RE,
+  login, portalLogin, logout, getSession, hasRole, verifyCsrf,
+  sessionCookieHeader, DASHBOARD_COOKIE, PORTAL_COOKIE,
+  rateLimited, rateLimitedAgent, noteAgentFailure, clientIp, authAgent,
+  purgeUserSessions, isUsingDefaultAdminPassword, hashPassword, USERNAME_RE,
 } from './auth.mjs';
-import { startAlertMonitor } from './alerts.mjs';
+import { startAlertMonitor, isSafeWebhookUrl } from './alerts.mjs';
 import { buildKpiReport } from './report.mjs';
 import { allEmployeesSummary, employeeSummary, employeeTimeline } from './kpi.mjs';
 import { isValidTimeZone, isValidDate, dateRangeUtc, localDateOf, daysBetween, safeTz } from './tz.mjs';
@@ -70,7 +75,7 @@ async function readRaw(req, limit = 64 * 1024) {
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > limit) throw new HttpError(413, 'payload too large');
+    if (size > limit) throw new HttpError(413, FRIENDLY.PAYLOAD_TOO_LARGE);
     chunks.push(c);
   }
   return Buffer.concat(chunks);
@@ -80,8 +85,8 @@ function parseJsonObject(buf) {
   if (!buf.length) return {};
   let v;
   try { v = JSON.parse(buf.toString('utf8')); }
-  catch { throw bad('invalid JSON'); }
-  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad('JSON body must be an object');
+  catch { throw bad(FRIENDLY.INVALID_BODY); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(FRIENDLY.INVALID_BODY);
   return v;
 }
 
@@ -126,17 +131,17 @@ function validKioskUrl(v) {
   const s = optStr(v, 300, 'kiosk_url');
   if (!s) return null;
   let u;
-  try { u = new URL(s); } catch { throw bad('Alamat kiosk HRIS tidak valid'); }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw bad('Alamat kiosk HRIS harus http(s)');
+  try { u = new URL(s); } catch { throw bad('Alamat kiosk belum valid. Awali dengan https:// atau http://.'); }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw bad('Alamat kiosk belum valid. Awali dengan https:// atau http://.');
   return u.toString();
 }
 
 // ---- Small validators ----
 function optStr(v, max, field) {
   if (v == null || v === '') return null;
-  if (typeof v !== 'string') throw bad(`${field} must be a string`);
+  if (typeof v !== 'string') throw bad('Format isian belum sesuai.');
   const s = v.replace(/[\u0000-\u001f\u007f]/g, '').trim();
-  if (s.length > max) throw bad(`${field} max ${max} chars`);
+  if (s.length > max) throw bad(`Isian terlalu panjang, maksimal ${max} karakter.`);
   return s || null;
 }
 function nonNegInt(v, field, max) {
@@ -181,9 +186,8 @@ function rangeQuery(url) {
   const q = {};
   const fromDate = url.searchParams.get('fromDate'), toDate = url.searchParams.get('toDate');
   if (fromDate || toDate) {
-    if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate)
-      throw bad('fromDate/toDate must be valid YYYY-MM-DD with fromDate <= toDate');
-    if (daysBetween(fromDate, toDate) > 400) throw bad('range too long (max 400 days)');
+    if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate || daysBetween(fromDate, toDate) > 400)
+      throw bad(FRIENDLY.BAD_DATE_RANGE);
     q.fromDate = fromDate; q.toDate = toDate;
     return q;
   }
@@ -191,11 +195,19 @@ function rangeQuery(url) {
     const v = url.searchParams.get(k);
     if (v) {
       const t = Date.parse(v);
-      if (!Number.isFinite(t)) throw bad(`${k} must be an ISO timestamp`);
+      if (!Number.isFinite(t)) throw bad(FRIENDLY.BAD_DATE_RANGE);
       q[k] = new Date(t).toISOString();
     }
   }
   return q;
+}
+
+function pageQuery(url, { defaultLimit = 20, maxLimit = 100 } = {}) {
+  const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+  const rawLimit = parseInt(url.searchParams.get('limit') || String(defaultLimit), 10);
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(maxLimit, rawLimit)) : defaultLimit;
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
+  return { page, limit, q };
 }
 
 // ---- CSV ----
@@ -229,9 +241,9 @@ async function serveStatic(res, urlPath) {
     return;
   }
   const rel = urlPath === '/' ? '/index.html' : urlPath;
-  if (rel.includes('\0')) return send(res, 400, { error: 'bad path' });
+  if (rel.includes('\0')) return send(res, 400, { error: FRIENDLY.INVALID_BODY });
   const full = normalize(join(PUBLIC_DIR, rel));
-  if (!full.startsWith(PUBLIC_DIR + sep)) return send(res, 403, { error: 'forbidden' });
+  if (!full.startsWith(PUBLIC_DIR + sep)) return send(res, 403, { error: FRIENDLY.FORBIDDEN_ADMIN });
   try {
     const data = await readFile(full);
     res.writeHead(200, {
@@ -242,7 +254,7 @@ async function serveStatic(res, urlPath) {
     });
     res.end(data);
   } catch {
-    send(res, 404, { error: 'not found' });
+    send(res, 404, { error: FRIENDLY.NOT_FOUND });
   }
 }
 
@@ -274,19 +286,116 @@ const handler = async (req, res) => {
       const at = eventInstant(b.at);
       const code = b.device_code == null ? null : String(b.device_code).trim().toUpperCase();
       if (code && !/^[A-Z0-9]{4,16}$/.test(code)) throw bad('device_code format');
+      const branchCode = b.branch_code == null ? null : String(b.branch_code).trim().toUpperCase();
+      if (branchCode && !/^[A-Z0-9_-]{1,24}$/.test(branchCode)) throw bad('branch_code format');
 
       if (event === 'check_out') {
         const existing = findEmployeeForHrisUser({ id: u.id, email });
         const ended = existing ? endEmployeeDeviceSessions(existing.id, at) : 0;
         return send(res, 200, { ok: true, ended });
       }
-      if (!code) return send(res, 200, { ok: true, ignored: 'no_device' });
-      const device = getDeviceByCode(code);
-      if (!device) return send(res, 200, { ok: true, ignored: 'unknown_device' });
+      const device = code ? getDeviceByCode(code) : (branchCode ? getDefaultDeviceByBranch(branchCode) : null);
+      if (!code && !branchCode) return send(res, 200, { ok: true, ignored: 'no_device' });
+      if (!device) return send(res, 200, { ok: true, ignored: code ? 'unknown_device' : 'no_branch_device' });
       const emp = employeeForHrisUser({ id: u.id, email, name });
       if (!emp.active) return send(res, 200, { ok: true, ignored: 'employee_inactive' });
       const { changed } = startDeviceSession(device.id, emp.id, at);
-      return send(res, 200, { ok: true, changed, employee_id: emp.id, device: device.label });
+      return send(res, 200, {
+        ok: true,
+        changed,
+        employee_id: emp.id,
+        device: device.label,
+        device_code: device.code,
+        fallback: !code && Boolean(branchCode),
+      });
+    }
+
+    // ---------- HRIS master sync (branches -> default shared PC, users -> employees) ----------
+    if (path === '/api/integration/hris/sync' && method === 'POST') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const raw = await readRaw(req, 512 * 1024);
+      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      const b = parseJsonObject(raw);
+      const branches = Array.isArray(b.branches) ? b.branches : [];
+      const users = Array.isArray(b.users) ? b.users : [];
+
+      let branchesSynced = 0;
+      for (const br of branches) {
+        if (!br || typeof br !== 'object') continue;
+        const code = optStr(br.code, 24, 'branch.code');
+        const name = optStr(br.name, 100, 'branch.name');
+        if (!code || !name) continue;
+        syncHrisBranch({
+          code,
+          name,
+          active: br.active !== false,
+          kiosk_url: br.kiosk_url ? validKioskUrl(br.kiosk_url) : null,
+        });
+        branchesSynced += 1;
+      }
+
+      let usersSynced = 0;
+      for (const u of users) {
+        if (!u || typeof u !== 'object' || !Number.isInteger(u.id) || u.id <= 0) continue;
+        const email = optStr(u.email, 120, 'user.email');
+        const name = optStr(u.name, 100, 'user.name') || email || `Karyawan HRIS ${u.id}`;
+        const dept = optStr(u.department, 80, 'user.department');
+        const pos = optStr(u.position, 80, 'user.position');
+        const resEmp = syncHrisUser({
+          id: u.id,
+          name,
+          email,
+          department: dept,
+          position: pos,
+          active: u.active !== false,
+          target_hours: u.target_hours ?? 8,
+        });
+        if (resEmp) usersSynced += 1;
+      }
+
+      return send(res, 200, { ok: true, branches_synced: branchesSynced, users_synced: usersSynced });
+    }
+
+    const mHrisEmp = /^\/api\/integration\/hris\/employees\/(\d+)(?:\/(token))?$/.exec(path);
+    if (mHrisEmp) {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const hrisUserId = Number(mHrisEmp[1]);
+      if (method === 'GET' && !mHrisEmp[2]) {
+        if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+        const emp = getEmployeeByHrisUser(hrisUserId);
+        if (!emp) return send(res, 404, { error: 'employee not found' });
+        const state = agentStates(offlineThresholdMin()).find(s => s.id === emp.id) || { state: 'none' };
+        return send(res, 200, { employee: { ...emp, agent: state } });
+      }
+      if (method === 'POST' && mHrisEmp[2] === 'token') {
+        const raw = await readRaw(req, 16 * 1024);
+        if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+        let emp = getEmployeeByHrisUser(hrisUserId);
+        if (!emp) return send(res, 404, { error: 'employee not found' });
+        emp = regenerateAgentToken(emp.id);
+        return send(res, 200, { employee: emp });
+      }
+    }
+
+    const mHrisBranchDev = /^\/api\/integration\/hris\/branches\/([A-Za-z0-9_-]{1,24})\/devices$/.exec(path);
+    if (mHrisBranchDev) {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const branchCode = mHrisBranchDev[1].toUpperCase();
+      if (method === 'GET') {
+        if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+        const devices = listDevicesByBranch(branchCode, { includeToken: true }).map(deviceView);
+        return send(res, 200, { branch_code: branchCode, devices });
+      }
+      if (method === 'POST') {
+        const raw = await readRaw(req, 16 * 1024);
+        if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+        const b = parseJsonObject(raw);
+        const label = optStr(b.label, 80, 'label');
+        if (!label) throw bad('Nama komputer wajib diisi');
+        const kioskUrl = b.kiosk_url ? validKioskUrl(b.kiosk_url) : null;
+        const dev = createDevice({ label, kiosk_url: kioskUrl, branch_code: branchCode, is_default: false });
+        return send(res, 201, { device: deviceView(dev) });
+      }
     }
 
     // ---------- HRIS KPI pull (signed GET: HMAC over `${ts}.${path?query}`) ----------
@@ -313,10 +422,76 @@ const handler = async (req, res) => {
       return send(res, 200, { range: { fromDate: q.fromDate, toDate: q.toDate }, employees });
     }
 
-    // ---------- Agent API (employee token or shared-computer token) ----------
+    // ---------- Agent & Portal shared helpers ----------
+    const submitTimesheetFor = async (emp, req) => {
+      const b = await readJson(req);
+      const start = b.period_start, end = b.period_end;
+      if (!isValidDate(start) || !isValidDate(end)) throw bad('Tanggal periode tidak valid.');
+      if (end < start) throw bad('Tanggal "Sampai" tidak boleh sebelum tanggal "Dari".');
+      if (daysBetween(start, end) > 62) throw bad('Periode terlalu panjang, maksimal 62 hari.');
+      const tz = safeTz(emp.timezone);
+      if (start > localDateOf(new Date(), tz)) throw bad('Periode tidak boleh dimulai di masa depan.');
+      if (typeof b.note === 'string' && b.note.length > 500) throw bad('Catatan maksimal 500 karakter.');
+      const note = optStr(b.note, 500, 'note');
+      if (hasOverlappingTimesheet(emp.id, start, end))
+        return send(res, 409, { error: FRIENDLY.OVERLAP_TIMESHEET });
+      const r = dateRangeUtc(start, end, tz);
+      const ts = createTimesheet(emp.id, {
+        period_start: start, period_end: end, note,
+        tracked_seconds: trackedSeconds(emp.id, r.from, r.to),
+      });
+      return send(res, 201, { ok: true, timesheet: ts });
+    };
+
+    // ---------- Portal (/me.html, HttpOnly cookie + CSRF) ----------
+    if (path === '/api/portal/login' && method === 'POST') {
+      const ip = clientIp(req);
+      if (rateLimitedAgent(ip)) return send(res, 429, { error: FRIENDLY.RATE_LIMITED });
+      const b = await readJson(req, 4096);
+      const result = portalLogin({ token: b.token, ip });
+      if (!result) return send(res, 401, { error: FRIENDLY.UNAUTHORIZED_PORTAL });
+      writeAuditLog({ actor: result.employee.name, actorRole: 'employee', action: 'portal_login', targetType: 'employee', targetId: result.employee.id });
+      return send(res, 200, {
+        ok: true, csrf_token: result.csrfToken,
+        employee: { name: result.employee.name, timezone: result.employee.timezone, target_hours: result.employee.target_hours ?? 8 },
+      }, { 'set-cookie': sessionCookieHeader(PORTAL_COOKIE, result.sid, req) });
+    }
+    if (path === '/api/portal/logout' && method === 'POST') {
+      const pSession = getSession(req, 'portal');
+      if (pSession && !verifyCsrf(req, pSession)) return send(res, 403, { error: FRIENDLY.FORBIDDEN_CSRF });
+      if (pSession) writeAuditLog({ actor: pSession.username, actorRole: 'employee', action: 'portal_logout', targetType: 'employee', targetId: pSession.employeeId });
+      logout(req, 'portal');
+      return send(res, 200, { ok: true }, { 'set-cookie': sessionCookieHeader(PORTAL_COOKIE, '', req, 0) });
+    }
+    if (path.startsWith('/api/portal/')) {
+      const pSession = getSession(req, 'portal');
+      if (!pSession) return send(res, 401, { error: FRIENDLY.UNAUTHORIZED_PORTAL });
+      if (method === 'POST' && !verifyCsrf(req, pSession))
+        return send(res, 403, { error: FRIENDLY.FORBIDDEN_CSRF });
+      if (path === '/api/portal/me' && method === 'GET') {
+        const q = rangeQuery(url);
+        return send(res, 200, {
+          csrf_token: pSession.csrfToken,
+          summary: employeeSummary(pSession.employeeId, q),
+          timeline: employeeTimeline(pSession.employeeId, q),
+        });
+      }
+      if (path === '/api/portal/timesheets' && method === 'GET')
+        return send(res, 200, { timesheets: listTimesheetsByEmployee(pSession.employeeId) });
+      if (path === '/api/portal/timesheets' && method === 'POST')
+        return await submitTimesheetFor(pSession.employee, req);
+      return send(res, 404, { error: FRIENDLY.NOT_FOUND });
+    }
+
+    // ---------- Agent API (HrgTracker.exe Bearer token + rate limit on invalid attempts) ----------
     if (path.startsWith('/api/agent/')) {
+      const ip = clientIp(req);
+      if (rateLimitedAgent(ip)) return send(res, 429, { error: FRIENDLY.RATE_LIMITED });
       const who = authAgent(req);
-      if (!who) return send(res, 401, { error: 'invalid agent token' });
+      if (!who) {
+        noteAgentFailure(ip);
+        return send(res, 401, { error: FRIENDLY.UNAUTHORIZED_PORTAL });
+      }
 
       if (who.device) {
         const device = who.device;
@@ -386,63 +561,62 @@ const handler = async (req, res) => {
         });
       }
 
-      if (path === '/api/agent/timesheets' && method === 'POST') {
-        const b = await readJson(req);
-        const start = b.period_start, end = b.period_end;
-        if (!isValidDate(start) || !isValidDate(end)) throw bad('Tanggal periode tidak valid.');
-        if (end < start) throw bad('Tanggal "Sampai" tidak boleh sebelum tanggal "Dari".');
-        if (daysBetween(start, end) > 62) throw bad('Periode terlalu panjang, maksimal 62 hari.');
-        const tz = safeTz(emp.timezone);
-        if (start > localDateOf(new Date(), tz)) throw bad('Periode tidak boleh dimulai di masa depan.');
-        if (typeof b.note === 'string' && b.note.length > 500) throw bad('Catatan maksimal 500 karakter.');
-        const note = optStr(b.note, 500, 'note');
-        if (hasOverlappingTimesheet(emp.id, start, end))
-          return send(res, 409, { error: 'Sudah ada timesheet (menunggu/disetujui) yang tumpang-tindih dengan periode ini.' });
-        const r = dateRangeUtc(start, end, tz);
-        const ts = createTimesheet(emp.id, {
-          period_start: start, period_end: end, note,
-          tracked_seconds: trackedSeconds(emp.id, r.from, r.to),
-        });
-        return send(res, 201, { ok: true, timesheet: ts });
-      }
+      if (path === '/api/agent/timesheets' && method === 'POST')
+        return await submitTimesheetFor(emp, req);
 
       if (path === '/api/agent/timesheets' && method === 'GET')
         return send(res, 200, { timesheets: listTimesheetsByEmployee(emp.id) });
 
-      return send(res, 404, { error: 'unknown agent route' });
+      return send(res, 404, { error: FRIENDLY.NOT_FOUND });
     }
 
-    // ---------- Dashboard auth ----------
+    // ---------- Dashboard auth (HttpOnly cookie + CSRF) ----------
     if (path === '/api/login' && method === 'POST') {
       const ip = clientIp(req);
       const b = await readJson(req, 4096);
       const username = typeof b.username === 'string' ? b.username.trim() : '';
-      if (rateLimited(ip, username)) return send(res, 429, { error: 'Terlalu banyak percobaan. Coba lagi dalam 10 menit.' });
+      if (rateLimited(ip, username)) return send(res, 429, { error: FRIENDLY.RATE_LIMITED });
       const result = login({ username, password: typeof b.password === 'string' ? b.password : '', ip });
-      if (!result) return send(res, 401, { error: 'Username atau password salah' });
-      return send(res, 200, { ...result, default_password: isUsingDefaultAdminPassword() });
+      if (!result) {
+        writeAuditLog({ actor: username || 'admin', actorRole: 'anonymous', action: 'login_failed', targetType: 'dashboard' });
+        return send(res, 401, { error: FRIENDLY.BAD_LOGIN });
+      }
+      writeAuditLog({ actor: result.username, actorRole: result.role, action: 'login_success', targetType: 'dashboard' });
+      return send(res, 200, {
+        ok: true, role: result.role, username: result.username,
+        csrf_token: result.csrfToken, default_password: isUsingDefaultAdminPassword(),
+      }, { 'set-cookie': sessionCookieHeader(DASHBOARD_COOKIE, result.sid, req) });
     }
 
     if (path === '/api/logout' && method === 'POST') {
-      logout(req);
-      return send(res, 200, { ok: true });
+      const session = getSession(req, 'dashboard');
+      if (session && !verifyCsrf(req, session)) return send(res, 403, { error: FRIENDLY.FORBIDDEN_CSRF });
+      if (session) writeAuditLog({ actor: session.username, actorRole: session.role, action: 'logout', targetType: 'dashboard' });
+      logout(req, 'dashboard');
+      return send(res, 200, { ok: true }, { 'set-cookie': sessionCookieHeader(DASHBOARD_COOKIE, '', req, 0) });
     }
 
-    // ---------- Admin API (admin or manager session) ----------
+    // ---------- Admin API (admin or manager cookie session + CSRF on mutations) ----------
     if (path.startsWith('/api/admin/')) {
       const session = hasRole(req, ['admin', 'manager']);
-      if (!session) return send(res, 401, { error: 'unauthorized' });
+      if (!session) return send(res, 401, { error: FRIENDLY.UNAUTHORIZED_DASHBOARD });
+      if (method !== 'GET' && method !== 'HEAD' && !verifyCsrf(req, session))
+        return send(res, 403, { error: FRIENDLY.FORBIDDEN_CSRF });
       const isAdmin = session.role === 'admin';
       const adminOnly =
         (path.startsWith('/api/admin/employees') && method !== 'GET') ||
         (path === '/api/admin/categories' && method === 'POST') ||
         (path === '/api/admin/settings' && method === 'POST') ||
         (path.startsWith('/api/admin/devices') && method !== 'GET') ||
+        path === '/api/admin/audit-logs' ||
         path.startsWith('/api/admin/users');
-      if (adminOnly && !isAdmin) return send(res, 403, { error: 'admin only' });
+      if (adminOnly && !isAdmin) return send(res, 403, { error: FRIENDLY.FORBIDDEN_ADMIN });
 
       if (path === '/api/admin/me' && method === 'GET')
-        return send(res, 200, { role: session.role, username: session.username });
+        return send(res, 200, { role: session.role, username: session.username, csrf_token: session.csrfToken, default_password: isAdmin && isUsingDefaultAdminPassword() });
+
+      if (path === '/api/admin/audit-logs' && method === 'GET')
+        return send(res, 200, { logs: listAuditLogs(100) });
 
       // ---- Users ----
       if (path === '/api/admin/users' && method === 'GET')
@@ -450,57 +624,80 @@ const handler = async (req, res) => {
       if (path === '/api/admin/users' && method === 'POST') {
         const b = await readJson(req, 4096);
         const username = typeof b.username === 'string' ? b.username.trim() : '';
-        if (!USERNAME_RE.test(username)) throw bad('username 3-32 karakter: huruf, angka, titik, _ atau -');
+        if (!USERNAME_RE.test(username)) throw bad('Username harus 3–32 karakter (huruf, angka, titik, _, atau -).');
         if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 128)
-          throw bad('password minimal 8 karakter');
+          throw bad('Kata sandi minimal 8 karakter.');
         const role = b.role === 'admin' ? 'admin' : 'manager';
         try {
-          return send(res, 201, { user: createUser({ username, password_hash: hashPassword(b.password), role }) });
+          const created = createUser({ username, password_hash: hashPassword(b.password), role });
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'user_create', targetType: 'user', targetId: created.id, detail: `${created.username} (${created.role})` });
+          return send(res, 201, { user: created });
         } catch (e) {
-          if (/UNIQUE/.test(String(e))) throw bad('username sudah dipakai');
+          if (/UNIQUE/.test(String(e))) throw bad('Username ini sudah dipakai. Pilih username lain.');
           throw e;
         }
       }
       const mUser = /^\/api\/admin\/users\/(\d+)$/.exec(path);
       if (mUser && method === 'DELETE') {
         const id = Number(mUser[1]);
-        if (session.userId === id) throw bad('Tidak bisa menghapus akun sendiri');
+        if (session.userId === id) throw bad('Akun yang sedang Anda pakai tidak bisa dihapus.');
         const ok = deleteUser(id);
         purgeUserSessions(id);
+        if (ok) writeAuditLog({ actor: session.username, actorRole: session.role, action: 'user_delete', targetType: 'user', targetId: id });
         return send(res, 200, { ok });
       }
 
-      // ---- KPI & employees ----
+      // ---- KPI & employees (server pagination + search) ----
       if (path === '/api/admin/kpi' && method === 'GET') {
         const q = rangeQuery(url);
+        const pq = pageQuery(url, { defaultLimit: 20, maxLimit: 100 });
+        const sort = url.searchParams.get('sort') || 'score_asc';
+        const qLow = pq.q.toLowerCase();
+        let all = withAgentState(allEmployeesSummary(q));
+        if (qLow) {
+          all = all.filter(r =>
+            String(r.employee.name || '').toLowerCase().includes(qLow) ||
+            String(r.employee.department || '').toLowerCase().includes(qLow) ||
+            String(r.employee.position || '').toLowerCase().includes(qLow));
+        }
+        if (sort === 'score_desc') all.sort((a, b) => b.kpi.score - a.kpi.score);
+        else if (sort === 'name_asc') all.sort((a, b) => a.employee.name.localeCompare(b.employee.name, 'id'));
+        else all.sort((a, b) => a.kpi.score - b.kpi.score);
+        const pagination = paginationMeta(all.length, pq.page, pq.limit);
+        const rows = all.slice((pagination.page - 1) * pagination.limit, pagination.page * pagination.limit);
         return send(res, 200, {
           ...q, threshold_min: offlineThresholdMin(),
-          employees: withAgentState(allEmployeesSummary(q)),
+          employees: rows, pagination,
         });
       }
 
-      if (path === '/api/admin/employees' && method === 'GET')
-        return send(res, 200, { employees: listEmployees({ includeToken: isAdmin }) });
+      if (path === '/api/admin/employees' && method === 'GET') {
+        const pq = pageQuery(url, { defaultLimit: 50, maxLimit: 100 });
+        const active = url.searchParams.get('active') || 'all';
+        const { rows, pagination } = queryEmployees({ includeToken: isAdmin, q: pq.q, active, page: pq.page, limit: pq.limit });
+        return send(res, 200, { employees: rows, pagination });
+      }
 
       if (path === '/api/admin/employees' && method === 'POST') {
         const b = await readJson(req, 8192);
         const name = optStr(b.name, 100, 'name');
-        if (!name) throw bad('Nama wajib diisi');
+        if (!name) throw bad('Nama lengkap karyawan wajib diisi.');
         const email = optStr(b.email, 120, 'email');
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('format email tidak valid');
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Alamat email belum lengkap. Contoh: budi@perusahaan.co.id.');
         const timezone = b.timezone == null || b.timezone === '' ? 'Asia/Jakarta' : b.timezone;
-        if (!isValidTimeZone(timezone)) throw bad('timezone tidak dikenal');
+        if (!isValidTimeZone(timezone)) throw bad('Pilih zona waktu kerja yang tersedia (WIB, WITA, WIT, atau UTC).');
         const target = b.target_hours == null || b.target_hours === '' ? 8 : Number(b.target_hours);
-        if (!Number.isFinite(target) || target < 1 || target > 24) throw bad('target jam harus 1-24');
+        if (!Number.isFinite(target) || target < 1 || target > 24) throw bad('Target jam kerja per hari harus antara 1 sampai 24 jam.');
         try {
           const emp = createEmployee({
             name, email, timezone, target_hours: target,
             department: optStr(b.department, 100, 'department'),
             position: optStr(b.position, 100, 'position'),
           });
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'employee_create', targetType: 'employee', targetId: emp.id, detail: emp.name });
           return send(res, 201, { employee: emp }); // includes agent_token (admin only route)
         } catch (e) {
-          if (/UNIQUE/.test(String(e))) throw bad('email sudah dipakai');
+          if (/UNIQUE/.test(String(e))) throw bad('Alamat email ini sudah dipakai karyawan lain.');
           throw e;
         }
       }
@@ -508,47 +705,67 @@ const handler = async (req, res) => {
       const mActive = /^\/api\/admin\/employees\/(\d+)\/active$/.exec(path);
       if (mActive && method === 'POST') {
         const b = await readJson(req, 1024);
-        if (!getEmployee(Number(mActive[1]))) return send(res, 404, { error: 'employee not found' });
-        return send(res, 200, { employee: setEmployeeActive(Number(mActive[1]), b.active === true) });
+        if (!getEmployee(Number(mActive[1]))) return send(res, 404, { error: FRIENDLY.NOT_FOUND });
+        const updated = setEmployeeActive(Number(mActive[1]), b.active === true);
+        writeAuditLog({ actor: session.username, actorRole: session.role, action: 'employee_active_change', targetType: 'employee', targetId: updated.id, detail: updated.active ? 'active' : 'inactive' });
+        return send(res, 200, { employee: updated });
       }
 
       const mRegen = /^\/api\/admin\/employees\/(\d+)\/regenerate-token$/.exec(path);
       if (mRegen && method === 'POST') {
-        if (!getEmployee(Number(mRegen[1]))) return send(res, 404, { error: 'employee not found' });
-        return send(res, 200, { employee: regenerateAgentToken(Number(mRegen[1])) });
+        if (!getEmployee(Number(mRegen[1]))) return send(res, 404, { error: FRIENDLY.NOT_FOUND });
+        const updated = regenerateAgentToken(Number(mRegen[1]));
+        writeAuditLog({ actor: session.username, actorRole: session.role, action: 'employee_token_rotate', targetType: 'employee', targetId: updated.id, detail: updated.name });
+        return send(res, 200, { employee: updated });
       }
 
       // ---- Shared computers ----
       if (path === '/api/admin/devices' && method === 'GET') {
-        const devices = listDevices({ includeToken: isAdmin }).map(deviceView);
-        return send(res, 200, { devices, hris_integration: Boolean(HRIS_SECRET) });
+        const pq = pageQuery(url, { defaultLimit: 20, maxLimit: 100 });
+        const active = url.searchParams.get('active') || 'all';
+        const { rows, pagination } = queryDevices({ includeToken: isAdmin, q: pq.q, active, page: pq.page, limit: pq.limit });
+        return send(res, 200, { devices: rows.map(deviceView), hris_integration: Boolean(HRIS_SECRET), pagination });
       }
       if (path === '/api/admin/devices' && method === 'POST') {
         const b = await readJson(req, 4096);
         const label = optStr(b.label, 80, 'label');
-        if (!label) throw bad('Nama komputer wajib diisi');
-        return send(res, 201, { device: deviceView(createDevice({ label, kiosk_url: validKioskUrl(b.kiosk_url) })) });
+        if (!label) throw bad('Nama komputer bersama wajib diisi.');
+        const branchCode = optStr(b.branch_code, 24, 'branch_code');
+        const dev = deviceView(createDevice({ label, kiosk_url: validKioskUrl(b.kiosk_url), branch_code: branchCode }));
+        writeAuditLog({ actor: session.username, actorRole: session.role, action: 'device_create', targetType: 'device', targetId: dev.id, detail: dev.label });
+        return send(res, 201, { device: dev });
       }
       const mDev = /^\/api\/admin\/devices\/(\d+)(?:\/(active|regenerate-token|release))?$/.exec(path);
       if (mDev && method === 'POST') {
         const id = Number(mDev[1]);
-        if (!getDevice(id)) return send(res, 404, { error: 'device not found' });
+        if (!getDevice(id)) return send(res, 404, { error: FRIENDLY.NOT_FOUND });
         const b = await readJson(req, 4096);
-        if (mDev[2] === 'active') return send(res, 200, { device: deviceView(setDeviceActive(id, b.active === true)) });
-        if (mDev[2] === 'regenerate-token') return send(res, 200, { device: deviceView(regenerateDeviceToken(id)) });
+        if (mDev[2] === 'active') {
+          const dev = deviceView(setDeviceActive(id, b.active === true));
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'device_active_change', targetType: 'device', targetId: id, detail: dev.active ? 'active' : 'inactive' });
+          return send(res, 200, { device: dev });
+        }
+        if (mDev[2] === 'regenerate-token') {
+          const dev = deviceView(regenerateDeviceToken(id));
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'device_token_rotate', targetType: 'device', targetId: id, detail: dev.label });
+          return send(res, 200, { device: dev });
+        }
         if (mDev[2] === 'release') {
           endDeviceSession(id, new Date().toISOString());
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'device_release', targetType: 'device', targetId: id });
           return send(res, 200, { device: deviceView(getDevice(id, { includeToken: true })) });
         }
         const label = optStr(b.label, 80, 'label');
-        if (!label) throw bad('Nama komputer wajib diisi');
-        return send(res, 200, { device: deviceView(updateDevice(id, { label, kiosk_url: validKioskUrl(b.kiosk_url) })) });
+        if (!label) throw bad('Nama komputer bersama wajib diisi.');
+        const dev = deviceView(updateDevice(id, { label, kiosk_url: validKioskUrl(b.kiosk_url) }));
+        writeAuditLog({ actor: session.username, actorRole: session.role, action: 'device_update', targetType: 'device', targetId: id, detail: dev.label });
+        return send(res, 200, { device: dev });
       }
 
       const mTimeline = /^\/api\/admin\/employees\/(\d+)\/timeline$/.exec(path);
       if (mTimeline && method === 'GET') {
         const id = Number(mTimeline[1]);
-        if (!getEmployee(id)) return send(res, 404, { error: 'employee not found' });
+        if (!getEmployee(id)) return send(res, 404, { error: FRIENDLY.NOT_FOUND });
         const q = rangeQuery(url);
         return send(res, 200, { summary: employeeSummary(id, q), timeline: employeeTimeline(id, q) });
       }
@@ -592,22 +809,28 @@ const handler = async (req, res) => {
         const b = await readJson(req, 4096);
         if (b.offline_threshold_min != null) {
           const n = Number(b.offline_threshold_min);
-          if (!Number.isInteger(n) || n < 1 || n > 1440) throw bad('batas offline harus 1..1440 menit');
+          if (!Number.isInteger(n) || n < 1 || n > 1440) throw bad('Batas offline harus diisi antara 1 sampai 1.440 menit.');
           setSetting('offline_threshold_min', n);
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'settings_update', targetType: 'setting', targetId: 'offline_threshold_min', detail: String(n) });
         }
         if (b.alert_webhook_url != null) {
           const u = String(b.alert_webhook_url).trim();
-          if (u && (!/^https?:\/\/[^\s]+$/i.test(u) || u.length > 500)) throw bad('webhook harus URL http(s)');
+          if (u && !(await isSafeWebhookUrl(u)))
+            throw bad('Alamat webhook harus berupa tautan internet publik yang valid (https://...), bukan alamat jaringan lokal.');
           setSetting('alert_webhook_url', u); // '' clears it
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'settings_update', targetType: 'setting', targetId: 'alert_webhook_url', detail: u ? 'configured' : 'cleared' });
         }
         return send(res, 200, { ok: true });
       }
 
       // ---- Timesheets ----
       if (path === '/api/admin/timesheets' && method === 'GET') {
-        const status = url.searchParams.get('status');
-        if (status && !['submitted', 'approved', 'rejected'].includes(status)) throw bad('invalid status');
-        return send(res, 200, { pending: pendingTimesheetCount(), timesheets: listTimesheets(status) });
+        const status = url.searchParams.get('status') || '';
+        if (status && !['submitted', 'approved', 'rejected'].includes(status))
+          throw bad(toFriendlyError('invalid status'));
+        const pq = pageQuery(url, { defaultLimit: 20, maxLimit: 100 });
+        const { rows, pagination } = queryTimesheets({ status, q: pq.q, page: pq.page, limit: pq.limit });
+        return send(res, 200, { pending: pendingTimesheetCount(), timesheets: rows, pagination });
       }
 
       const mReview = /^\/api\/admin\/timesheets\/(\d+)\/review$/.exec(path);
@@ -615,35 +838,44 @@ const handler = async (req, res) => {
         const b = await readJson(req, 4096);
         try {
           const ts = reviewTimesheet(Number(mReview[1]), b.decision, optStr(b.note, 500, 'note'));
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: `timesheet_${ts.status}`, targetType: 'timesheet', targetId: ts.id });
           return send(res, 200, { ok: true, timesheet: ts });
         } catch (e) {
           if (e instanceof HttpError) throw e;
-          throw bad(e.message);
+          throw bad(toFriendlyError(e.message));
         }
       }
 
       // ---- Categories ----
-      if (path === '/api/admin/categories' && method === 'GET')
-        return send(res, 200, { categories: listCategories(), observed: observedApps() });
+      if (path === '/api/admin/categories' && method === 'GET') {
+        const pq = pageQuery(url, { defaultLimit: 20, maxLimit: 100 });
+        const category = url.searchParams.get('category') || '';
+        const { rows, pagination } = queryObservedApps({ q: pq.q, category, page: pq.page, limit: pq.limit });
+        return send(res, 200, { categories: listCategories(), observed: rows, pagination });
+      }
 
       if (path === '/api/admin/categories' && method === 'POST') {
         const b = await readJson(req, 4096);
-        try { return send(res, 200, { ok: true, ...setCategory(b.app_name, b.category) }); }
-        catch (e) { throw bad(e.message); }
+        try {
+          const out = setCategory(b.app_name, b.category);
+          writeAuditLog({ actor: session.username, actorRole: session.role, action: 'category_update', targetType: 'app_category', targetId: out.app_name, detail: out.category });
+          return send(res, 200, { ok: true, ...out });
+        } catch (e) { throw bad(toFriendlyError(e.message)); }
       }
 
-      return send(res, 404, { error: 'unknown admin route' });
+      return send(res, 404, { error: FRIENDLY.NOT_FOUND });
     }
 
-    if (path.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+    if (path.startsWith('/api/')) return send(res, 404, { error: FRIENDLY.NOT_FOUND });
 
     // ---------- Static dashboard ----------
     if (method === 'GET' || method === 'HEAD') return serveStatic(res, path);
-    return send(res, 405, { error: 'method not allowed' });
+    return send(res, 405, { error: FRIENDLY.METHOD_NOT_ALLOWED });
   } catch (err) {
-    if (err instanceof HttpError) return send(res, err.status, { error: err.message });
-    console.error('Unhandled error:', err);
-    if (!res.headersSent) return send(res, 500, { error: 'internal server error' });
+    if (err instanceof HttpError) return send(res, err.status, { error: toFriendlyError(err.message) });
+    const reference_code = makeReferenceCode();
+    console.error(`[${reference_code}] Unhandled error:`, err);
+    if (!res.headersSent) return send(res, 500, { error: FRIENDLY.SERVER_ERROR, reference_code });
     res.end();
   }
 };

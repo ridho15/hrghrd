@@ -35,7 +35,7 @@ final class TimeTrackingNotifier
         return null;
     }
 
-    public function attendance(object $user, string $action, ?string $deviceCode, ?CarbonInterface $at = null): void
+    public function attendance(object $user, string $action, ?string $deviceCode, ?CarbonInterface $at = null, ?string $branchCode = null): void
     {
         $url = rtrim((string) config('services.time_tracking.url'), '/');
         $secret = (string) config('services.time_tracking.secret');
@@ -44,8 +44,10 @@ final class TimeTrackingNotifier
             return;
         }
 
-        // Absen masuk tanpa kode komputer tidak mengubah apa pun di Time Tracking.
-        if ($action === 'in' && ! $deviceCode) {
+        $normalizedBranch = $branchCode !== null && trim($branchCode) !== '' ? strtoupper(trim($branchCode)) : null;
+
+        // Absen masuk tanpa kode komputer maupun kode cabang tidak mengubah apa pun di Time Tracking.
+        if ($action === 'in' && ! $deviceCode && ! $normalizedBranch) {
             return;
         }
 
@@ -64,6 +66,7 @@ final class TimeTrackingNotifier
                 'name' => $user->name ?? null,
             ],
             'device_code' => $deviceCode,
+            'branch_code' => $normalizedBranch,
             'at' => $instant->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 

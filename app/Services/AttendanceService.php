@@ -128,9 +128,10 @@ final class AttendanceService
     public function act(object $user, int $shiftId, string $action, array $input, string $deviceToken, bool $requireChallenge = true): void
     {
         abort_unless(in_array($action, ['in', 'out'], true), 404);
+        $branchCode = null;
 
         try {
-            DB::transaction(function () use ($user, $shiftId, $action, $input, $deviceToken, $requireChallenge) {
+            DB::transaction(function () use ($user, $shiftId, $action, $input, $deviceToken, $requireChallenge, &$branchCode) {
                 $shift = Shift::where('id', $shiftId)->where('user_id', $user->id)->first();
                 $now = now('Asia/Jakarta');
 
@@ -157,6 +158,7 @@ final class AttendanceService
                 if (! $branch) {
                     $this->reject($user->id, $shiftId, $action, 'Cabang tidak ditemukan', [], $now);
                 }
+                $branchCode = $branch->code;
 
                 Period::writable($branch->id, $shift->start_at->toDateString());
 
@@ -351,8 +353,8 @@ final class AttendanceService
                 Audit::record('attendance', $attendance->id, $action === 'in' ? 'checkin' : 'checkout');
             });
 
-            // Setelah presensi tersimpan: beri tahu Time Tracking (komputer bersama).
-            app(TimeTrackingNotifier::class)->attendance($user, $action, $input['kiosk_device'] ?? null);
+            // Setelah presensi tersimpan: beri tahu Time Tracking (komputer bersama / default cabang).
+            app(TimeTrackingNotifier::class)->attendance($user, $action, $input['kiosk_device'] ?? null, null, $branchCode);
         } catch (ValidationException $e) {
             // Setelah rollback: beri tahu admin bila ditolak karena perangkat berbeda.
             if (str_starts_with((string) ($e->errors()['attendance'][0] ?? ''), 'Perangkat berbeda') && $user instanceof User && $user->device_hash) {

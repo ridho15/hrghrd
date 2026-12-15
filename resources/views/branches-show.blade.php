@@ -171,6 +171,76 @@
         :branchName="$branch->name"
     />
 
+    {{-- KONTEN BAGIAN 0: Komputer Bersama Cabang (Time Tracking) --}}
+    @if($trackerConfigured ?? false)
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Komputer Bersama Cabang (Time Tracking)</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Dibuat otomatis per cabang. Absen masuk QR tanpa kode komputer otomatis memakai komputer utama cabang ini.
+                    </p>
+                </div>
+                <form method="POST" action="{{ route('branches.devices.store', $branch->id) }}" class="flex items-center gap-2">
+                    @csrf
+                    <input type="text" name="label" required maxlength="80" placeholder="Tambah PC (mis. Kasir 2)"
+                        class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0">
+                        + Tambah PC
+                    </button>
+                </form>
+            </div>
+
+            <div class="divide-y divide-slate-100">
+                @forelse($branchDevices as $idx => $dev)
+                    @php
+                        $devCode = $dev['code'] ?? '';
+                        $kioskDeviceUrl = route('kiosk.qr', ['code' => $branch->code, 'device' => $devCode]);
+                    @endphp
+                    <div class="p-5 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-bold text-sm text-slate-900">{{ $dev['label'] ?? 'PC Cabang' }}</span>
+                                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px] font-bold">{{ $devCode }}</span>
+                                @if(! empty($dev['is_default']))
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                        Utama Cabang (Fallback Otomatis)
+                                    </span>
+                                @endif
+                            </div>
+                            <p class="text-xs text-slate-500 m-0">
+                                @if(! empty($dev['current_employee_name']))
+                                    Sedang dipakai: <strong class="text-emerald-700">{{ $dev['current_employee_name'] }}</strong>
+                                @else
+                                    Belum ada yang absen masuk di komputer ini.
+                                @endif
+                                · Server: <code class="text-[11px] text-slate-700">{{ $trackerServerUrl }}</code>
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a href="{{ $kioskDeviceUrl }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold">
+                                Buka QR PC
+                            </a>
+                            <button type="button" data-copy-text="{{ $kioskDeviceUrl }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer">
+                                Salin Link QR
+                            </button>
+                            @if(! empty($dev['device_token']))
+                                <button type="button" data-copy-text="{{ $dev['device_token'] }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                                    Salin Token PC
+                                </button>
+                            @endif
+                        </div>
+                    </div>
+                @empty
+                    <div class="p-6 text-center text-xs text-slate-400 italic">
+                        Belum ada komputer terdaftar atau server Time Tracking belum merespons.
+                    </div>
+                @endforelse
+            </div>
+        </div>
+    @endif
+
     {{-- KONTEN BAGIAN 1: Daftar Karyawan Cabang --}}
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

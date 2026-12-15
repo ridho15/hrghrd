@@ -30,6 +30,7 @@ use App\Services\AttendanceService;
 use App\Services\EmployeeImport;
 use App\Services\ShiftExchangeService;
 use App\Services\ShiftService;
+use App\Services\TimeTrackingSyncService;
 use App\Support\Access;
 use App\Support\Audit;
 use App\Support\Rules;
@@ -138,7 +139,7 @@ class AdminController extends Controller
         return view('branches-create');
     }
 
-    public function branchShow(int $id)
+    public function branchShow(int $id, TimeTrackingSyncService $sync)
     {
         $this->admin();
         $branch = Branch::withCount(['users', 'shifts'])
@@ -148,7 +149,31 @@ class AdminController extends Controller
             ])
             ->findOrFail($id);
 
-        return view('branches-show', compact('branch'));
+        $trackerConfigured = $sync->configured();
+        $trackerServerUrl = $sync->publicUrl();
+        $branchDevices = $trackerConfigured ? $sync->branchDevices($branch) : [];
+
+        return view('branches-show', compact('branch', 'trackerConfigured', 'trackerServerUrl', 'branchDevices'));
+    }
+
+    public function branchAddDevice(Request $request, int $id, TimeTrackingSyncService $sync)
+    {
+        $this->admin();
+        $branch = Branch::findOrFail($id);
+        $data = $request->validate([
+            'label' => ['required', 'string', 'max:80'],
+        ]);
+
+        if (! $sync->configured()) {
+            return back()->withErrors(['device' => 'Integrasi Time Tracking belum aktif di konfigurasi server.']);
+        }
+
+        $device = $sync->createBranchDevice($branch, $data['label']);
+        if ($device === null) {
+            return back()->withErrors(['device' => 'Tidak dapat menambahkan komputer ke Time Tracking saat ini. Coba lagi beberapa saat.']);
+        }
+
+        return back()->with('ok', "Komputer '{$device['label']}' berhasil ditambahkan untuk cabang {$branch->name}.");
     }
 
     public function branchEdit(int $id)
@@ -282,7 +307,7 @@ class AdminController extends Controller
         return view('people-create', compact('branches', 'positions'));
     }
 
-    public function personShow(int $id)
+    public function personShow(int $id, TimeTrackingSyncService $sync)
     {
         if (! Access::manager()) {
             abort_unless($id === auth()->id(), 403, 'Anda hanya dapat melihat profil diri sendiri.');
@@ -307,7 +332,51 @@ class AdminController extends Controller
             $person->load('warningLetters');
         }
 
-        return view('people-show', compact('person'));
+        $trackerConfigured = $sync->configured();
+        $trackerServerUrl = $sync->publicUrl();
+        $canViewTrackerToken = $trackerConfigured
+            && $sync->shouldSyncUser($person)
+            && (Access::admin() || $person->id === auth()->id());
+        $trackerEmployee = $canViewTrackerToken ? $sync->employeeTracker($person) : null;
+
+        return view('people-show', compact(
+            'person',
+            'trackerConfigured',
+            'trackerServerUrl',
+            'canViewTrackerToken',
+            'trackerEmployee'
+        ));
+    }
+
+    public function syncTimeTracking(TimeTrackingSyncService $sync)
+    {
+        $this->admin();
+        if (! $sync->configured()) {
+            return back()->withErrors(['sync' => 'Integrasi Time Tracking belum aktif di konfigurasi server.']);
+        }
+
+        $res = $sync->syncAll();
+        if (! $res['ok']) {
+            return back()->withErrors(['sync' => 'Server Time Tracking belum dapat dihubungi saat ini. Pastikan layanan aktif lalu coba lagi.']);
+        }
+
+        return back()->with('ok', "Sinkronisasi selesai: {$res['branches']} cabang dan {$res['users']} akun karyawan/manajer diperbarui di Time Tracking.");
+    }
+
+    public function personRegenerateTrackerToken(int $id, TimeTrackingSyncService $sync)
+    {
+        $this->admin();
+        $person = User::findOrFail($id);
+        if (! $sync->shouldSyncUser($person)) {
+            return back()->withErrors(['tracker' => 'Hanya akun Karyawan dan Manager yang memakai token Time Tracking.']);
+        }
+
+        $emp = $sync->regenerateEmployeeToken($person);
+        if ($emp === null) {
+            return back()->withErrors(['tracker' => 'Token desktop belum berhasil dibuat ulang. Pastikan server Time Tracking aktif lalu coba lagi.']);
+        }
+
+        return back()->with('ok', "Token desktop Time Tracking untuk {$person->name} berhasil diperbarui. Token lama tidak berlaku lagi.");
     }
 
     public function personEdit(int $id)

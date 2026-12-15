@@ -29,14 +29,23 @@ function startServer() {
 }
 
 async function call(method, path, { token, body, headers = {}, raw } = {}) {
+  const authHeaders = typeof token === 'object' && token
+    ? { cookie: token.cookie, 'x-csrf-token': token.csrf }
+    : (token ? { authorization: `Bearer ${token}` } : {});
   const res = await fetch(`http://127.0.0.1:${port}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    headers: { 'content-type': 'application/json', ...authHeaders, ...headers },
     body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
   let json; try { json = JSON.parse(text); } catch {}
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
+}
+
+async function loginSession(body) {
+  const r = await call('POST', '/api/login', { body });
+  const rawCookie = r.headers.get('set-cookie') || '';
+  return { cookie: rawCookie.split(';')[0], csrf: r.json.csrf_token };
 }
 
 function hris(event, { secret = SECRET, ts = Math.floor(Date.now() / 1000), ...payload } = {}) {
@@ -59,7 +68,7 @@ const fikri = { id: 102, email: 'fikri@hrg.test', name: 'Fikri' };
 
 before(async () => {
   srv = await startServer();
-  admin = (await call('POST', '/api/login', { body: { password: 'admin123' } })).json.token;
+  admin = await loginSession({ password: 'admin123' });
   pc = (await call('POST', '/api/admin/devices', { token: admin,
     body: { label: 'Kasir 1', kiosk_url: 'https://hris.example.test/kiosk/qr/JKT' } })).json.device;
   other = (await call('POST', '/api/admin/devices', { token: admin, body: { label: 'Gudang' } })).json.device;
@@ -159,7 +168,7 @@ test('device tokens cannot read personal data; managers cannot manage computers'
   assert.equal((await call('GET', '/api/agent/me', { token: pc.device_token })).status, 403);
   assert.equal((await call('POST', '/api/admin/users', { token: admin,
     body: { username: 'mgr1', password: 'Password123!', role: 'manager' } })).status, 201);
-  const mgr = (await call('POST', '/api/login', { body: { username: 'mgr1', password: 'Password123!' } })).json.token;
+  const mgr = await loginSession({ username: 'mgr1', password: 'Password123!' });
   const list = await call('GET', '/api/admin/devices', { token: mgr });
   assert.equal(list.status, 200);
   assert.equal(list.json.devices[0].device_token, undefined, 'managers never see device tokens');
@@ -230,4 +239,73 @@ test('clock skew up to 15s at check-in is tolerated and heartbeat includes targe
     body: { started_at: tooEarlyStart, ended_at: minutesAgo(9), active_seconds: 60, idle_seconds: 0, keystrokes: 1, mouse_moves: 1, foreground_app: 'excel' },
   });
   assert.equal(dropped.json.dropped, 'no_session');
+});
+
+test('HRIS sync auto-provisions branch default PC and users, with branch check-in fallback', async () => {
+  const signed = (method, path, bodyObj) => {
+    const ts = Math.floor(Date.now() / 1000);
+    const raw = bodyObj === undefined ? undefined : JSON.stringify(bodyObj);
+    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw ?? path}`).digest('hex');
+    return call(method, path, {
+      ...(raw !== undefined ? { raw } : {}),
+      headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
+    });
+  };
+
+  // Initial sync creates branch default PC + synced employee
+  const s1 = await signed('POST', '/api/integration/hris/sync', {
+    branches: [{ code: 'BDG99', name: 'Cabang Bandung', active: true, kiosk_url: 'http://localhost:8017/kiosk/qr/BDG99' }],
+    users: [{ id: 501, name: 'Tari Operasional', email: 'tari@hrg.test', department: 'Cabang Bandung', position: 'Kasir', active: true }],
+  });
+  assert.equal(s1.status, 200);
+  assert.equal(s1.json.branches_synced, 1);
+  assert.equal(s1.json.users_synced, 1);
+
+  const empBefore = await signed('GET', '/api/integration/hris/employees/501');
+  assert.equal(empBefore.status, 200);
+  assert.equal(empBefore.json.employee.name, 'Tari Operasional');
+  assert.ok(empBefore.json.employee.agent_token);
+
+  // Re-sync updates employee metadata without rotating personal agent_token
+  const s2 = await signed('POST', '/api/integration/hris/sync', {
+    branches: [{ code: 'BDG99', name: 'Cabang Bandung', active: true, kiosk_url: 'http://localhost:8017/kiosk/qr/BDG99' }],
+    users: [{ id: 501, name: 'Tari Senior', email: 'tari@hrg.test', department: 'Cabang Bandung', position: 'Supervisor', active: true }],
+  });
+  assert.equal(s2.status, 200);
+  const empAfter = await signed('GET', '/api/integration/hris/employees/501');
+  assert.equal(empAfter.json.employee.name, 'Tari Senior');
+  assert.equal(empAfter.json.employee.agent_token, empBefore.json.employee.agent_token);
+
+  // Branch devices list includes the auto-created default PC, and HRIS can add a 2nd PC
+  const devs1 = await signed('GET', '/api/integration/hris/branches/BDG99/devices');
+  assert.equal(devs1.status, 200);
+  assert.equal(devs1.json.devices.length, 1);
+  assert.equal(devs1.json.devices[0].is_default, 1);
+  const defaultDev = devs1.json.devices[0];
+
+  const added = await signed('POST', '/api/integration/hris/branches/BDG99/devices', {
+    label: 'Kasir 2 Bandung', kiosk_url: 'http://localhost:8017/kiosk/qr/BDG99',
+  });
+  assert.equal(added.status, 201);
+  assert.equal(added.json.device.is_default, 0);
+
+  // Check-in without device_code falls back to branch default shared computer
+  const fb = await hris('check_in', {
+    user: { id: 501, email: 'tari@hrg.test', name: 'Tari Senior' },
+    branch_code: 'BDG99',
+    at: minutesAgo(3),
+  });
+  assert.equal(fb.status, 200);
+  assert.equal(fb.json.device_code, defaultDev.code);
+  assert.equal(fb.json.fallback, true);
+
+  // Heartbeat on default branch PC reports Tari Senior is active
+  const hb = await call('POST', '/api/agent/heartbeat', { token: defaultDev.device_token, body: {} });
+  assert.equal(hb.status, 200);
+  assert.equal(hb.json.employee, 'Tari Senior');
+
+  // Token regeneration works via HRIS integration endpoint
+  const rot = await signed('POST', '/api/integration/hris/employees/501/token', {});
+  assert.equal(rot.status, 200);
+  assert.notEqual(rot.json.employee.agent_token, empBefore.json.employee.agent_token);
 });

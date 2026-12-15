@@ -34,6 +34,9 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   php artisan migrate --force
 fi
 
+# Sinkronkan cabang dan akun karyawan/manajer ke Time Tracking jika aktif
+php artisan time-tracking:sync --if-configured || true
+
 # Cache konfigurasi & rute untuk optimalisasi produksi
 if [ "$APP_ENV" = "production" ]; then
   echo "Melakukan caching konfigurasi dan view..."

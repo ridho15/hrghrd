@@ -28,6 +28,7 @@ services:
       SESSION_DRIVER: database
       QUEUE_CONNECTION: database
       TIME_TRACKING_URL: "${TIME_TRACKING_URL:-http://time_tracking:3000}"
+      TIME_TRACKING_PUBLIC_URL: "${TIME_TRACKING_PUBLIC_URL:-http://localhost:3017}"
       TIME_TRACKING_SECRET: "${TIME_TRACKING_SECRET:-}"
     depends_on:
       - mysql

@@ -1,13 +1,14 @@
-// Employee self-view: read-only, own data only (auth via the agent token).
+// Employee self-view: read-only, own data only (HttpOnly cookie session + CSRF).
 // All dynamic text goes through esc(); no inline handlers (strict CSP).
-const $ = (s, root = document) => root.querySelector(s);
-let TOKEN = sessionStorage.getItem('hrg_me_token') || null;
+import { $, esc } from './ui/dom.js';
+import { pushAlert, clearAlerts, withSubmitLock } from './ui/alert.js';
+
+let LOGGED_IN = false;
+let CSRF_TOKEN = null;
 const todayLocal = () => new Intl.DateTimeFormat('en-CA').format(new Date());
 let DAY = todayLocal();
 let TZ = 'UTC';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (n) => new Intl.NumberFormat('id-ID').format(Math.round(n || 0));
 const pct = (x) => `${Math.round(x || 0)}%`;
 const hm = (sec) => { sec = Math.round(sec || 0); return `${Math.floor(sec / 3600)}:${String(Math.floor(sec % 3600 / 60)).padStart(2, '0')}`; };
@@ -33,14 +34,33 @@ function appName(p) {
 const shortDate = (d, y) => new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', ...(y ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 const periodLabel = (a, b) => `${shortDate(a, a.slice(0, 4) !== b.slice(0, 4))} sampai ${shortDate(b, true)}`;
 
+const NET_ERR = 'Tidak bisa terhubung saat ini. Periksa koneksi jaringan Anda, lalu klik Coba lagi.';
+
+class ApiError extends Error {
+  constructor(message, referenceCode = null) {
+    super(message);
+    this.referenceCode = referenceCode;
+  }
+}
+
 async function call(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}`, ...(opts.headers || {}) },
-  }).catch(() => { throw new Error('Tidak bisa terhubung ke server. Periksa koneksi, lalu coba lagi.'); });
-  if (res.status === 401) { logout(); throw new Error('Token tidak valid, atau akun Anda dinonaktifkan. Hubungi admin HR.'); }
+    credentials: 'same-origin',
+    headers: {
+      'content-type': 'application/json',
+      ...(CSRF_TOKEN ? { 'x-csrf-token': CSRF_TOKEN } : {}),
+      ...(opts.headers || {}),
+    },
+  }).catch(() => { throw new ApiError(NET_ERR); });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Permintaan gagal (${res.status})`);
+  if (res.status === 401) {
+    logout(true);
+    const msg = data.error || 'Sesi berakhir atau token tidak aktif. Silakan masuk kembali.';
+    pushAlert({ key: 'auth:expired:portal', kind: 'warn', title: 'Sesi Anda sudah berakhir', message: msg });
+    throw new ApiError(msg);
+  }
+  if (!res.ok) throw new ApiError(data.error || 'Permintaan belum dapat diproses. Silakan coba lagi.', data.reference_code || null);
   return data;
 }
 
@@ -49,27 +69,49 @@ function showApp(show) {
   $('#login').classList.toggle('hidden', show);
   $('#session').classList.toggle('hidden', !show);
 }
-function logout() {
-  TOKEN = null;
-  sessionStorage.removeItem('hrg_me_token');
+function logout(localOnly = false) {
+  if (LOGGED_IN && !localOnly) {
+    fetch('/api/portal/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { ...(CSRF_TOKEN ? { 'x-csrf-token': CSRF_TOKEN } : {}) },
+    }).catch(() => {});
+    clearAlerts();
+  }
+  LOGGED_IN = false;
+  CSRF_TOKEN = null;
   showApp(false);
   $('#page-sub').textContent = 'Lihat waktu kerja Anda sendiri dan kirim timesheet.';
 }
-$('#logout').addEventListener('click', logout);
+$('#logout').addEventListener('click', () => logout());
 
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('#login-error').textContent = '';
-  TOKEN = $('#token').value.trim();
+  const token = $('#token').value.trim();
   const btn = $('button[type=submit]', e.currentTarget);
-  btn.disabled = true;
-  try {
-    await render(true);
-    sessionStorage.setItem('hrg_me_token', TOKEN);
-    $('#token').value = '';
-    showApp(true);
-  } catch (err) { $('#login-error').textContent = err.message; TOKEN = null; }
-  finally { btn.disabled = false; }
+  await withSubmitLock(btn, async () => {
+    try {
+      const res = await fetch('/api/portal/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token }),
+      }).catch(() => { throw new ApiError(NET_ERR); });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new ApiError(data.error || 'Token tidak cocok atau akun sedang dinonaktifkan.', data.reference_code || null);
+      LOGGED_IN = true;
+      CSRF_TOKEN = data.csrf_token;
+      $('#token').value = '';
+      clearAlerts();
+      showApp(true);
+      await render(true);
+    } catch (err) {
+      $('#login-error').textContent = err.message;
+      LOGGED_IN = false;
+      CSRF_TOKEN = null;
+    }
+  });
 });
 $('#day').value = DAY;
 $('#day').max = DAY;
@@ -126,7 +168,9 @@ async function render(throwErrors = false) {
   if (!throwErrors) view.innerHTML = '<p class="state" role="status">Memuat data Anda…</p>';
   try {
     // The server interprets fromDate/toDate in this employee's own timezone.
-    const { summary: s, timeline } = await call(`/api/agent/me?fromDate=${DAY}&toDate=${DAY}`);
+    const { csrf_token, summary: s, timeline } = await call(`/api/portal/me?fromDate=${DAY}&toDate=${DAY}`);
+    LOGGED_IN = true;
+    if (csrf_token) CSRF_TOKEN = csrf_token;
     TZ = safeTz(s.employee.timezone);
     $('#session-user').textContent = s.employee.name;
     $('#page-sub').textContent = `${s.employee.name}, ${dayLabel(DAY)}`;
@@ -175,7 +219,7 @@ async function render(throwErrors = false) {
 async function renderTimesheets() {
   const el = $('#ts-section');
   if (!el) return;
-  const { timesheets } = await call('/api/agent/timesheets');
+  const { timesheets } = await call('/api/portal/timesheets');
   const today = todayLocal();
   const rows = timesheets.length ? `<ul class="list">${timesheets.map(t => {
     const [label, cls] = TS_STATUS[t.status] || [t.status, 'status-none'];
@@ -183,7 +227,7 @@ async function renderTimesheets() {
         <div class="row-main"><p class="row-title num">${esc(periodLabel(t.period_start, t.period_end))}</p>
           <p class="row-sub num">${hm(t.tracked_seconds)} jam tercatat</p></div>
         <span class="status ${cls}">${esc(label)}</span>
-      </div>${t.reviewer_note ? `<p class="note">Catatan reviewer: ${esc(t.reviewer_note)}</p>` : ''}</li>`;
+      </div>${t.reviewer_note ? `<p class="note">Catatan peninjau: ${esc(t.reviewer_note)}</p>` : ''}</li>`;
   }).join('')}</ul>`
     : `<div class="state"><b>Belum ada timesheet.</b>Kirim timesheet pertama Anda lewat formulir di atas.</div>`;
 
@@ -207,16 +251,23 @@ async function renderTimesheets() {
   $('#ts-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = $('button[type=submit]', ev.currentTarget), msg = $('#ts-msg');
-    btn.disabled = true;
-    try {
-      await call('/api/agent/timesheets', {
-        method: 'POST',
-        body: JSON.stringify({ period_start: $('#ts-from').value, period_end: $('#ts-to').value, note: $('#ts-note').value.trim() }),
-      });
-      await renderTimesheets();
-      const m = $('#ts-msg'); m.textContent = 'Timesheet terkirim dan menunggu keputusan atasan.'; m.className = 'form-msg is-ok';
-    } catch (e) { msg.textContent = e.message; msg.className = 'form-msg is-error'; btn.disabled = false; }
+    await withSubmitLock(btn, async () => {
+      try {
+        await call('/api/portal/timesheets', {
+          method: 'POST',
+          body: JSON.stringify({ period_start: $('#ts-from').value, period_end: $('#ts-to').value, note: $('#ts-note').value.trim() }),
+        });
+        await renderTimesheets();
+        const m = $('#ts-msg');
+        if (m) { m.textContent = 'Timesheet terkirim dan menunggu keputusan atasan.'; m.className = 'form-msg is-ok'; }
+        pushAlert({ key: 'ok:ts:submit', kind: 'ok', message: 'Timesheet terkirim dan sedang menunggu keputusan atasan.' });
+      } catch (e) {
+        msg.textContent = e.message;
+        msg.className = 'form-msg is-error';
+        pushAlert({ key: `err:ts:submit:${e.message}`, kind: 'danger', message: e.message, referenceCode: e.referenceCode });
+      }
+    });
   });
 }
 
-if (TOKEN) { showApp(true); render(); } else { showApp(false); }
+render(true).then(() => showApp(true)).catch(() => { LOGGED_IN = false; CSRF_TOKEN = null; showApp(false); });
