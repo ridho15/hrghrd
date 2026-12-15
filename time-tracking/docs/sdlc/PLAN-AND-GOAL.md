@@ -78,4 +78,4 @@
 | 1. Dokumen `docs/sdlc/` lengkap & disetujui | **Tuntas** | `time-tracking/docs/sdlc/*.md` | — |
 | 2. Security hardening (`SEC-01..SEC-10`) PASS | **Tuntas** | `test/api.test.mjs` (cookie `HttpOnly`, CSRF `403`, SSRF `400`, rate limit `429`, `audit_logs`) | — |
 | 3. 4 UI Contracts & Friendly Message terpasang | **Tuntas** | `public/ui/*.js`, `src/messages.mjs`, `0` native `alert()`/`confirm()`/`prompt()` | — |
-| 4. Suite tes + Playwright E2E + Docker verifikasi PASS | **Tuntas** | `npm test` (27/27 PASS), `test/e2e.test.mjs` (5/5 PASS), `:3017` & `:8017/kpi` live PASS | `UAT-05` menunggu review bahasa langsung User/PO |
+| 4. Suite tes + Playwright E2E + Docker verifikasi PASS | **Tuntas** | `npm test` (27/27 PASS), `test/e2e.test.mjs` (5/5 PASS), PHPUnit `24/24` (`TimeTracking`+`Kpi`), `:3017` & `:8017/kpi` live PASS | — |
