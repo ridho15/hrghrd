@@ -49,7 +49,7 @@ const SECURITY_HEADERS = {
   'cross-origin-opener-policy': 'same-origin',
   // No inline scripts anywhere: injected markup can't execute even if it slips through.
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    + "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+    + "img-src 'self' data:; media-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
     + "form-action 'self'; frame-ancestors 'self'",
 };
 
@@ -223,6 +223,11 @@ const hms = (sec) => {
 
 // ---- Static files ----
 async function serveStatic(res, urlPath) {
+  if (urlPath === '/favicon.ico') {
+    res.writeHead(204, { 'cache-control': 'public, max-age=86400', ...SECURITY_HEADERS });
+    res.end();
+    return;
+  }
   const rel = urlPath === '/' ? '/index.html' : urlPath;
   if (rel.includes('\0')) return send(res, 400, { error: 'bad path' });
   const full = normalize(join(PUBLIC_DIR, rel));

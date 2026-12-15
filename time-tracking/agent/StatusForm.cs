@@ -32,16 +32,15 @@ public sealed class StatusForm : Form
     private readonly Label _state = MakeLabel(10f, FontStyle.Bold, Ink);
     private readonly Label _work = MakeLabel(30f, FontStyle.Bold, Ink);
     private readonly Panel _rule = new() { BackColor = Track, Height = 6 };
-    private readonly Panel _ruleFill = new() { BackColor = BrandBar, Height = 6, Width = 0 };
+    private readonly Panel _ruleFill = new() { BackColor = BrandBar, Dock = DockStyle.Left, Width = 0 };
     private readonly Label _ruleCaption = MakeLabel(9f, FontStyle.Regular, Muted);
     private readonly Label _activity = MakeLabel(14f, FontStyle.Bold, Ink);
     private readonly Label _keys = MakeLabel(14f, FontStyle.Bold, Ink);
     private readonly Label _mouse = MakeLabel(14f, FontStyle.Bold, Ink);
     private readonly Label _footer = MakeLabel(8.5f, FontStyle.Regular, Muted);
     private readonly System.Windows.Forms.Timer _ui = new() { Interval = 1000 };
+    private double _lastShare;
 
-    private const int Pad = 16;
-    private const int Width_ = 340;
     private const double DefaultTargetHours = 8;
 
     public StatusForm(ActivityTracker tracker, OfflineQueue queue, Config cfg, ApiClient api, Func<HeartbeatInfo?> identity)
@@ -52,84 +51,144 @@ public sealed class StatusForm : Form
         _api = api;
         _identity = identity;
 
+        SuspendLayout();
+
         Text = "HRG Tracker";
         StartPosition = FormStartPosition.CenterScreen;
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(Width_, 426);
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
+        MinimizeBox = true;
+        AutoScroll = true;
         BackColor = Bg;
         Font = new Font("Segoe UI", 9f);
 
-        int y = 12;
-        // Who this computer is recording for (shared computers); empty on a personal one.
-        _who.Location = new Point(Pad, y);
-        _who.MaximumSize = new Size(Width_ - 2 * Pad, 0);
-        Controls.Add(_who);
-        y += 26;
-        _state.Location = new Point(Pad, y);
-        Controls.Add(_state);
-        y += 30;
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(16, 12, 16, 16),
+            BackColor = Bg,
+        };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+        // Who this computer is recording for (shared computers); "Komputer pribadi" otherwise.
+        _who.Dock = DockStyle.Fill;
+        _who.Margin = new Padding(0, 0, 0, 2);
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(_who, 0, 0);
+
+        _state.Dock = DockStyle.Fill;
+        _state.Margin = new Padding(0, 0, 0, 12);
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(_state, 0, 1);
 
         // Focal surface: working time today, with the time rule beneath it.
-        var focus = Surface(y, 120);
-        focus.Controls.Add(Caption("Waktu kerja hari ini", 12, 10));
-        _work.Location = new Point(10, 28);
-        focus.Controls.Add(_work);
-        _rule.Location = new Point(12, 82);
-        _rule.Width = Width_ - 2 * Pad - 24;
+        var focus = new CardTable { Margin = new Padding(0, 0, 0, 12), Padding = new Padding(14, 10, 14, 12) };
+        focus.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+
+        var workCaption = Caption("Waktu kerja hari ini", new Padding(0, 0, 0, 2));
+        focus.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        focus.Controls.Add(workCaption, 0, 0);
+
+        _work.Dock = DockStyle.Fill;
+        _work.Margin = new Padding(0, 0, 0, 6);
+        focus.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        focus.Controls.Add(_work, 0, 1);
+
+        _rule.Dock = DockStyle.Top;
+        _rule.Margin = new Padding(0, 2, 0, 6);
         _rule.Controls.Add(_ruleFill);
-        focus.Controls.Add(_rule);
-        _ruleCaption.Location = new Point(10, 94);
-        focus.Controls.Add(_ruleCaption);
-        Controls.Add(focus);
-        y += 132;
+        _rule.Resize += (_, _) => UpdateRuleFill();
+        focus.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        focus.Controls.Add(_rule, 0, 2);
 
-        // Secondary figures in one row, plain ink.
-        var row = Surface(y, 70);
-        int col = (Width_ - 2 * Pad) / 3;
+        _ruleCaption.Dock = DockStyle.Fill;
+        _ruleCaption.Margin = new Padding(0);
+        focus.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        focus.Controls.Add(_ruleCaption, 0, 3);
+
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(focus, 0, 2);
+
+        // Secondary figures in three equal percentage columns so High-DPI never causes overlap.
+        var row = new CardTable { ColumnCount = 3, Margin = new Padding(0, 0, 0, 12), Padding = new Padding(10, 10, 10, 10) };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34f));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         AddMetric(row, "Waktu aktif", _activity, 0);
-        AddMetric(row, "Ketikan", _keys, col);
-        AddMetric(row, "Gerakan mouse", _mouse, col * 2);
-        Controls.Add(row);
-        y += 82;
+        AddMetric(row, "Ketikan", _keys, 1);
+        AddMetric(row, "Gerakan mouse", _mouse, 2);
 
-        _footer.Location = new Point(Pad, y);
-        _footer.MaximumSize = new Size(Width_ - 2 * Pad, 0);
-        Controls.Add(_footer);
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(row, 0, 3);
+
+        _footer.Dock = DockStyle.Fill;
+        _footer.Margin = new Padding(0);
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(_footer, 0, 4);
+
+        Controls.Add(root);
+
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(440, 460);
+        MinimumSize = new Size(380, 380);
+        ResumeLayout(false);
+        PerformLayout();
 
         _ui.Tick += (_, _) => RefreshValues();
         _ui.Start();
         RefreshValues();
     }
 
+    private sealed class CardTable : TableLayoutPanel
+    {
+        public CardTable()
+        {
+            Dock = DockStyle.Top;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            ColumnCount = 1;
+            BackColor = Color.White;
+            DoubleBuffered = true;
+            Resize += (_, _) => Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using var pen = new Pen(Line);
+            e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        }
+    }
+
     private static Label MakeLabel(float size, FontStyle style, Color color) =>
         new() { AutoSize = true, Font = new Font("Segoe UI", size, style), ForeColor = color, BackColor = Color.Transparent };
 
-    private static Label Caption(string text, int x, int y)
+    private static Label Caption(string text, Padding margin)
     {
         var l = MakeLabel(9f, FontStyle.Regular, Muted);
         l.Text = text;
-        l.Location = new Point(x, y);
+        l.Dock = DockStyle.Fill;
+        l.Margin = margin;
         return l;
     }
 
-    private Panel Surface(int y, int height)
+    private static void AddMetric(TableLayoutPanel parent, string title, Label value, int column)
     {
-        var p = new Panel { Location = new Point(Pad, y), Size = new Size(Width_ - 2 * Pad, height), BackColor = Color.White };
-        p.Paint += (_, e) =>
-        {
-            using var pen = new Pen(Line);
-            e.Graphics.DrawRectangle(pen, 0, 0, p.Width - 1, p.Height - 1);
-        };
-        return p;
+        parent.Controls.Add(Caption(title, new Padding(4, 0, 4, 4)), column, 0);
+        value.Dock = DockStyle.Fill;
+        value.Margin = new Padding(4, 0, 4, 0);
+        parent.Controls.Add(value, column, 1);
     }
 
-    private static void AddMetric(Panel parent, string title, Label value, int x)
+    private void UpdateRuleFill()
     {
-        parent.Controls.Add(Caption(title, x + 12, 10));
-        value.Location = new Point(x + 10, 30);
-        parent.Controls.Add(value);
+        _ruleFill.Width = (int)Math.Round(_rule.ClientSize.Width * _lastShare);
     }
 
     private void RefreshValues()
@@ -140,8 +199,9 @@ public sealed class StatusForm : Form
         _work.Text = $"{(int)t.TotalHours}:{t.Minutes:00} jam";
         var info = _identity();
         double targetHours = info?.TargetHours ?? DefaultTargetHours;
-        double share = Math.Min(1.0, work / (targetHours * 3600));
-        _ruleFill.Width = (int)(_rule.Width * share);
+        double share = targetHours > 0 ? Math.Min(1.0, work / (targetHours * 3600)) : 0;
+        _lastShare = share;
+        UpdateRuleFill();
         _ruleCaption.Text = $"{share * 100:0}% dari {targetHours:0} jam";
         _activity.Text = work > 0 ? $"{active * 100.0 / work:0}%" : "0%";
         _keys.Text = _tracker.TodayKeystrokes.ToString("N0");
