@@ -54,7 +54,7 @@
                     <label for="kiosk-branch-select" class="sr-only">Pilih Cabang</label>
                     <select
                         id="kiosk-branch-select"
-                        onchange="if(this.value) window.location.href = '{{ route('kiosk.qr') }}/' + this.value;"
+                        onchange="if(this.value) window.location.href = '{{ route('kiosk.qr') }}/' + this.value{{ $device ? " + '?device=" . $device . "'" : '' }};"
                         class="pl-3.5 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 shadow-2xs hover:border-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer transition-colors"
                         title="Ganti Cabang Tampilan"
                     >
@@ -89,7 +89,7 @@
                 <div
                     id="kiosk-qr-box"
                     class="qr-display flex flex-col items-center justify-center gap-4"
-                    data-qr-url="{{ route('kiosk.qr.code', $branch->code) }}"
+                    data-qr-url="{{ route('kiosk.qr.code', array_filter(['code' => $branch->code, 'device' => $device])) }}"
                 >
                     {{-- QR Canvas Frame --}}
                     <div class="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-2xs inline-block">
@@ -124,6 +124,11 @@
                 {{-- Guidance Footer --}}
                 <div class="pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
                     <p class="m-0 font-medium text-slate-600">Pindai QR menggunakan kamera aplikasi HR Group atau ketik 8 digit angka manual di atas.</p>
+                    @if($device)
+                        <p class="m-0 mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-left font-medium" role="note">
+                            Komputer ini memakai HRG Tracker (kode {{ $device }}). Setelah Anda absen masuk dengan memindai QR ini, aktivitas komputer ini (waktu aktif, jumlah ketikan dan gerakan mouse, nama aplikasi) tercatat atas nama Anda sampai Anda absen pulang atau orang lain absen di komputer ini. Isi ketikan dan layar tidak direkam. Kode 8 digit manual tidak menandai komputer.
+                        </p>
+                    @endif
                     <p class="m-0 text-slate-400 text-[11px]">Radius toleransi GPS dan verifikasi perangkat terdaftar tetap diproses oleh sistem.</p>
                 </div>
             </div>

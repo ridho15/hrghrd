@@ -18,12 +18,18 @@ final class Rules
         'overtime_rounding_mode' => 'floor', // 'floor', 'round', 'ceil'
         'min_work_duration_minutes' => '30',
         'leave_notice_days' => '7',
-        'sick_paid_days_per_case' => '2', 'daily_divisor' => 'calendar',
+        'sick_paid_days_per_case' => '2',
+        'sick_without_certificate_paid_days' => '0', // Sakit tanpa surat dokter: 0 = dihitung Alfa
+        'daily_divisor' => 'calendar',
         'payroll_cutoff_day' => '20', // Periode 21 s.d. 20 bulan berikutnya; 0 = bulan kalender
         'hourly_divisor' => '24',
         'office_start_time' => '09:00',
         'office_end_time' => '18:00',
         'office_work_days' => '1,2,3,4,5',
+        'missing_checkout_action' => 'flag', // 'flag' (beri tahu admin) atau 'close_at_shift_end'
+        'shift_max_hours' => '12', // Batas durasi satu shift; lebih dari ini ditolak sebagai salah input
+        'training_allowance_default' => '150000', // Uang training flat bila tidak diisi per karyawan
+        'training_allowance_basis' => 'per_period', // 'per_period' (flat per periode) atau 'per_day' (x hari masuk)
     ];
 
     public static function get(string $key): string
@@ -37,6 +43,16 @@ final class Rules
     {
         if ($minutes <= self::int('late_grace_minutes')) return 0;
         return (int) ceil(($minutes - self::int('late_grace_minutes')) / max(1, self::int('late_unit_minutes')));
+    }
+
+    public static function overtimeMinutes(int $extraMinutes): int
+    {
+        $threshold = max(0, self::int('overtime_threshold_minutes'));
+        if ($extraMinutes <= 0 || $extraMinutes < $threshold) {
+            return 0;
+        }
+
+        return min(max(0, self::int('overtime_max_daily_minutes')), $extraMinutes);
     }
 
     public static function overtimeUnits(int $minutes): int

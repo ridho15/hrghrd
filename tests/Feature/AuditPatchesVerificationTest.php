@@ -256,6 +256,9 @@ class AuditPatchesVerificationTest extends TestCase
             ]);
         }
 
+        // Batas 0 = tanpa batas (sesuai UU). Kebijakan HRD default 2 hari kerja diuji di
+        // SickLeaveAndLeaveRevisionTest.
+        \Illuminate\Support\Facades\DB::table('settings')->updateOrInsert(['key' => 'sick_paid_days_per_case'], ['value' => '0']);
         $service = new LeaveService();
         $service->review($leave, $manager, $dates, [], 'Surat keterangan dokter dari RS terverifikasi valid.');
 

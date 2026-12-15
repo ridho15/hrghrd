@@ -1,0 +1,233 @@
+// Shared office computers: the employee is whoever checked in on the HRIS by
+// scanning that computer's kiosk QR. Zero dependencies: node --test.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TMP = mkdtempSync(join(tmpdir(), 'hrghrd-shared-'));
+const SECRET = 'test-hris-secret';
+const port = 5000 + Math.floor(Math.random() * 800);
+let srv, admin, pc, other;
+
+function startServer() {
+  return new Promise((ok, fail) => {
+    const child = spawn(process.execPath, ['--no-warnings', 'src/server.mjs'], {
+      cwd: ROOT,
+      env: { ...process.env, DB_PATH: join(TMP, 't.db'), PORT: String(port), HRIS_WEBHOOK_SECRET: SECRET },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const t = setTimeout(() => fail(new Error('server did not start')), 10000);
+    child.stdout.on('data', d => { if (String(d).includes('server on')) { clearTimeout(t); ok(child); } });
+    child.on('exit', c => { clearTimeout(t); fail(new Error('server exited ' + c)); });
+  });
+}
+
+async function call(method, path, { token, body, headers = {}, raw } = {}) {
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
+    body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json; try { json = JSON.parse(text); } catch {}
+  return { status: res.status, json };
+}
+
+function hris(event, { secret = SECRET, ts = Math.floor(Date.now() / 1000), ...payload } = {}) {
+  const raw = JSON.stringify({ event, ...payload });
+  const sig = createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');
+  return call('POST', '/api/integration/hris/attendance', {
+    raw, headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
+  });
+}
+
+const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
+const interval = (startMin, endMin, extra = {}) => ({
+  started_at: minutesAgo(startMin), ended_at: minutesAgo(endMin),
+  active_seconds: (startMin - endMin) * 60, idle_seconds: 0, keystrokes: 10, mouse_moves: 20,
+  foreground_app: 'excel', hostname: 'KASIR-01', ...extra,
+});
+
+const vanessa = { id: 101, email: 'vanessa@hrg.test', name: 'Vanessa' };
+const fikri = { id: 102, email: 'fikri@hrg.test', name: 'Fikri' };
+
+before(async () => {
+  srv = await startServer();
+  admin = (await call('POST', '/api/login', { body: { password: 'admin123' } })).json.token;
+  pc = (await call('POST', '/api/admin/devices', { token: admin,
+    body: { label: 'Kasir 1', kiosk_url: 'https://hris.example.test/kiosk/qr/JKT' } })).json.device;
+  other = (await call('POST', '/api/admin/devices', { token: admin, body: { label: 'Gudang' } })).json.device;
+});
+after(async () => {
+  await new Promise(r => { srv.on('exit', r); srv.kill('SIGTERM'); });
+  rmSync(TMP, { recursive: true, force: true });
+});
+
+test('admin creates a shared computer with a public code, a secret token and a kiosk link', async () => {
+  assert.match(pc.code, /^[A-Z2-9]{8}$/);
+  assert.match(pc.device_token, /^dev_[0-9a-f]{48}$/);
+  assert.equal(pc.kiosk_open_url, `https://hris.example.test/kiosk/qr/JKT?device=${pc.code}`);
+  const list = await call('GET', '/api/admin/devices', { token: admin });
+  assert.equal(list.json.hris_integration, true);
+  assert.equal(list.json.devices.length, 2);
+});
+
+test('nobody checked in: heartbeat says so and activity is not stored', async () => {
+  const hb = await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: { hostname: 'KASIR-01' } });
+  assert.equal(hb.status, 200);
+  assert.equal(hb.json.mode, 'device');
+  assert.equal(hb.json.employee, null);
+  assert.equal(hb.json.kiosk_url, pc.kiosk_open_url);
+  const r = await call('POST', '/api/agent/activity', { token: pc.device_token, body: interval(200, 190) });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.dropped, 'no_session');
+});
+
+test('webhook rejects bad signatures, stale timestamps and unknown events', async () => {
+  assert.equal((await hris('check_in', { secret: 'wrong', user: vanessa, device_code: pc.code })).status, 401);
+  assert.equal((await hris('check_in', { ts: Math.floor(Date.now() / 1000) - 3600, user: vanessa, device_code: pc.code })).status, 401);
+  assert.equal((await hris('lunch', { user: vanessa })).status, 400);
+  const unsigned = await call('POST', '/api/integration/hris/attendance', { body: { event: 'check_in', user: vanessa } });
+  assert.equal(unsigned.status, 401);
+});
+
+test('check-in by scanning this computer QR makes it Vanessa, then Fikri takes over', async () => {
+  const a = await hris('check_in', { user: vanessa, device_code: pc.code, at: minutesAgo(120) });
+  assert.equal(a.status, 200);
+  assert.equal(a.json.changed, true);
+  const again = await hris('check_in', { user: vanessa, device_code: pc.code, at: minutesAgo(119) });
+  assert.equal(again.json.changed, false, 'repeated event is idempotent');
+
+  let hb = await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: { hostname: 'KASIR-01' } });
+  assert.equal(hb.json.employee, 'Vanessa');
+
+  const v1 = await call('POST', '/api/agent/activity', { token: pc.device_token, body: interval(100, 90) });
+  assert.equal(v1.status, 201);
+
+  await hris('check_in', { user: fikri, device_code: pc.code, at: minutesAgo(60) });
+  hb = await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: { hostname: 'KASIR-01' } });
+  assert.equal(hb.json.employee, 'Fikri');
+
+  // Delivered late from the offline queue: still attributed by when it happened.
+  const lateVanessa = await call('POST', '/api/agent/activity', { token: pc.device_token, body: interval(80, 70) });
+  const fikriNow = await call('POST', '/api/agent/activity', { token: pc.device_token, body: interval(30, 20) });
+  assert.equal(lateVanessa.status, 201);
+  assert.equal(fikriNow.status, 201);
+
+  const emps = (await call('GET', '/api/admin/employees', { token: admin })).json.employees;
+  const v = emps.find(e => e.hris_user_id === vanessa.id);
+  const f = emps.find(e => e.hris_user_id === fikri.id);
+  assert.ok(v && f, 'employees are created from HRIS users');
+  const tl = async (id) => (await call('GET', `/api/admin/employees/${id}/timeline?from=${minutesAgo(300)}&to=${minutesAgo(0)}`, { token: admin })).json.timeline;
+  assert.equal((await tl(v.id)).length, 2);
+  assert.equal((await tl(f.id)).length, 1);
+
+  const list = (await call('GET', '/api/admin/devices', { token: admin })).json.devices;
+  assert.equal(list.find(d => d.id === pc.id).current_employee_name, 'Fikri');
+});
+
+test('check-in on another computer moves the person; check-out ends tracking', async () => {
+  await hris('check_in', { user: fikri, device_code: other.code, at: minutesAgo(10) });
+  let hb = await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: { hostname: 'KASIR-01' } });
+  assert.equal(hb.json.employee, null, 'Fikri left Kasir 1');
+
+  const out = await hris('check_out', { user: fikri, at: minutesAgo(5) });
+  assert.equal(out.json.ended, 1);
+  hb = await call('POST', '/api/agent/heartbeat', { token: other.device_token, body: { hostname: 'GUDANG' } });
+  assert.equal(hb.json.employee, null);
+  const after = await call('POST', '/api/agent/activity', { token: other.device_token, body: interval(4, 1, { hostname: 'GUDANG' }) });
+  assert.equal(after.json.dropped, 'no_session');
+});
+
+test('existing employee is linked by e-mail; QR without a computer code is ignored', async () => {
+  const made = (await call('POST', '/api/admin/employees', { token: admin, body: { name: 'Sari', email: 'Sari@HRG.test' } })).json.employee;
+  const ignored = await hris('check_in', { user: { id: 103, email: 'sari@hrg.test', name: 'Sari' } });
+  assert.equal(ignored.json.ignored, 'no_device');
+  const unknown = await hris('check_in', { user: { id: 103, email: 'sari@hrg.test' }, device_code: 'ZZZZZZZZ' });
+  assert.equal(unknown.json.ignored, 'unknown_device');
+  const ok = await hris('check_in', { user: { id: 103, email: 'sari@hrg.test' }, device_code: pc.code });
+  assert.equal(ok.json.employee_id, made.id);
+});
+
+test('device tokens cannot read personal data; managers cannot manage computers', async () => {
+  assert.equal((await call('GET', '/api/agent/me', { token: pc.device_token })).status, 403);
+  assert.equal((await call('POST', '/api/admin/users', { token: admin,
+    body: { username: 'mgr1', password: 'Password123!', role: 'manager' } })).status, 201);
+  const mgr = (await call('POST', '/api/login', { body: { username: 'mgr1', password: 'Password123!' } })).json.token;
+  const list = await call('GET', '/api/admin/devices', { token: mgr });
+  assert.equal(list.status, 200);
+  assert.equal(list.json.devices[0].device_token, undefined, 'managers never see device tokens');
+  assert.equal((await call('POST', '/api/admin/devices', { token: mgr, body: { label: 'X' } })).status, 403);
+});
+
+test('admin can release a computer and rotate its token', async () => {
+  await hris('check_in', { user: vanessa, device_code: pc.code });
+  const rel = await call('POST', `/api/admin/devices/${pc.id}/release`, { token: admin, body: {} });
+  assert.equal(rel.json.device.id, pc.id);
+  const hb = await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: {} });
+  assert.equal(hb.json.employee, null);
+  const rot = await call('POST', `/api/admin/devices/${pc.id}/regenerate-token`, { token: admin, body: {} });
+  assert.notEqual(rot.json.device.device_token, pc.device_token);
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: pc.device_token, body: {} })).status, 401);
+});
+
+function kpiPull(query, { secret = SECRET, ts = Math.floor(Date.now() / 1000) } = {}) {
+  const pathQ = `/api/integration/hris/kpi${query}`;
+  const sig = createHmac('sha256', secret).update(`${ts}.${pathQ}`).digest('hex');
+  return call('GET', pathQ, { headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig } });
+}
+
+test('HRIS pulls per-employee KPI with a signed GET, keyed by HRIS user id', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const from = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const q = `?fromDate=${from}&toDate=${today}`;
+  assert.equal((await call('GET', `/api/integration/hris/kpi${q}`)).status, 401, 'unsigned');
+  assert.equal((await kpiPull(q, { secret: 'wrong' })).status, 401);
+  assert.equal((await kpiPull(`?fromDate=${from}&toDate=${today}&x=1`.replace('&x=1', ''), { ts: 1 })).status, 401, 'stale');
+  assert.equal((await kpiPull('')).status, 400, 'range required');
+  const r = await kpiPull(q);
+  assert.equal(r.status, 200);
+  const v = r.json.employees.find(e => e.hris_user_id === vanessa.id);
+  assert.ok(v, 'Vanessa is linked to her HRIS id');
+  assert.ok(v.active_seconds >= 1200);
+  assert.equal(typeof v.score, 'number');
+  assert.ok(v.keystrokes >= 20, 'KPI payload includes keystrokes');
+  assert.ok(v.mouse_moves >= 40, 'KPI payload includes mouse_moves');
+  assert.ok(Array.isArray(v.top_apps) && v.top_apps[0].app_name === 'excel', 'KPI payload includes top_apps');
+  assert.equal(r.json.range.fromDate, from);
+});
+
+test('clock skew up to 15s at check-in is tolerated and heartbeat includes target_hours', async () => {
+  const emp = (await call('POST', '/api/admin/employees', {
+    token: admin, body: { name: 'Rina Target', email: 'rina.target@hrg.test', target_hours: 6 },
+  })).json.employee;
+  const hbPersonal = await call('POST', '/api/agent/heartbeat', { token: emp.agent_token, body: {} });
+  assert.equal(hbPersonal.status, 200);
+  assert.equal(hbPersonal.json.target_hours, 6);
+
+  const dev2 = (await call('POST', '/api/admin/devices', { token: admin, body: { label: 'Kasir Skew' } })).json.device;
+  await hris('check_in', { user: { id: 109, email: 'rina.target@hrg.test', name: 'Rina Target' }, device_code: dev2.code, at: minutesAgo(10) });
+
+  const hbDev = await call('POST', '/api/agent/heartbeat', { token: dev2.device_token, body: {} });
+  assert.equal(hbDev.json.target_hours, 6);
+
+  const skewStart = new Date(Date.now() - 10 * 60000 - 5000).toISOString(); // 5s early PC clock
+  const skewAct = await call('POST', '/api/agent/activity', {
+    token: dev2.device_token,
+    body: { started_at: skewStart, ended_at: minutesAgo(5), active_seconds: 295, idle_seconds: 0, keystrokes: 5, mouse_moves: 5, foreground_app: 'excel' },
+  });
+  assert.equal(skewAct.status, 201);
+
+  const tooEarlyStart = new Date(Date.now() - 10 * 60000 - 120000).toISOString(); // 2m before check-in -> rejected
+  const dropped = await call('POST', '/api/agent/activity', {
+    token: dev2.device_token,
+    body: { started_at: tooEarlyStart, ended_at: minutesAgo(9), active_seconds: 60, idle_seconds: 0, keystrokes: 1, mouse_moves: 1, foreground_app: 'excel' },
+  });
+  assert.equal(dropped.json.dropped, 'no_session');
+});

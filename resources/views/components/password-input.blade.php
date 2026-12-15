@@ -24,7 +24,7 @@
 
 <div class="password-input-wrapper space-y-1">
     @if($label)
-        <label for="{{ $inputId }}" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+        <label for="{{ $inputId }}" class="block text-sm font-bold text-slate-800">
             {{ $label }}
             @if($required)
                 <span class="text-rose-500 font-bold">*</span>
@@ -43,7 +43,7 @@
             @if($required) required @endif
             @if($minlength) minlength="{{ $minlength }}" @endif
             {{ $attributes->merge([
-                'class' => "w-full rounded-xl bg-slate-50/70 text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:outline-hidden transition-all {$heightClass} " .
+                'class' => "w-full rounded-xl bg-slate-50/70 text-slate-900 font-medium placeholder:text-slate-500 focus:bg-white focus:outline-hidden transition-all {$heightClass} " .
                 ($hasError 
                     ? 'border border-rose-300 ring-2 ring-rose-500/10 focus:border-rose-500 focus:ring-rose-500/20' 
                     : 'border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600')
@@ -58,7 +58,7 @@
             tabindex="-1"
         >
             {{-- Eye Open (Mode Sembunyi / Password) --}}
-            <svg class="w-4 h-4 eye-icon-show text-slate-400 group-hover:text-slate-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="w-4 h-4 eye-icon-show text-slate-500 group-hover:text-slate-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
             </svg>
@@ -77,6 +77,6 @@
             <span>{{ $errors->first($name) }}</span>
         </p>
     @elseif($helper)
-        <p class="text-[11px] text-slate-400 mt-1 leading-normal">{{ $helper }}</p>
+        <p class="text-[11px] text-slate-500 mt-1 leading-normal">{{ $helper }}</p>
     @endif
 </div>

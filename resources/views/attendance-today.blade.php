@@ -1,36 +1,30 @@
 @extends('layouts.app')
 
-@section('title', 'Presensi Hari Ini')
+@section('title', 'Absen')
 
 @section('content')
 <div class="space-y-6">
     {{-- Header Presensi: Jam Digital & Informasi Shift (Clean Enterprise) --}}
     <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
-            <div class="inline-flex items-center gap-2 text-xs font-bold text-slate-500">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>Waktu Server: Asia/Jakarta (WIB)</span>
-            </div>
             <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight m-0">
-                Presensi Kerja Hari Ini
+                Absen Hari Ini
             </h1>
-            <p class="text-xs sm:text-sm text-slate-500 m-0">
-                {{ $user->name }} &middot; Silakan catat kehadiran sesuai jadwal shift Anda.
-            </p>
+            <p class="text-sm text-slate-600 m-0">{{ $user->name }}</p>
         </div>
 
-        <div class="flex items-center gap-3 self-start sm:self-auto flex-wrap sm:flex-nowrap">
-            <div class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-center min-w-[140px]">
-                <div id="live-time" class="text-2xl font-black font-mono tracking-wider text-slate-900 leading-none">
+        <div class="flex items-center gap-3 self-stretch sm:self-auto flex-wrap sm:flex-nowrap">
+            <div class="flex-1 sm:flex-none">
+                <div id="live-time" class="text-3xl font-extrabold tabular-nums text-slate-900 leading-none">
                     {{ $today->format('H:i:s') }}
                 </div>
-                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">
-                    {{ $today->translatedFormat('d M Y') }}
+                <div class="text-xs font-semibold text-slate-600 mt-1">
+                    {{ $today->translatedFormat('l, d M Y') }} &middot; WIB
                 </div>
             </div>
-            <a href="{{ route('shifts.calendar') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">
+            <a href="{{ route('shifts.calendar') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-11 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-800 text-sm font-bold transition-colors">
                 <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                <span>Kalender Kerja Saya</span>
+                <span>Kalender</span>
             </a>
             @if(\App\Support\Access::manager())
                 <a href="{{ route('qr.page', ['branch_id' => auth()->user()->branch_id]) }}" target="_blank" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition-colors">
@@ -46,11 +40,9 @@
         <div class="flex items-center justify-between">
             <h2 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight m-0 flex items-center gap-2">
                 <svg class="w-5 h-5 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                <span>Jadwal Shift Hari Ini ({{ $today->translatedFormat('d M Y') }})</span>
+                <span>Shift hari ini</span>
             </h2>
-            <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                {{ $shifts->count() }} Jadwal Terdaftar
-            </span>
+            <span class="text-xs font-bold text-slate-600 whitespace-nowrap tabular-nums">{{ $shifts->count() }} jadwal</span>
         </div>
 
         @if($shifts->isEmpty())
@@ -108,12 +100,13 @@
                                 <input type="hidden" name="accuracy">
                                 <input type="hidden" name="challenge" value="{{ session('attendance_challenge') }}">
                                 <input type="hidden" name="device_token" class="device-token-input">
+                                @include('partials.selfie-capture', ['selfieBranch' => auth()->user()->branch, 'selfieAction' => 'in'])
 
                                 {{-- Area Pindai QR Kamera (Alur Utama) --}}
                                 <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
                                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div>
-                                            <span class="text-xs font-bold text-slate-800 uppercase tracking-wider block">Verifikasi QR Code Cabang</span>
+                                            <span class="text-sm font-bold text-slate-900 block">Scan QR cabang</span>
                                             <p class="text-[11px] text-slate-500 m-0">
                                                 @if($user->canRoamBranches())
                                                     Arahkan kamera ke layar QR Kiosk cabang mana saja yang sedang Anda kunjungi.
@@ -122,9 +115,9 @@
                                                 @endif
                                             </p>
                                         </div>
-                                        <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
+                                        <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-800 text-sm font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
                                             <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                                            <span>Buka Kamera Pemindai</span>
+                                            <span>Buka kamera</span>
                                         </button>
                                     </div>
 
@@ -137,7 +130,7 @@
                                             <span>QR Cabang Terverifikasi:</span>
                                             <code class="qr-detected-code font-mono font-black text-emerald-900 bg-white px-2 py-0.5 rounded-md border border-emerald-300"></code>
                                         </span>
-                                        <span class="text-[10px] text-emerald-700 font-bold uppercase tracking-wider bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">Siap Kirim</span>
+                                        <span class="text-[11px] text-emerald-800 font-bold bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">Siap Kirim</span>
                                     </div>
 
                                     {{-- Indikator Peringatan QR Tidak Sesuai Cabang --}}
@@ -146,18 +139,18 @@
                                             <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                                             <span class="qr-mismatch-message">QR yang dipindai tidak sesuai dengan cabang penugasan Anda.</span>
                                         </span>
-                                        <span class="text-[10px] text-rose-700 font-bold uppercase tracking-wider bg-rose-100/80 px-2 py-0.5 rounded-full self-start sm:self-auto shrink-0">Cabang Berbeda</span>
+                                        <span class="text-[11px] text-rose-800 font-bold bg-rose-100/80 px-2 py-0.5 rounded-full self-start sm:self-auto shrink-0">Cabang Berbeda</span>
                                     </div>
 
                                     {{-- Fallback Manual 8 Digit --}}
                                     <details class="text-xs text-slate-500 pt-1 border-t border-slate-200/60">
                                         <summary class="cursor-pointer hover:text-slate-700 font-medium list-none flex items-center gap-1.5">
-                                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                            <span>Kamera tidak bisa memindai? Masukkan 8 Digit Angka Kode Cabang manual</span>
+                                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                            <span>Kamera tidak bisa? Ketik 8 angka kode cabang</span>
                                         </summary>
                                         <div class="mt-2.5 pt-2 flex flex-col sm:flex-row sm:items-center gap-2">
                                             <div>
-                                                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Kode Cabang 8 Karakter (Angka Saja)</label>
+                                                <label class="block text-xs font-bold text-slate-800 mb-1">Kode cabang (8 angka)</label>
                                                 <input 
                                                     name="qr_code" 
                                                     maxlength="8" 
@@ -165,10 +158,10 @@
                                                     inputmode="numeric"
                                                     pattern="[0-9]*"
                                                     placeholder="Contoh: 84920173" 
-                                                    class="w-full sm:w-60 px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 font-mono font-bold tracking-widest focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-xs"
+                                                    class="w-full sm:w-60 px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 font-bold tabular-nums tracking-widest focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-base"
                                                 >
                                             </div>
-                                            <span class="text-[11px] text-slate-400 sm:mt-5">Ketik 8 angka dari layar kiosk cabang</span>
+                                            <span class="text-[11px] text-slate-500 sm:mt-5">Ketik 8 angka dari layar kiosk cabang</span>
                                         </div>
                                     </details>
                                 </div>
@@ -187,7 +180,7 @@
                 </div>
             @else
                 <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-xs">
-                    <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
+                    <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-500 mx-auto flex items-center justify-center mb-3">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     </div>
                     <h3 class="text-sm font-bold text-slate-800 mb-1">Tidak Ada Jadwal Shift Hari Ini</h3>
@@ -254,20 +247,6 @@
                             </div>
                         </div>
 
-                        {{-- Tombol Buka/Tutup Form Verifikasi --}}
-                        @if($shift->status === 'approved' && !$isCompleted)
-                            <div>
-                                <button 
-                                    type="button" 
-                                    data-open-attendance="{{ $shift->id }}"
-                                    data-action="{{ $hasCheckin ? 'out' : 'in' }}"
-                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer {{ $hasCheckin ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-emerald-700 hover:bg-emerald-800 text-white' }}"
-                                >
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                    <span>{{ $hasCheckin ? 'Check Out' : 'Check In' }}</span>
-                                </button>
-                            </div>
-                        @endif
                     </div>
 
                     {{-- Form Presensi (Default Tampil Jika Belum Selesai) --}}
@@ -275,13 +254,12 @@
                         <div id="attendance-{{ $shift->id }}" class="p-5 sm:p-6 bg-white border-t border-slate-100">
                             <div class="max-w-2xl">
                                 <div class="flex items-center gap-2 mb-2">
-                                    <span class="w-2.5 h-2.5 rounded-full {{ $hasCheckin ? 'bg-amber-500' : 'bg-emerald-500' }}"></span>
-                                    <h4 class="text-sm font-bold text-slate-900 m-0">
-                                        Presensi {{ $hasCheckin ? 'Pulang (Check-out)' : 'Masuk (Check-in)' }}
+                                    <h4 class="text-base font-bold text-slate-900 m-0">
+                                        {{ $hasCheckin ? 'Absen pulang' : 'Absen masuk' }}
                                     </h4>
                                 </div>
                                 <p class="text-xs text-slate-500 mb-5 leading-relaxed">
-                                    Pastikan Anda berada di area cabang <strong>{{ $shift->branch?->name }}</strong> dan arahkan kamera ke layar QR Kiosk cabang.
+                                    Di cabang <strong>{{ $shift->branch?->name }}</strong>: scan QR di layar kiosk, lalu tekan tombol di bawah.
                                 </p>
 
                                 <form method="post" action="{{ route('attendance.act', $shift->id) }}" class="space-y-4 attendance-form"
@@ -295,17 +273,18 @@
                                     <input type="hidden" name="accuracy">
                                     <input type="hidden" name="challenge" value="{{ session('attendance_challenge') }}">
                                 <input type="hidden" name="device_token" class="device-token-input">
+                                @include('partials.selfie-capture', ['selfieBranch' => $shift->branch ?? auth()->user()->branch, 'selfieAction' => $hasCheckin ? 'out' : 'in'])
 
                                     {{-- Area Pindai QR Kamera (Alur Utama) --}}
                                     <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
                                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <div>
-                                                <span class="text-xs font-bold text-slate-800 uppercase tracking-wider block">Verifikasi QR Code Cabang</span>
+                                                <span class="text-sm font-bold text-slate-900 block">Scan QR cabang</span>
                                                 <p class="text-[11px] text-slate-500 m-0">Arahkan kamera ke layar QR Kiosk cabang <strong>{{ $shift->branch?->name }} ({{ $shift->branch?->code }})</strong>.</p>
                                             </div>
-                                            <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
+                                            <button type="button" data-scan-qr class="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-800 text-sm font-bold border border-slate-300 shadow-2xs transition-colors cursor-pointer shrink-0">
                                                 <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                                                <span>Buka Kamera Pemindai</span>
+                                                <span>Buka kamera</span>
                                             </button>
                                         </div>
 
@@ -318,7 +297,7 @@
                                                 <span>QR Cabang Terverifikasi:</span>
                                                 <code class="qr-detected-code font-mono font-black text-emerald-900 bg-white px-2 py-0.5 rounded-md border border-emerald-300"></code>
                                             </span>
-                                            <span class="text-[10px] text-emerald-700 font-bold uppercase tracking-wider bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">Siap Kirim</span>
+                                            <span class="text-[11px] text-emerald-800 font-bold bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">Siap Kirim</span>
                                         </div>
 
                                         {{-- Indikator Peringatan QR Tidak Sesuai Cabang Shift --}}
@@ -327,18 +306,18 @@
                                                 <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                                                 <span class="qr-mismatch-message">QR yang dipindai tidak sesuai dengan cabang jadwal shift Anda.</span>
                                             </span>
-                                            <span class="text-[10px] text-rose-700 font-bold uppercase tracking-wider bg-rose-100/80 px-2 py-0.5 rounded-full self-start sm:self-auto shrink-0">Cabang Berbeda</span>
+                                            <span class="text-[11px] text-rose-800 font-bold bg-rose-100/80 px-2 py-0.5 rounded-full self-start sm:self-auto shrink-0">Cabang Berbeda</span>
                                         </div>
 
                                         {{-- Fallback Manual: Disembunyikan rapi dalam menu bantuan --}}
                                         <details class="text-xs text-slate-500 pt-1 border-t border-slate-200/60">
                                             <summary class="cursor-pointer hover:text-slate-700 font-medium list-none flex items-center gap-1.5">
-                                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                                <span>Kamera tidak bisa memindai? Masukkan 8 Digit Angka Kode Cabang manual</span>
+                                                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                <span>Kamera tidak bisa? Ketik 8 angka kode cabang</span>
                                             </summary>
                                             <div class="mt-2.5 pt-2 flex flex-col sm:flex-row sm:items-center gap-2">
                                                 <div>
-                                                    <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">Kode Cabang 8 Karakter (Angka Saja)</label>
+                                                    <label class="block text-xs font-bold text-slate-800 mb-1">Kode cabang (8 angka)</label>
                                                     <input 
                                                         name="qr_code" 
                                                         maxlength="8" 
@@ -346,19 +325,19 @@
                                                         inputmode="numeric"
                                                         pattern="[0-9]*"
                                                         placeholder="Contoh: 84920173" 
-                                                        class="w-full sm:w-60 px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 font-mono font-bold tracking-widest focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-xs"
+                                                        class="w-full sm:w-60 px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-900 font-bold tabular-nums tracking-widest focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-base"
                                                     >
                                                 </div>
-                                                <span class="text-[11px] text-slate-400 sm:mt-5">Ketik 8 angka dari layar kiosk cabang</span>
+                                                <span class="text-[11px] text-slate-500 sm:mt-5">Ketik 8 angka dari layar kiosk cabang</span>
                                             </div>
                                         </details>
                                     </div>
 
                                     {{-- Submit Button --}}
                                     <div class="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <button class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path></svg>
-                                            <span>Kirim Presensi</span>
+                                        <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 min-h-12 rounded-xl {{ $hasCheckin ? 'bg-amber-700 hover:bg-amber-800 active:bg-amber-900' : 'bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900' }} text-white text-base font-bold shadow-sm transition-colors">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                            <span>{{ $hasCheckin ? 'Check Out sekarang' : 'Check In sekarang' }}</span>
                                         </button>
                                         <small class="form-status text-xs font-semibold text-emerald-700" aria-live="polite"></small>
                                     </div>
@@ -396,22 +375,22 @@
                                     {{-- Ajukan Pengecualian / Bantuan Kendala --}}
                                     <div class="mt-4 pt-3 border-t border-slate-100">
                                         <details class="group">
-                                            <summary class="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer list-none flex items-center gap-1.5">
+                                            <summary class="min-h-11 text-sm font-semibold text-slate-700 hover:text-slate-900 cursor-pointer list-none flex items-center gap-1.5">
                                                 <svg class="w-4 h-4 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                                                <span>Mengalami kendala GPS atau kamera? Ajukan permohonan pengecualian</span>
+                                                <span>Kendala GPS atau kamera? Ajukan pengecualian</span>
                                             </summary>
                                             <form method="post" action="{{ route('attendance.exception', $shift->id) }}" class="mt-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                                                 @csrf
                                                 <input type="hidden" name="action" value="{{ $currentShiftAction }}">
                                                 <div>
-                                                    <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                    <label class="block text-xs font-bold text-slate-800 mb-1">
                                                         Jam Riil Kedatangan / Kepulangan (Opsional)
                                                     </label>
                                                     <input type="time" name="claimed_time" class="w-full sm:w-44 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 mb-1">
-                                                    <p class="text-[10px] text-slate-400 m-0">Kosongkan jika mengikuti jam shift rencana.</p>
+                                                    <p class="text-[10px] text-slate-500 m-0">Kosongkan jika mengikuti jam shift rencana.</p>
                                                 </div>
                                                 <div>
-                                                    <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                                    <label class="block text-xs font-bold text-slate-800 mb-1">
                                                         Alasan Kendala
                                                     </label>
                                                     <textarea name="reason" rows="2" required minlength="10" placeholder="Contoh: GPS handphone tidak stabil di dalam ruangan, sinyal lambat..." class="w-full p-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"></textarea>
@@ -437,11 +416,11 @@
             <div class="flex items-center justify-between pb-2 border-b border-slate-100">
                 <div class="flex items-center gap-2">
                     <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider m-0">
+                    <h3 class="text-base font-bold text-slate-900 m-0">
                         Status Permohonan Pengecualian Saya
                     </h3>
                 </div>
-                <span class="text-[11px] text-slate-400 font-medium">5 Terakhir</span>
+                <span class="text-[11px] text-slate-500 font-medium">5 Terakhir</span>
             </div>
             <div class="space-y-2.5">
                 @foreach($myExceptions as $ex)
@@ -449,12 +428,12 @@
                         <div class="space-y-1">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="font-bold text-slate-900">Shift {{ $ex->shift?->start_at?->format('d M Y') ?? '-' }}</span>
-                                <span class="text-slate-400">&middot;</span>
+                                <span class="text-slate-500">&middot;</span>
                                 <span class="uppercase font-bold text-[10px] text-slate-600">{{ $ex->action === 'in' ? 'Check-in' : 'Check-out' }}</span>
                                 @if($ex->claimed_time)
                                     <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-700 font-semibold">Klaim: {{ $ex->claimed_time }}</span>
                                 @endif
-                                <span class="text-[11px] text-slate-400 font-mono">({{ $ex->shift?->branch?->name ?? 'Cabang' }})</span>
+                                <span class="text-[11px] text-slate-500 font-mono">({{ $ex->shift?->branch?->name ?? 'Cabang' }})</span>
                             </div>
                             <p class="m-0 text-slate-600"><strong>Alasan:</strong> {{ $ex->reason }}</p>
                             @if($ex->review_note)
@@ -490,11 +469,11 @@
         <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-slate-100">
                 <div>
-                    <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider m-0">
-                        Riwayat Jadwal Shift & Presensi (7 Hari Terakhir)
+                    <h3 class="text-base font-bold text-slate-900 m-0">
+                        7 hari terakhir
                     </h3>
-                    <p class="text-[11px] text-slate-500 m-0 mt-0.5">
-                        Ajukan permohonan pengecualian untuk shift sebelumnya jika presensi Anda terkendala di lokasi.
+                    <p class="text-xs text-slate-600 m-0 mt-0.5">
+                        Gagal absen karena kendala di lokasi? Ajukan pengecualian di shift yang bersangkutan.
                     </p>
                 </div>
             </div>
@@ -512,11 +491,11 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <strong class="text-xs text-slate-900">{{ $rs->start_at?->translatedFormat('l, d M Y') }}</strong>
-                                    <span class="text-slate-400">&middot;</span>
-                                    <span class="text-xs text-slate-600 font-mono">{{ $rs->start_at?->format('H:i') }} - {{ $rs->end_at?->format('H:i') }} WIB</span>
-                                    <span class="text-slate-400">&middot;</span>
-                                    <span class="text-[11px] text-slate-500">{{ $rs->branch?->name }}</span>
+                                    <strong class="text-sm text-slate-900">{{ $rs->start_at?->translatedFormat('l, d M Y') }}</strong>
+                                    <span class="text-sm text-slate-700 tabular-nums">{{ $rs->start_at?->format('H:i') }}-{{ $rs->end_at?->format('H:i') }}</span>
+                                </div>
+                                <div class="text-xs text-slate-600">
+                                    {{ $rs->branch?->name }}
                                 </div>
                                 <div class="mt-1 flex items-center gap-2 flex-wrap text-xs">
                                     @if($rsHasIn && $rsHasOut)
@@ -557,11 +536,11 @@
                                                     Pengecualian: <span class="uppercase text-emerald-700">{{ $rsActionNeeded === 'in' ? 'Check-in' : 'Check-out' }}</span>
                                                 </div>
                                                 <div>
-                                                    <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Jam Riil (Opsional)</label>
+                                                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Jam Riil (Opsional)</label>
                                                     <input type="time" name="claimed_time" value="{{ $rsActionNeeded === 'in' ? $rs->start_at?->format('H:i') : $rs->end_at?->format('H:i') }}" class="w-full px-2.5 py-1 border border-slate-200 rounded text-xs">
                                                 </div>
                                                 <div>
-                                                    <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Alasan Kendala</label>
+                                                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Alasan Kendala</label>
                                                     <textarea name="reason" rows="2" required minlength="10" placeholder="Alasan kendala pada tanggal ini..." class="w-full p-2 border border-slate-200 rounded text-xs"></textarea>
                                                 </div>
                                                 <button class="w-full py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded cursor-pointer transition-colors">
@@ -602,13 +581,13 @@
     {{-- Riwayat Percobaan Presensi Hari Ini (Logs Khusus Manajerial) --}}
     @if((\App\Support\Access::admin() || \App\Support\Access::manager()) && isset($attempts) && $attempts->isNotEmpty())
         <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
-            <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">
+            <h3 class="text-base font-bold text-slate-900 mb-3">
                 Log Validasi Presensi Hari Ini (Akses Manajerial)
             </h3>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
                     <thead>
-                        <tr class="border-b border-slate-100 text-slate-400 font-semibold">
+                        <tr class="border-b border-slate-100 text-slate-500 font-semibold">
                             <th class="pb-2">Waktu</th>
                             <th class="pb-2">Aksi</th>
                             <th class="pb-2">Status</th>

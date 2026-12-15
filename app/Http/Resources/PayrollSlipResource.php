@@ -62,6 +62,7 @@ class PayrollSlipResource extends JsonResource
                 'overtime_pay'   => $detail['overtime_pay'],
                 'overtime_minutes'=> $detail['overtime_minutes'],
                 'bonus'          => $bonusTotal,
+                'by_category'    => $detail['adjustments_by_category'] ?? [],
                 'gross_total'    => $grossEarnings,
             ],
             'deductions'       => [

@@ -15,6 +15,7 @@ class Shift extends Model
     protected $fillable = [
         'user_id',
         'branch_id',
+        'allow_cross_branch',
         'position_id',
         'start_at',
         'end_at',
@@ -29,6 +30,7 @@ class Shift extends Model
         return [
             'start_at' => 'datetime',
             'end_at' => 'datetime',
+            'allow_cross_branch' => 'boolean',
             'version' => 'integer',
             'approved_at' => 'datetime',
         ];

@@ -9,6 +9,7 @@ use App\Models\AttendanceException;
 use App\Models\Branch;
 use App\Models\Shift;
 use App\Services\AttendanceService;
+use App\Services\TimeTrackingNotifier;
 use App\Support\Access;
 use App\Support\Period;
 use Carbon\Carbon;
@@ -87,6 +88,10 @@ class AttendanceApiController extends Controller
 
         $actInput = [
             'qr_code'   => $qrToken,
+            'kiosk_device' => TimeTrackingNotifier::deviceFromQr($qrRaw),
+            // Selfie: berkas multipart `selfie` atau base64/data URL di field `selfie`.
+            'selfie' => $request->file('selfie') ?? $request->input('selfie'),
+            'selfie_captured_at' => $request->input('selfie_captured_at'),
             'latitude'  => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'accuracy'  => $data['accuracy'] ?? null,
@@ -172,6 +177,10 @@ class AttendanceApiController extends Controller
 
         $actInput = [
             'qr_code'   => $qrToken,
+            'kiosk_device' => TimeTrackingNotifier::deviceFromQr($qrRaw),
+            // Selfie: berkas multipart `selfie` atau base64/data URL di field `selfie`.
+            'selfie' => $request->file('selfie') ?? $request->input('selfie'),
+            'selfie_captured_at' => $request->input('selfie_captured_at'),
             'latitude'  => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'accuracy'  => $data['accuracy'] ?? null,
@@ -221,11 +230,12 @@ class AttendanceApiController extends Controller
         ]);
 
         $user = $request->user();
+        $mineOnly = $request->boolean('mine');
         $perPage = min((int) ($request->query('per_page', 15)), 50);
 
         $query = Attendance::with(['shift.branch', 'shift.exceptions', 'user', 'exception'])
-            ->when(! Access::manager(), fn ($q) => $q->where('user_id', $user->id))
-            ->when(Access::manager() && ! Access::admin(), fn ($q) => $q->whereHas(
+            ->when($mineOnly || ! Access::manager(), fn ($q) => $q->where('user_id', $user->id))
+            ->when(! $mineOnly && Access::manager() && ! Access::admin(), fn ($q) => $q->whereHas(
                 'user', fn ($u) => $u->where('branch_id', $user->branch_id)
             ))
             ->when($request->query('month'), function ($q, $month) {
@@ -234,7 +244,7 @@ class AttendanceApiController extends Controller
                 $end = $base->copy()->endOfMonth()->toDateTimeString();
                 $q->whereHas('shift', fn ($s) => $s->whereBetween('start_at', [$start, $end]));
             })
-            ->when($request->query('user_id') && Access::manager(), fn ($q) => $q->where('user_id', $request->query('user_id')))
+            ->when(! $mineOnly && $request->query('user_id') && Access::manager(), fn ($q) => $q->where('user_id', $request->query('user_id')))
             ->latest('id');
 
         $paginator = $query->paginate($perPage);

@@ -80,7 +80,7 @@ class AttendanceExceptionPragmaticTest extends TestCase
         $response->assertSee('Status Permohonan Pengecualian Saya');
         $response->assertSee('GPS error radius 500m saat hujan lebat.');
         $response->assertSee('Menunggu Review');
-        $response->assertSee('Riwayat Jadwal Shift & Presensi (7 Hari Terakhir)', false);
+        $response->assertSee('7 hari terakhir', false);
     }
 
     /**

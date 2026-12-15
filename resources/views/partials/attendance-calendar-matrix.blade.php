@@ -458,7 +458,15 @@
                                     $timeColor = 'text-sky-800 font-bold';
                                     $branchColor = 'text-slate-500';
                                     $statusLabel = 'Sedang Berdinas';
-                                } elseif ($attStatus === 'absent' || (! $att && $isPast)) {
+                                } elseif (! $att && $shiftItem->user_id && ($leaveInfo = \App\Support\LeaveLookup::on((int) $shiftItem->user_id, substr((string) $shiftItem->start_at, 0, 10)))) {
+                                    // Cuti / izin / sakit yang disetujui: bukan Alfa
+                                    $chipTheme = 'bg-violet-50 text-violet-950 border-violet-300 hover:bg-violet-100';
+                                    $badgeClass = 'bg-violet-100 text-violet-800 border border-violet-200';
+                                    $dotColor = 'bg-violet-500';
+                                    $timeColor = 'text-slate-500';
+                                    $branchColor = 'text-slate-500';
+                                    $statusLabel = \App\Support\LeaveLookup::label($leaveInfo);
+                                } elseif ($attStatus === 'absent' || (! $att && $isPast && $isApproved)) {
                                     // Alfa / mangkir
                                     $chipTheme = 'bg-rose-50 text-rose-950 border-rose-300 hover:bg-rose-100';
                                     $badgeClass = $isShift1 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300';
@@ -613,8 +621,8 @@
                         <div class="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80 space-y-2">
                             <div class="flex items-center justify-between">
                                 <span class="font-bold text-emerald-950 uppercase tracking-wider text-[10px]">Realisasi Kehadiran:</span>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {{ $att->status === 'present' ? 'bg-emerald-100 text-emerald-800' : ($att->status === 'late' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
-                                    {{ $att->status === 'present' ? 'Hadir Tepat Waktu' : ($att->status === 'late' ? 'Terlambat (' . ($att->late_units * 15) . 'm)' : 'Alfa') }}
+                                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {{ \App\Support\AttendanceStatus::tone($att->status) }}">
+                                    {{ \App\Support\AttendanceStatus::label($att->status, (int) $att->late_units) }}
                                 </span>
                             </div>
                             <div class="grid grid-cols-2 gap-2 text-[11px]">

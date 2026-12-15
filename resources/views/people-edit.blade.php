@@ -115,22 +115,30 @@
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                         Tingkat Peran Akun <span class="text-rose-500">*</span>
                     </label>
+                    @php $roleLabels = ['employee' => 'Karyawan Biasa', 'manager' => 'Manager Cabang', 'brand_admin' => 'Admin Brand (HRD satu brand)', 'admin' => 'Super Admin']; @endphp
                     @if($person->id === auth()->id())
-                        <input type="hidden" name="role" value="admin">
+                        <input type="hidden" name="role" value="{{ $person->role }}">
                         <div class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-800 text-sm font-semibold flex items-center justify-between">
-                            <span>Super Admin</span>
+                            <span>{{ $roleLabels[$person->role] ?? ucfirst($person->role) }}</span>
                             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">Terkunci</span>
                         </div>
-                        <p class="text-[11px] text-slate-400 mt-1">Peran admin sendiri tidak dapat diubah.</p>
+                        <p class="text-[11px] text-slate-400 mt-1">Peran akun sendiri tidak dapat diubah.</p>
                     @else
-                        <select 
-                            name="role" 
-                            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
-                        >
-                            <option value="employee" @selected(old('role', $person->role) === 'employee')>Karyawan Biasa</option>
-                            <option value="manager" @selected(old('role', $person->role) === 'manager')>Manager Cabang</option>
-                            <option value="admin" @selected(old('role', $person->role) === 'admin')>Super Admin</option>
+                        <select name="role" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
+                            @foreach(array_unique(array_merge(\App\Support\Access::assignableRoles(), [$person->role])) as $roleOpt)
+                                <option value="{{ $roleOpt }}" @selected(old('role', $person->role) === $roleOpt)>{{ $roleLabels[$roleOpt] ?? ucfirst($roleOpt) }}</option>
+                            @endforeach
                         </select>
+                    @endif
+                    @if(! \App\Support\Access::brandAdmin())
+                        <label for="brand_id" class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mt-3 mb-1">Brand (untuk Admin Brand)</label>
+                        <select id="brand_id" name="brand_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
+                            <option value="">-</option>
+                            @foreach(\App\Models\Brand::orderBy('name')->get() as $brandOpt)
+                                <option value="{{ $brandOpt->id }}" @selected((int) old('brand_id', $person->brand_id) === $brandOpt->id)>{{ $brandOpt->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('brand_id')<p class="text-xs font-semibold text-rose-600 mt-1">{{ $message }}</p>@enderror
                     @endif
                     @error('role')
                         <p class="text-xs font-semibold text-rose-600 mt-1">{{ $message }}</p>
@@ -164,6 +172,28 @@
                         <p class="text-xs font-semibold text-rose-600 mt-1">{{ $message }}</p>
                     @enderror
                 </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="employment_status" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Status kepegawaian</label>
+                        <select id="employment_status" name="employment_status" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold">
+                            @foreach(['active' => 'Aktif', 'permanent' => 'Tetap', 'training' => 'Training', 'candidate' => 'Kandidat'] as $val => $text)
+                                <option value="{{ $val }}" @selected(old('employment_status', $person->employment_status ?? 'active') === $val)>{{ $text }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="training_allowance" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Uang training (Rp)</label>
+                        <input id="training_allowance" type="number" min="0" step="1000" name="training_allowance" value="{{ old('training_allowance', $person->training_allowance) }}" placeholder="{{ \App\Support\Rules::int('training_allowance_default') }}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold tabular-nums">
+                        <p class="text-[11px] text-slate-400 mt-1">Dipakai bila status Training; menggantikan gaji pokok.</p>
+                    </div>
+                </div>
+
+                <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700">
+                    <input type="hidden" name="is_test" value="0">
+                    <input type="checkbox" name="is_test" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('is_test', $person->is_test ?? false))>
+                    <span><strong class="block text-slate-900">Akun uji (data tes)</strong>Tidak ikut payroll dan rekap presensi.</span>
+                </label>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">

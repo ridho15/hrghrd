@@ -9,7 +9,8 @@ class PayrollAdjustmentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return Access::canManagePayroll();
+        return Access::canManagePayroll()
+            && (! Access::brandAdmin() || Access::employee((int) $this->input('user_id')));
     }
 
     public function rules(): array
@@ -19,6 +20,9 @@ class PayrollAdjustmentRequest extends FormRequest
             'month' => 'required|date_format:Y-m',
             'amount' => 'required|integer|between:-100000000,100000000',
             'reason' => 'required|string|min:10|max:500',
+            'category' => 'nullable|in:' . implode(',', array_keys(\App\Support\AdjustmentCategory::LABELS)),
+            'branch_id' => 'nullable|required_if:category,backup|exists:branches,id',
+            'event_date' => 'nullable|date_format:Y-m-d',
         ];
     }
 
@@ -33,6 +37,7 @@ class PayrollAdjustmentRequest extends FormRequest
             'amount.between' => 'Nominal penyesuaian harus antara -100.000.000 hingga 100.000.000 Rupiah.',
             'reason.required' => 'Alasan penyesuaian wajib diisi.',
             'reason.min' => 'Alasan penyesuaian minimal 10 karakter.',
+            'branch_id.required_if' => 'Pilih cabang tujuan backup.',
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\OvertimePolicy;
 use App\Support\PayrollPeriod;
 use App\Support\Rules;
 use Carbon\Carbon;
@@ -74,15 +75,54 @@ final class PayrollCalculator
         $totalOvertimeUnits = 0;
         $totalOvertimePay = 0;
 
+        // Lembur per hari yang diinput dan disetujui (overtime_entries).
+        $overtimeEntries = DB::table('overtime_entries')
+            ->where('user_id', $employee->id)->where('status', 'approved')
+            ->whereBetween('date', [$first->toDateString(), $last->toDateString()])
+            ->orderBy('start_at')->get();
+        $entryDates = $overtimeEntries->map(fn ($e) => substr((string) $e->date, 0, 10))->unique()->all();
+        $positionId = isset($employee->position_id) ? (int) $employee->position_id : null;
+        // Batas harian berlaku per HARI (jumlah semua input lembur di tanggal itu), bukan per input.
+        $usedPerDay = [];
+        foreach ($overtimeEntries as $entry) {
+            $policy = OvertimePolicy::for($entry->branch_id ? (int) $entry->branch_id : ($employee->branch_id ?? null), $positionId);
+            $day = substr((string) $entry->date, 0, 10);
+            $used = $usedPerDay[$day] ?? 0;
+            $allowed = $policy['max_daily_minutes'] > 0 ? max(0, $policy['max_daily_minutes'] - $used) : PHP_INT_MAX;
+            $minutes = min((int) $entry->minutes, $allowed);
+            $usedPerDay[$day] = $used + $minutes;
+            $calc = OvertimePolicy::pay($minutes, (float) $employee->base_salary, $policy);
+            $overtimeSources[] = [
+                'overtime_entry_id' => $entry->id,
+                'date'          => substr((string) $entry->date, 0, 10),
+                'minutes'       => $minutes,
+                'units'         => $calc['units'],
+                'pay'           => $calc['pay'],
+                'description'   => $calc['description'] . ' - ' . $entry->reason,
+            ];
+            $totalOvertimeUnits += $calc['units'];
+            $totalOvertimePay += $calc['pay'];
+            $totalWeightedHours += $calc['weighted_hours'];
+        }
+
+        $shiftById = $shifts->keyBy('id');
         foreach ($attendances as $attendance) {
             if (! in_array($attendance->status, ['absent', 'early_checkout', 'rejected'], true) && $attendance->late_units > 0) {
                 $lateSources[] = ['attendance_id'=>$attendance->id,'units'=>$attendance->late_units];
             }
-            $cappedOvertime = min(Rules::int('overtime_max_daily_minutes'), (int) $attendance->overtime_minutes);
+            $shift = $shiftById->get($attendance->shift_id);
+            $shiftDate = $shift ? substr($shift->start_at, 0, 10) : null;
+            // Hari yang sudah punya input lembur tidak dihitung lagi dari jam pulang.
+            if ($shiftDate !== null && in_array($shiftDate, $entryDates, true)) {
+                continue;
+            }
+            $policy = OvertimePolicy::for($shift?->branch_id ? (int) $shift->branch_id : ($employee->branch_id ?? null), $positionId);
+            $cappedOvertime = OvertimePolicy::cap((int) $attendance->overtime_minutes, $policy['max_daily_minutes']);
             if ($attendance->overtime_approved_by && $cappedOvertime > 0) {
-                $calc = Rules::calculateOvertimePay($cappedOvertime, (float) $employee->base_salary);
+                $calc = OvertimePolicy::pay($cappedOvertime, (float) $employee->base_salary, $policy);
                 $overtimeSources[] = [
                     'attendance_id' => $attendance->id,
+                    'date'          => $shiftDate,
                     'minutes'       => $cappedOvertime,
                     'units'         => $calc['units'],
                     'pay'           => $calc['pay'],
@@ -98,9 +138,15 @@ final class PayrollCalculator
         $adjustments = DB::table('payroll_adjustments')
             ->where('user_id', $employee->id)
             ->where('month', $month)
-            ->get(['id', 'amount', 'reason'])
+            ->get(['id', 'amount', 'reason', 'category', 'branch_id', 'event_date'])
             ->map(fn ($item) => (array) $item)
             ->toArray();
+        // Rekap per kategori (transport, backup, insentif, bonus, kasbon, lainnya).
+        $allowanceByCategory = [];
+        foreach ($adjustments as $adj) {
+            $key = $adj['category'] ?? ((int) $adj['amount'] < 0 ? 'kasbon' : 'bonus');
+            $allowanceByCategory[$key] = ($allowanceByCategory[$key] ?? 0) + (int) $adj['amount'];
+        }
         $manual = array_sum(array_column($adjustments, 'amount'));
         // Dihitung per baris penyesuaian (bukan dari netto manual_total), supaya
         // bonus dan kasbon di bulan yang sama tidak saling menutupi di slip gaji
@@ -109,10 +155,29 @@ final class PayrollCalculator
         $kasbonTotal = abs(array_sum(array_filter(array_column($adjustments, 'amount'), fn ($a) => $a < 0)));
         $base = ($employedDays >= $periodDays) ? (int) $employee->base_salary : (int) round($daily * $employedDays);
         $unpaid = (int) round($daily * count($unpaidDates));
-        $late = $lateUnits * Rules::int('late_penalty_per_unit');
+        // Denda telat bisa dimatikan per cabang (rekap manual sebagian cabang tidak menghitung telat).
+        $latePenaltyEnabled = ! isset($employee->branch_id)
+            || (bool) (DB::table('branches')->where('id', $employee->branch_id)->value('late_penalty_enabled') ?? true);
+        $late = $latePenaltyEnabled ? $lateUnits * Rules::int('late_penalty_per_unit') : 0;
+
+        // Karyawan training: uang training flat menggantikan gaji pokok, tanpa potongan alfa/telat.
+        $training = null;
+        if (($employee->employment_status ?? null) === 'training') {
+            $allowance = (int) ($employee->training_allowance ?? Rules::int('training_allowance_default'));
+            // Hari masuk = tanggal berbeda dengan presensi hadir (pulang awal tidak dihitung, sama seperti potongan payroll).
+            $presentShiftIds = $attendances->whereIn('status', ['present', 'late', 'corrected'])->pluck('shift_id')->all();
+            $presentDays = $shifts->whereIn('id', $presentShiftIds)->map(fn ($s) => substr($s->start_at, 0, 10))->unique()->count();
+            $perDay = Rules::get('training_allowance_basis') === 'per_day';
+            // Flat per periode tetap diprorata bila masuk/keluar di tengah periode.
+            $base = $perDay ? $allowance * $presentDays
+                : (($employedDays >= $periodDays) ? $allowance : (int) round($allowance * $employedDays / max(1, $days)));
+            $unpaid = 0;
+            $late = 0;
+            $training = ['allowance' => $allowance, 'basis' => $perDay ? 'per_day' : 'per_period', 'present_days' => $presentDays];
+        }
         $overtime = $totalOvertimePay;
 
-        return [
+        $breakdown = [
             'monthly_salary'=>(int)$employee->base_salary,
             'period_start'=>$first->toDateString(), 'period_end'=>$last->toDateString(), 'period_days'=>$periodDays,
             'calendar_days'=>$days, 'daily_divisor'=>$dailyDivisor,
@@ -127,8 +192,22 @@ final class PayrollCalculator
             'overtime_rate_per_unit'=>Rules::int('overtime_rate_per_unit'),
             'adjustments'=>$adjustments, 'manual_total'=>$manual,
             'bonus_total'=>$bonusTotal, 'kasbon_total'=>$kasbonTotal,
+            'adjustments_by_category'=>$allowanceByCategory,
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
+            'late_penalty_enabled'=>$latePenaltyEnabled,
+            'training'=>$training,
             'net'=>$base-$unpaid-$late+$overtime+$manual,
         ];
+
+        // Sudah dibayar di luar sistem: rincian tetap terlihat, nominal tidak dihitung lagi.
+        $outside = DB::table('payroll_exclusions')->where('user_id', $employee->id)->where('month', $month)->first();
+        if ($outside) {
+            $breakdown['paid_outside'] = ['reason' => $outside->reason, 'amount_paid' => $outside->amount_paid !== null ? (int) $outside->amount_paid : null];
+            foreach (['prorated_base', 'unpaid_deduction', 'late_deduction', 'overtime_pay', 'manual_total', 'bonus_total', 'kasbon_total', 'net'] as $key) {
+                $breakdown[$key] = 0;
+            }
+        }
+
+        return $breakdown;
     }
 }

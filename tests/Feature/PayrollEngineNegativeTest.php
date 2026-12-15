@@ -59,7 +59,12 @@ class PayrollEngineNegativeTest extends TestCase
         $response->assertStatus(409);
     }
 
-    public function test_payroll_approval_blocked_by_gate_1_inactive_employee_without_ended_at(): void
+    /**
+     * Dulu akun nonaktif tanpa tanggal berhenti mengunci persetujuan. Sekarang akun itu
+     * tidak ikut payroll (permintaan HRD: Rahmanda tidak boleh muncul) dan hanya
+     * ditampilkan sebagai pengingat, sehingga persetujuan tetap bisa jalan.
+     */
+    public function test_inactive_employee_without_ended_at_is_excluded_instead_of_blocking(): void
     {
         $this->actingAsAdmin();
         $branch = $this->createBranch();
@@ -84,8 +89,9 @@ class PayrollEngineNegativeTest extends TestCase
             'month' => $pastMonth,
         ]);
 
-        $response->assertStatus(409);
-        $this->assertSame('draft', $run->fresh()->status);
+        $response->assertRedirect();
+        $this->assertSame('approved', $run->fresh()->status);
+        $this->assertSame(0, $run->fresh()->lines()->count());
     }
 
     public function test_payroll_approval_blocked_by_gate_2_draft_shifts(): void

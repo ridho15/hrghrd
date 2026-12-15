@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Attendance;
 
+use App\Services\TimeTrackingNotifier;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AttendanceActRequest extends FormRequest
@@ -18,6 +19,8 @@ class AttendanceActRequest extends FormRequest
             $token = str_contains($raw, ':') ? (explode(':', $raw)[1] ?? $raw) : $raw;
             $this->merge([
                 'qr_code' => $token,
+                // QR dari komputer bersama: "CABANG:KODE:DEV-XXXX" (lihat TimeTrackingNotifier).
+                'kiosk_device' => TimeTrackingNotifier::deviceFromQr($raw),
             ]);
         }
     }
@@ -32,6 +35,10 @@ class AttendanceActRequest extends FormRequest
             'longitude' => 'nullable|numeric|between:-180,180',
             'accuracy' => 'nullable|numeric|min:0|max:10000',
             'device_token' => 'nullable|string|max:255',
+            'kiosk_device' => 'nullable|string|max:16',
+            // Selfie dari kamera (data URL JPEG, maks sekitar 4 MB) dan waktu jepret di HP (ms).
+            'selfie' => 'nullable|string|max:6000000',
+            'selfie_captured_at' => 'nullable|numeric',
         ];
     }
 

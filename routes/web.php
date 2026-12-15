@@ -1,12 +1,20 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminNotificationController;
+use App\Http\Controllers\AttendanceBulkController;
+use App\Http\Controllers\AttendanceRecapController;
+use App\Http\Controllers\KpiController;
+use App\Http\Controllers\AttendanceSelfieController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BrandController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\OvertimeController;
+use App\Http\Controllers\WarningLetterController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\Auth\HrGroupAuthController;
 use Illuminate\Support\Facades\Route;
@@ -108,6 +116,7 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/leave/{id}/delete', [LeaveController::class, 'destroy'])->name('leave.destroy');
     Route::delete('/leave/{id}', [LeaveController::class, 'destroy']);
     Route::get('/leave/{id}/certificate', [LeaveController::class, 'certificate'])->name('leave.certificate');
+    Route::post('/leave/{id}/revise', [LeaveController::class, 'revise'])->name('leave.revise');
     Route::get('/payroll',[PayrollController::class,'index'])->name('payroll.index');
     Route::get('/payroll/slip/{userId}', [PayrollController::class, 'slip'])->name('payroll.slip');
     Route::post('/payroll/generate',[PayrollController::class,'generate'])->name('payroll.generate');
@@ -116,6 +125,49 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/payroll/adjustment',[PayrollController::class,'adjustment'])->name('payroll.adjustment');
     Route::post('/payroll/reset',[PayrollController::class,'reset'])->name('payroll.reset');
     Route::get('/payroll/export',[PayrollController::class,'export'])->name('payroll.export');
+    Route::post('/payroll/paid-outside',[PayrollController::class,'paidOutside'])->name('payroll.paid-outside');
+
+    // Koreksi presensi massal per cabang per tanggal
+    Route::get('/attendance-bulk', [AttendanceBulkController::class, 'index'])->name('attendance.bulk');
+    Route::post('/attendance-bulk', [AttendanceBulkController::class, 'store'])->name('attendance.bulk.store');
+
+    // Selfie check-in: tinjau yang mencurigakan
+    Route::get('/attendance-selfies', [AttendanceSelfieController::class, 'index'])->name('attendance.selfies');
+    Route::get('/attendance-selfies/{id}/image', [AttendanceSelfieController::class, 'image'])->name('attendance.selfies.image');
+    Route::post('/attendance-selfies/{id}/review', [AttendanceSelfieController::class, 'review'])->name('attendance.selfies.review');
+
+    // Rekap presensi per cabang per periode (+ export Excel)
+    Route::get('/attendance-recap', [AttendanceRecapController::class, 'index'])->name('attendance.recap');
+    Route::get('/attendance-recap/export', [AttendanceRecapController::class, 'export'])->name('attendance.recap.export');
+
+    // KPI gabungan presensi + aktivitas komputer (per karyawan/cabang/brand)
+    Route::get('/kpi', [KpiController::class, 'index'])->name('kpi.index');
+
+    // Notifikasi admin (perangkat terkunci, lupa absen pulang)
+    Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read-all', [AdminNotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('/notifications/{id}/read', [AdminNotificationController::class, 'read'])->name('notifications.read');
+
+    // Brand / anak usaha
+    Route::get('/brands', [BrandController::class, 'index'])->name('brands.index');
+    Route::post('/brands', [BrandController::class, 'store'])->name('brands.store');
+    Route::post('/brands/{id}', [BrandController::class, 'update'])->name('brands.update');
+
+    // Surat Peringatan (Hubungan Industrial)
+    Route::get('/warning-letters', [WarningLetterController::class, 'index'])->name('warning-letters.index');
+    Route::post('/people/{userId}/warning-letters', [WarningLetterController::class, 'store'])->middleware('throttle:30,1')->name('warning-letters.store');
+    Route::post('/warning-letters/{id}/file', [WarningLetterController::class, 'attachFile'])->name('warning-letters.attach');
+    Route::post('/warning-letters/{id}/delete', [WarningLetterController::class, 'destroy'])->name('warning-letters.destroy');
+    Route::get('/warning-letters/{id}/file', [WarningLetterController::class, 'file'])->name('warning-letters.file');
+
+    // Lembur per hari + aturan tarif per cabang/jabatan
+    Route::get('/overtime', [OvertimeController::class, 'index'])->name('overtime.index');
+    Route::post('/overtime', [OvertimeController::class, 'store'])->middleware('throttle:60,1')->name('overtime.store');
+    Route::post('/overtime/decide-many', [OvertimeController::class, 'decideMany'])->name('overtime.decide-many');
+    Route::post('/overtime/{id}/decide', [OvertimeController::class, 'decide'])->name('overtime.decide');
+    Route::post('/overtime/{id}/delete', [OvertimeController::class, 'destroy'])->name('overtime.destroy');
+    Route::post('/overtime/rules', [OvertimeController::class, 'storeRule'])->name('overtime.rules.store');
+    Route::post('/overtime/rules/{id}/delete', [OvertimeController::class, 'destroyRule'])->name('overtime.rules.destroy');
 
     // Onboarding Digital (HR Management)
     Route::get('/onboarding', [\App\Http\Controllers\OnboardingController::class, 'index'])->name('onboarding.index');

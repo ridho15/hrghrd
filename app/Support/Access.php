@@ -28,12 +28,112 @@ final class Access
 
     public static function manager(): bool
     {
-        return in_array(auth()->user()?->role, ['admin', 'hr', 'manager'], true);
+        return in_array(auth()->user()?->role, ['admin', 'hr', 'manager', 'brand_admin'], true);
+    }
+
+    /**
+     * Admin HRD satu brand (anak usaha): hak HRD penuh, hanya untuk cabang brand-nya.
+     */
+    public static function brandAdmin(): bool
+    {
+        return auth()->user()?->role === 'brand_admin';
+    }
+
+    /**
+     * Cabang milik brand admin brand yang sedang login (dimuat sekali per request).
+     *
+     * @return array<int, int>
+     */
+    public static function brandBranchIds(): array
+    {
+        $user = auth()->user();
+        if (! $user || $user->role !== 'brand_admin' || ! $user->brand_id) {
+            return [];
+        }
+        $key = 'access.brand_branches.' . $user->id;
+        $cached = request()->attributes->get($key);
+        if ($cached === null) {
+            $cached = DB::table('branches')->where('brand_id', $user->brand_id)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            request()->attributes->set($key, $cached);
+        }
+
+        return $cached;
+    }
+
+    /**
+     * Pembatasan cabang untuk halaman HRD (karyawan, payroll, SP, rekap):
+     * null = semua cabang (Super Admin/HR pusat), atau daftar cabang brand.
+     *
+     * @return array<int, int>|null
+     */
+    public static function scopedBranchIds(): ?array
+    {
+        return self::brandAdmin() ? self::brandBranchIds() : null;
+    }
+
+    /**
+     * Pembatasan cabang untuk halaman operasional yang dulu "admin semua, lainnya
+     * cabang sendiri": null = semua (Super Admin), brand admin = cabang brand,
+     * lainnya = cabang sendiri.
+     *
+     * @return array<int, int>|null
+     */
+    public static function listBranchIds(): ?array
+    {
+        if (self::admin()) {
+            return null;
+        }
+        if (self::brandAdmin()) {
+            return self::brandBranchIds();
+        }
+
+        return [(int) auth()->user()?->branch_id];
+    }
+
+    /**
+     * Daftar cabang untuk pilihan di halaman HRD sesuai pembatasan brand.
+     */
+    public static function scopedBranches(): \Illuminate\Support\Collection
+    {
+        $ids = self::scopedBranchIds();
+
+        return \App\Models\Branch::query()->when($ids !== null, fn ($q) => $q->whereIn('id', $ids ?: [-1]))->orderBy('name')->get();
+    }
+
+    /**
+     * Cabang untuk halaman operasional sesuai listBranchIds() (Super Admin: semua).
+     */
+    public static function listBranches(): \Illuminate\Support\Collection
+    {
+        $ids = self::listBranchIds();
+
+        return \App\Models\Branch::query()->when($ids !== null, fn ($q) => $q->whereIn('id', $ids ?: [-1]))->orderBy('name')->get();
+    }
+
+    /**
+     * Cabang bawaan halaman: cabang sendiri, atau cabang pertama brand untuk brand admin.
+     */
+    public static function defaultBranchId(): ?int
+    {
+        $own = auth()->user()?->branch_id;
+        if ($own && self::branch((int) $own)) {
+            return (int) $own;
+        }
+        $ids = self::listBranchIds();
+
+        return $ids ? (int) $ids[0] : ($own ? (int) $own : null);
     }
 
     public static function branch(int $branchId): bool
     {
-        return self::admin() || self::hr() || (self::manager() && (int) auth()->user()?->branch_id === $branchId);
+        if (self::admin() || self::hr()) {
+            return true;
+        }
+        if (self::brandAdmin()) {
+            return in_array($branchId, self::brandBranchIds(), true);
+        }
+
+        return self::manager() && (int) auth()->user()?->branch_id === $branchId;
     }
 
     public static function employee(int $userId): bool
@@ -41,8 +141,12 @@ final class Access
         if (self::admin() || self::hr() || auth()->id() === $userId) {
             return true;
         }
+        $branchId = DB::table('users')->where('id', $userId)->value('branch_id');
+        if (self::brandAdmin()) {
+            return $branchId !== null && in_array((int) $branchId, self::brandBranchIds(), true);
+        }
 
-        return self::manager() && (int) DB::table('users')->where('id', $userId)->value('branch_id') === (int) auth()->user()?->branch_id;
+        return self::manager() && (int) $branchId === (int) auth()->user()?->branch_id;
     }
 
     public static function canViewSensitiveDocuments(int $userId): bool
@@ -79,14 +183,29 @@ final class Access
     {
         $user = auth()->user();
         if (!$user) return false;
-        return self::admin() || self::hr() || $user->hasCapability('employee:manage');
+        return self::admin() || self::hr() || self::brandAdmin() || $user->hasCapability('employee:manage');
+    }
+
+    /**
+     * Peran yang boleh diberikan pengguna saat ini. Admin brand hanya membuat
+     * manajer/karyawan di brand-nya; admin brand hanya dibuat oleh admin/HR pusat.
+     *
+     * @return array<int, string>
+     */
+    public static function assignableRoles(): array
+    {
+        if (self::brandAdmin()) {
+            return ['manager', 'employee'];
+        }
+
+        return ['admin', 'brand_admin', 'manager', 'employee'];
     }
 
     public static function canManagePayroll(): bool
     {
         $user = auth()->user();
         if (!$user) return false;
-        return self::admin() || self::hr() || $user->hasCapability('payroll:manage');
+        return self::admin() || self::hr() || self::brandAdmin() || $user->hasCapability('payroll:manage');
     }
 
     public static function canReviewAttendance(): bool

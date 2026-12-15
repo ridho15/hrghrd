@@ -34,6 +34,9 @@ class User extends Authenticatable
         'position_id',
         'hired_at',
         'ended_at',
+        'is_test',
+        'training_allowance',
+        'brand_id',
         'base_salary',
         'bank_name',
         'bank_account_number',
@@ -56,6 +59,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'hired_at' => 'date',
+            'is_test' => 'boolean',
             'ended_at' => 'date',
             'base_salary' => 'integer',
             'annual_leave_quota' => 'integer',
@@ -114,6 +118,16 @@ class User extends Authenticatable
     public function orgAssignments(): HasMany
     {
         return $this->hasMany(OrgAssignment::class)->orderByDesc('effective_from');
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
+    }
+
+    public function warningLetters(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WarningLetter::class, 'employee_id')->orderByDesc('letter_date')->orderByDesc('id');
     }
 
     public function branch(): BelongsTo
@@ -238,6 +252,33 @@ class User extends Authenticatable
         }
 
         return 'Belum diisi';
+    }
+
+    /**
+     * Aktif bekerja pada tanggal tertentu: akun aktif (atau sudah punya tanggal
+     * berhenti setelah tanggal itu), sudah mulai bekerja, dan belum berhenti.
+     */
+    public function isEmployedOn(string $date): bool
+    {
+        $day = substr($date, 0, 10);
+        if ($this->hired_at && $this->hired_at->toDateString() > $day) {
+            return false;
+        }
+        if ($this->ended_at) {
+            return $this->ended_at->toDateString() >= $day;
+        }
+
+        return (bool) $this->active;
+    }
+
+    protected static function booted(): void
+    {
+        // Tanggal berhenti/resign diisi atau dimajukan: hapus jadwal sesudahnya.
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('ended_at') && $user->ended_at) {
+                app(\App\Services\ShiftService::class)->removeAfterEmployment($user);
+            }
+        });
     }
 
     public function isOfficeSchedule(): bool

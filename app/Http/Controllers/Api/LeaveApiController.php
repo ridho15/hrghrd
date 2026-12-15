@@ -103,10 +103,17 @@ class LeaveApiController extends Controller
         $types = [
             [
                 'key'                  => 'leave',
-                'label'                => 'Cuti Tahunan / Izin Biasa',
+                'label'                => 'Cuti Tahunan',
                 'description'          => 'Wajib diajukan minimal H-' . \App\Support\Rules::int('leave_notice_days') . '.',
                 'requires_certificate' => false,
                 'impacts_quota'        => true,
+            ],
+            [
+                'key'                  => 'izin',
+                'label'                => 'Izin',
+                'description'          => 'Izin keperluan pribadi. Tidak memotong kuota cuti; dibayar atau tidak diputuskan saat ditinjau.',
+                'requires_certificate' => false,
+                'impacts_quota'        => false,
             ],
             [
                 'key'                  => 'unpaid_leave',
@@ -118,8 +125,8 @@ class LeaveApiController extends Controller
             [
                 'key'                  => 'sick',
                 'label'                => 'Izin Sakit',
-                'description'          => 'Wajib melampirkan surat keterangan dokter resmi (PDF/JPG maks 5 MB).',
-                'requires_certificate' => true,
+                'description'          => 'Dengan surat dokter: dibayar maksimal ' . \App\Support\Rules::int('sick_paid_days_per_case') . ' hari kerja per kejadian. Tanpa surat: dihitung Alfa.',
+                'requires_certificate' => false,
                 'impacts_quota'        => false,
             ],
         ];
@@ -165,7 +172,7 @@ class LeaveApiController extends Controller
         $data = $request->validate([
             'user_id'           => ['nullable', 'integer', 'exists:users,id'],
             'original_leave_id' => ['nullable', 'required_if:type,leave_exchange', 'integer', 'exists:leave_requests,id'],
-            'type'              => ['required', 'in:leave,unpaid_leave,sick,day_off,leave_exchange'],
+            'type'              => ['required', 'in:leave,izin,unpaid_leave,sick,day_off,leave_exchange'],
             'start_date'        => ['required', 'date', 'date_format:Y-m-d'],
             'end_date'          => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'reason'            => ['required', 'string', 'min:10', 'max:500'],

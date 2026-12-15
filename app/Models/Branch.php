@@ -18,11 +18,21 @@ class Branch extends Model
         'radius_m',
         'qr_secret',
         'active',
+        'is_test',
+        'late_penalty_enabled',
+        'network_required',
+        'network_ips',
+        'checkin_selfie_required',
+        'brand_id',
     ];
 
     protected function casts(): array
     {
         return [
+            'is_test' => 'boolean',
+            'late_penalty_enabled' => 'boolean',
+            'network_required' => 'boolean',
+            'checkin_selfie_required' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'radius_m' => 'integer',
@@ -43,5 +53,10 @@ class Branch extends Model
     public function payrollRuns(): HasMany
     {
         return $this->hasMany(PayrollRun::class);
+    }
+
+    public function brand(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
     }
 }

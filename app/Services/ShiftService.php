@@ -9,6 +9,7 @@ use App\Support\Access;
 use App\Support\Audit;
 use App\Support\Period;
 use App\Support\Rules;
+use App\Support\ShiftWindow;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -18,21 +19,19 @@ class ShiftService
     {
         Period::writable($data['branch_id'], $data['date']);
 
-        $start = Carbon::parse($data['date'] . ' ' . $data['start_time'], 'Asia/Jakarta');
-        $end = Carbon::parse($data['date'] . ' ' . $data['end_time'], 'Asia/Jakarta');
-        if ($end->lte($start)) {
-            $end->addDay();
-        }
+        [$start, $end] = ShiftWindow::resolve($data['date'], $data['start_time'], $data['end_time']);
 
         $isAutoApprove = ! empty($data['auto_approve']) && (($actor?->role === 'admin') || Access::admin());
 
         $userId = ! empty($data['user_id']) ? (int) $data['user_id'] : null;
         $user = $userId ? User::find($userId) : null;
+        abort_if($user && ! $user->isEmployedOn($data['date']), 422, 'Karyawan tidak aktif bekerja pada tanggal tersebut (nonaktif atau sudah berhenti).');
         $positionId = ! empty($data['position_id']) ? (int) $data['position_id'] : ($user?->position_id);
 
         $shift = Shift::create([
             'user_id' => $userId,
             'branch_id' => $data['branch_id'],
+            'allow_cross_branch' => $user ? ((int) $user->branch_id !== (int) $data['branch_id']) : false,
             'position_id' => $positionId,
             'start_at' => $start,
             'end_at' => $end,
@@ -62,11 +61,7 @@ class ShiftService
         }
 
         $date = $data['date'] ?? $shift->start_at->toDateString();
-        $start = Carbon::parse($date . ' ' . $data['start_time'], 'Asia/Jakarta');
-        $end = Carbon::parse($date . ' ' . $data['end_time'], 'Asia/Jakarta');
-        if ($end->lte($start)) {
-            $end->addDay();
-        }
+        [$start, $end] = ShiftWindow::resolve($date, $data['start_time'], $data['end_time']);
 
         $updateData = [
             'start_at' => $start,
@@ -115,6 +110,7 @@ class ShiftService
             $userIds = User::where('branch_id', $branchId)
                 ->where('active', true)
                 ->whereIn('role', ['employee', 'manager'])
+                ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $data['start_date']))
                 ->pluck('id')
                 ->all();
         } else {
@@ -137,9 +133,10 @@ class ShiftService
         $skippedCount = 0;
 
         $userPositionMap = User::whereIn('id', $userIds)->pluck('position_id', 'id')->all();
+        $usersById = User::whereIn('id', $userIds)->get()->keyBy('id');
 
         DB::transaction(function () use (
-            $startDate, $endDate, $daysOfWeek, $userIds, $data, $branchId,
+            $startDate, $endDate, $daysOfWeek, $userIds, $data, $branchId, $usersById,
             $status, $approvedBy, $approvedAt, $userPositionMap, &$createdShifts, &$skippedCount
         ) {
             $currentDate = $startDate->copy();
@@ -150,14 +147,16 @@ class ShiftService
                 if (in_array($dayNum, $daysOfWeek, true)) {
                     Period::writable($branchId, $dateStr);
 
-                    $start = Carbon::parse($dateStr . ' ' . $data['start_time'], 'Asia/Jakarta');
-                    $end = Carbon::parse($dateStr . ' ' . $data['end_time'], 'Asia/Jakarta');
-                    if ($end->lte($start)) {
-                        $end->addDay();
-                    }
-                    abort_if($end->diffInHours($start) > 24, 422, 'Durasi shift tidak valid.');
+                    [$start, $end] = ShiftWindow::resolve($dateStr, $data['start_time'], $data['end_time']);
 
                     foreach ($userIds as $userId) {
+                        // Jangan buat jadwal untuk karyawan nonaktif atau setelah tanggal berhenti/resign.
+                        $member = $usersById->get($userId);
+                        if (! $member || ! $member->isEmployedOn($dateStr)) {
+                            $skippedCount++;
+                            continue;
+                        }
+
                         $conflict = Shift::where('user_id', $userId)
                             ->where('start_at', '<', $end)
                             ->where('end_at', '>', $start)
@@ -201,11 +200,12 @@ class ShiftService
      */
     public function ensureOfficeShiftToday(User $user, ?Carbon $now = null): ?Shift
     {
-        if (! $user->isOfficeSchedule() || ! $user->branch_id || ! $user->active) {
+        $now ??= now('Asia/Jakarta');
+
+        if (! $user->isOfficeSchedule() || ! $user->branch_id || ! $user->isEmployedOn($now->toDateString())) {
             return null;
         }
 
-        $now ??= now('Asia/Jakarta');
         $todayDate = $now->toDateString();
         $dayOfWeek = (string) $now->dayOfWeekIso; // 1 = Monday .. 7 = Sunday
         $workDays = explode(',', (string) (Rules::get('office_work_days') ?: '1,2,3,4,5'));
@@ -263,11 +263,12 @@ class ShiftService
     {
         $branchId = ($user->canRoamBranches() && $targetBranch) ? $targetBranch->id : $user->branch_id;
 
-        if (! $user->isFlexibleSchedule() || ! $branchId || ! $user->active) {
+        $now ??= now('Asia/Jakarta');
+
+        if (! $user->isFlexibleSchedule() || ! $branchId || ! $user->isEmployedOn($now->toDateString())) {
             return null;
         }
 
-        $now ??= now('Asia/Jakarta');
         $todayDate = $now->toDateString();
 
         try {
@@ -329,5 +330,39 @@ class ShiftService
         Audit::record('shift', $shift->id, 'auto_flexible_schedule', "Jadwal kerja dinamis (on-demand) otomatis dibuat pada saat check-in untuk {$user->name}");
 
         return $shift->load(['branch', 'attendance', 'exceptions.reviewer']);
+    }
+
+    /**
+     * Hapus jadwal setelah tanggal berhenti/resign yang belum punya presensi dan
+     * periodenya belum dikunci, supaya tidak muncul sebagai Alfa palsu.
+     *
+     * @return int Jumlah shift yang dihapus
+     */
+    public function removeAfterEmployment(User $user): int
+    {
+        if (! $user->ended_at) {
+            return 0;
+        }
+
+        $after = $user->ended_at->copy()->setTimezone('Asia/Jakarta')->endOfDay();
+        $removed = 0;
+
+        $shifts = Shift::where('user_id', $user->id)
+            ->where('start_at', '>', $after->toDateTimeString())
+            ->whereDoesntHave('attendance')
+            ->get();
+
+        foreach ($shifts as $shift) {
+            try {
+                Period::writable($shift->branch_id, $shift->start_at->toDateString());
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
+                continue;
+            }
+            Audit::record('shift', $shift->id, 'delete_after_employment', "Shift dihapus otomatis karena karyawan berhenti per {$user->ended_at->toDateString()}.", $shift->toArray());
+            $shift->delete();
+            $removed++;
+        }
+
+        return $removed;
     }
 }

@@ -57,7 +57,7 @@
                         <p class="text-xs font-medium text-slate-700 m-0 leading-relaxed">{{ session('ok') }}</p>
                     </div>
                 </div>
-                <button type="button" data-toast-close class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
+                <button type="button" data-toast-close class="p-1 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
                 <div class="toast-progress absolute bottom-0 left-0 h-1 bg-emerald-600 w-full transition-all duration-100"></div>
@@ -76,7 +76,7 @@
                         <p class="text-xs font-medium text-slate-700 m-0 leading-relaxed">{{ session('error') }}</p>
                     </div>
                 </div>
-                <button type="button" data-toast-close class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
+                <button type="button" data-toast-close class="p-1 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
                 <div class="toast-progress absolute bottom-0 left-0 h-1 bg-rose-600 w-full transition-all duration-100"></div>
@@ -99,7 +99,7 @@
                         </ul>
                     </div>
                 </div>
-                <button type="button" data-toast-close class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
+                <button type="button" data-toast-close class="p-1 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
                 <div class="toast-progress absolute bottom-0 left-0 h-1 bg-rose-600 w-full transition-all duration-100"></div>
@@ -110,17 +110,14 @@
 @guest
     {{-- Tampilan Publik / Tamu (Login) --}}
     <div class="min-h-screen flex flex-col justify-between bg-slate-50">
-        <header class="py-5 px-6 border-b border-slate-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-20 print:hidden">
+        <header class="py-4 px-4 sm:px-6 border-b border-slate-200/80 bg-white print:hidden">
             <div class="max-w-6xl mx-auto flex items-center justify-between">
                 <a href="{{ route('home') }}" class="inline-flex items-center gap-3 group">
                     <img src="{{ asset('images/logo-hr-group.png') }}" alt="HR Group" class="h-8 w-auto object-contain">
                     <span class="h-4 w-px bg-slate-200 hidden sm:inline-block"></span>
                     <span class="text-[10px] font-bold text-emerald-800 uppercase tracking-widest bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60 hidden sm:inline-block">Enterprise HRIS</span>
                 </a>
-                <div class="flex items-center gap-2 text-xs font-medium text-slate-500 bg-slate-100/80 px-3 py-1.5 rounded-full border border-slate-200">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span>WIB (UTC+7) Jakarta</span>
-                </div>
+
             </div>
         </header>
 
@@ -157,7 +154,7 @@
             <nav class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-6 overscroll-contain" aria-label="Menu navigasi">
                 {{-- Grup 1: Operasional Utama --}}
                 <div>
-                    <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Operasional</div>
+                    <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Operasional</div>
                     <div class="space-y-1">
                         <a href="{{ route('home') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('home') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
@@ -181,6 +178,14 @@
                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                             <span>Izin & Sakit</span>
                         </a>
+                        <a href="{{ route('overtime.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('overtime*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <span>Lembur</span>
+                        </a>
+                        <a href="{{ route('kpi.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('kpi*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path></svg>
+                            <span>KPI</span>
+                        </a>
                         @if(auth()->user()->role === 'employee')
                             <a href="{{ route('payroll.slip', auth()->id()) }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('payroll.slip*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                 <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
@@ -191,11 +196,11 @@
                 </div>
 
                 {{-- Grup 2: Manajemen Operasi (Admin, Manager, atau Capability Review Absensi) --}}
-                @if(in_array(auth()->user()->role, ['admin', 'manager']) || auth()->user()->hasCapability('attendance:review'))
+                @if(in_array(auth()->user()->role, ['admin', 'hr', 'manager', 'brand_admin']) || auth()->user()->hasCapability('attendance:review'))
                     <div>
-                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Manajemen Operasi</div>
+                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Manajemen Operasi</div>
                         <div class="space-y-1">
-                            @if(in_array(auth()->user()->role, ['admin', 'manager']))
+                            @if(in_array(auth()->user()->role, ['admin', 'manager', 'brand_admin']))
                                 <a href="{{ route('shifts') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('shifts*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     <span>Jadwal Shift</span>
@@ -209,7 +214,25 @@
                                 <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
                                 <span>Tinjau Absensi</span>
                             </a>
-                            @if(in_array(auth()->user()->role, ['admin', 'manager']))
+                            <a href="{{ route('attendance.bulk') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('attendance.bulk*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                                <span>Koreksi Massal</span>
+                            </a>
+                            <a href="{{ route('attendance.recap') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('attendance.recap*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                <span>Rekap Presensi</span>
+                            </a>
+                            <a href="{{ route('attendance.selfies') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('attendance.selfies*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                <span>Tinjau Selfie</span>
+                            </a>
+                            <a href="{{ route('notifications.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('notifications*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+                                <span>Notifikasi</span>
+                                @php $unreadNotif = \App\Support\AdminNotifier::unreadCount(); @endphp
+                                @if($unreadNotif > 0)<span class="ml-auto px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold tabular-nums" aria-label="{{ $unreadNotif }} belum dibaca">{{ $unreadNotif }}</span>@endif
+                            </a>
+                            @if(in_array(auth()->user()->role, ['admin', 'manager', 'brand_admin']))
                                 <a href="{{ route('qr.page') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('qr.*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
                                     <span>QR Presensi (Kiosk)</span>
@@ -219,10 +242,23 @@
                     </div>
                 @endif
 
+                {{-- Grup: Hubungan Industrial (Super Admin & HR) --}}
+                @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']))
+                    <div>
+                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Hubungan Industrial</div>
+                        <div class="space-y-1">
+                            <a href="{{ route('warning-letters.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('warning-letters*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                                <span>Surat Peringatan</span>
+                            </a>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- Grup 3: Talenta & Struktur (Super Admin & HR) --}}
                 @if(in_array(auth()->user()->role, ['admin', 'hr']))
                     <div>
-                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Talenta & Struktur</div>
+                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Talenta & Struktur</div>
                         <div class="space-y-1">
                             <a href="{{ route('onboarding.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('onboarding*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                 <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
@@ -245,11 +281,11 @@
                 @endif
 
                 {{-- Grup 4: Administrasi & Finansial (Super Admin, HR, atau Granular Capabilities) --}}
-                @if(in_array(auth()->user()->role, ['admin', 'hr']) || auth()->user()->hasCapability('employee:manage', 'payroll:manage'))
+                @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']) || auth()->user()->hasCapability('employee:manage', 'payroll:manage'))
                     <div>
-                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">Administrasi & Finansial</div>
+                        <div class="px-3 mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">Administrasi & Finansial</div>
                         <div class="space-y-1">
-                            @if(in_array(auth()->user()->role, ['admin', 'hr']) || auth()->user()->hasCapability('employee:manage'))
+                            @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']) || auth()->user()->hasCapability('employee:manage'))
                                 <a href="{{ route('people') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('people*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                                     <span>Karyawan</span>
@@ -261,6 +297,10 @@
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                                     <span>Cabang</span>
                                 </a>
+                                <a href="{{ route('brands.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('brands*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
+                                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
+                                    <span>Brand</span>
+                                </a>
                                 <a href="{{ route('positions.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('positions*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                                     <span>Jabatan</span>
@@ -271,7 +311,7 @@
                                 </a>
                             @endif
 
-                            @if(in_array(auth()->user()->role, ['admin', 'hr']) || auth()->user()->hasCapability('payroll:manage'))
+                            @if(in_array(auth()->user()->role, ['admin', 'hr', 'brand_admin']) || auth()->user()->hasCapability('payroll:manage'))
                                 <a href="{{ route('payroll.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('payroll*') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     <span>Payroll</span>
@@ -314,7 +354,7 @@
                             </span>
                         </div>
                     </div>
-                    <svg class="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    <svg class="w-4 h-4 text-slate-500 group-hover:text-emerald-600 transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                 </a>
 
                 <form method="post" action="{{ route('logout') }}" class="w-full">
@@ -332,15 +372,16 @@
             {{-- Header Top Bar Desktop & Mobile --}}
             <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-xs print:hidden">
                 <div class="px-4 sm:px-6 lg:px-8 min-h-[4rem] flex items-center justify-between gap-4">
-                    <div class="flex items-center gap-3">
-                        <button id="open-mobile-sidebar" class="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-hidden" aria-label="Buka navigasi">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                    <div class="flex items-center gap-3 min-w-0">
+                        <button id="open-mobile-sidebar" type="button" class="lg:hidden -ml-2 inline-flex items-center gap-1.5 px-2 min-h-11 rounded-xl text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 text-xs font-bold" aria-controls="app-sidebar">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                            <span>Menu</span>
                         </button>
 
-                        <div class="flex items-center gap-2 text-sm text-slate-500">
-                            <span class="font-medium text-slate-400 hidden sm:inline">HR Group</span>
+                        <div class="flex items-center gap-2 text-sm text-slate-500 min-w-0">
+                            <span class="font-medium text-slate-500 hidden sm:inline">HR Group</span>
                             <span class="text-slate-300 hidden sm:inline">/</span>
-                            <h1 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight m-0 leading-none">@yield('title', 'Beranda')</h1>
+                            <p class="text-sm sm:text-base font-bold text-slate-900 tracking-tight m-0 leading-tight truncate">@yield('title', 'Beranda')</p>
                         </div>
                     </div>
 
@@ -357,26 +398,23 @@
                             <kbd class="px-1 py-0.2 bg-white text-[10px] font-mono text-slate-500 rounded border border-slate-200 font-bold">?</kbd>
                         </button>
 
-                        <div class="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-100/80 px-3 py-1.5 rounded-full border border-slate-200">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                            <span>Asia/Jakarta (WIB)</span>
-                        </div>
-                        <span class="text-xs font-bold text-slate-700 bg-emerald-50 text-emerald-800 border border-emerald-200/60 px-2.5 py-1 rounded-lg">
-                            {{ ['admin'=>'Super Admin','manager'=>'Manager','employee'=>'Karyawan'][auth()->user()->role] ?? '' }}
+            
+                        <span class="hidden sm:inline text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/60 px-2.5 py-1 rounded-lg whitespace-nowrap">
+                            {{ ['admin'=>'Super Admin','hr'=>'HR','brand_admin'=>'Admin Brand','manager'=>'Manager','employee'=>'Karyawan'][auth()->user()->role] ?? '' }}
                         </span>
                     </div>
                 </div>
             </header>
 
             {{-- Wadah Isi Halaman --}}
-            <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+            <main id="main-content" class="flex-1 overflow-y-auto p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8">
                 <div class="max-w-7xl mx-auto">
                     @yield('content')
                 </div>
             </main>
 
             {{-- Footer Area Dashboard --}}
-            <footer class="py-4 px-6 border-t border-slate-200/80 bg-white/50 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2 print:hidden">
+            <footer class="hidden lg:flex py-4 px-6 border-t border-slate-200/80 bg-white/50 text-xs text-slate-500 flex-col sm:flex-row items-center justify-between gap-2 print:hidden">
                 <div class="flex items-center gap-2">
                     <span>&copy; {{ date('Y') }} HR Group &middot; Sistem Presensi & Penggajian Karyawan</span>
                     <span class="text-slate-300 hidden sm:inline">&middot;</span>
@@ -385,8 +423,34 @@
                         <kbd class="px-1 py-0.2 bg-slate-100 text-[10px] font-mono text-slate-500 rounded border border-slate-200">?</kbd>
                     </button>
                 </div>
-                <span class="text-slate-400 text-center sm:text-right">Waktu Server: Asia/Jakarta (WIB)</span>
+                <span class="text-slate-500 text-center sm:text-right">Waktu Server: Asia/Jakarta (WIB)</span>
             </footer>
+
+            {{-- Navigasi bawah HP: tujuan utama karyawan sejangkauan jempol. Menu lengkap tetap di tombol Menu. --}}
+            @php
+                $bottomNav = [
+                    ['home', 'home', 'Beranda', 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
+                    ['attendance.today', 'attendance.today', 'Absen', 'M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z'],
+                    ['leave', 'leave*', 'Izin', 'M8 7V3m8 4V3M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
+                    ['overtime.index', 'overtime*', 'Lembur', 'M12 6v6h4M4 12a8 8 0 1016 0 8 8 0 00-16 0z'],
+                    ['kpi.index', 'kpi*', 'KPI', 'M4 19h16M7 16V9m5 7V5m5 11v-4'],
+                ];
+            @endphp
+            <nav aria-label="Navigasi utama" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 print:hidden" style="padding-bottom: env(safe-area-inset-bottom)">
+                <ul class="grid grid-cols-5">
+                    @foreach($bottomNav as [$route, $pattern, $label, $icon])
+                        @php $active = request()->routeIs($pattern); @endphp
+                        <li>
+                            <a href="{{ route($route) }}" @if($active) aria-current="page" @endif
+                               class="flex flex-col items-center justify-center gap-0.5 min-h-14 text-[11px] font-bold {{ $active ? 'text-emerald-800' : 'text-slate-600 hover:text-slate-900 active:bg-slate-100' }}">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="{{ $active ? '2.4' : '1.8' }}" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"></path></svg>
+                                <span>{{ $label }}</span>
+                                <span class="h-0.5 w-6 rounded-full {{ $active ? 'bg-emerald-700' : 'bg-transparent' }}" aria-hidden="true"></span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </nav>
         </div>
     </div>
 @endauth
@@ -430,7 +494,7 @@
                     </tr>
                     <tr>
                         <td class="py-2.5 px-3.5 whitespace-nowrap">
-                            <kbd class="px-2 py-1 text-xs font-mono font-bold text-slate-800 bg-slate-100 border border-slate-200 rounded shadow-2xs">?</kbd> <span class="text-slate-400 text-[10px]">(Shift + /)</span>
+                            <kbd class="px-2 py-1 text-xs font-mono font-bold text-slate-800 bg-slate-100 border border-slate-200 rounded shadow-2xs">?</kbd> <span class="text-slate-500 text-[10px]">(Shift + /)</span>
                         </td>
                         <td class="py-2.5 px-3.5 text-slate-700 font-medium">
                             Buka / tutup jendela panduan pintasan keyboard ini

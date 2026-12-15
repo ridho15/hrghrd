@@ -494,7 +494,7 @@
                             <select name="replacement_id" required class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
                                 <option value="">-- Pilih Staf Pengganti --</option>
                                 @foreach($people as $p)
-                                    <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->position?->name ?? 'Staf' }})</option>
+                                    <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->position?->name ?? 'Staf' }}{{ $p->branch ? ' • ' . $p->branch->name : '' }})</option>
                                 @endforeach
                             </select>
                         </div>

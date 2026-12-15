@@ -10,6 +10,7 @@ use App\Models\Shift;
 use App\Models\User;
 use App\Support\Access;
 use App\Support\Audit;
+use App\Support\OfficeNetwork;
 use App\Support\Period;
 use App\Support\Rules;
 use Carbon\Carbon;
@@ -159,7 +160,8 @@ final class AttendanceService
 
                 Period::writable($branch->id, $shift->start_at->toDateString());
 
-                if (! (method_exists($user, 'canRoamBranches') && $user->canRoamBranches()) && $user->branch_id && (int) $shift->branch_id !== (int) $user->branch_id) {
+                $isCrossBranchAllowed = (bool) ($shift->allow_cross_branch ?? false);
+                if (! (method_exists($user, 'canRoamBranches') && $user->canRoamBranches()) && ! $isCrossBranchAllowed && $user->branch_id && (int) $shift->branch_id !== (int) $user->branch_id) {
                     $this->reject($user->id, $shiftId, $action, 'Cabang shift tidak sesuai dengan cabang penempatan karyawan', [], $now);
                 }
 
@@ -238,6 +240,24 @@ final class AttendanceService
                     );
                 }
 
+                // WiFi kantor: check-in hanya dari IP publik kantor cabang (bila diwajibkan).
+                if ($action === 'in' && ! OfficeNetwork::allows($branch, request()->ip())) {
+                    $this->reject($user->id, $shiftId, $action, 'Tidak tersambung ke WiFi kantor. Sambungkan HP ke WiFi kantor cabang lalu coba lagi', $evidence, $now);
+                }
+
+                // Selfie langsung dari kamera (wajib per cabang): ditolak bila tidak valid/dipakai ulang.
+                $selfie = null;
+                $selfieBytes = SelfieGuard::bytesFrom($input['selfie'] ?? null);
+                if ($action === 'in' && ($branch->checkin_selfie_required ?? false) && $selfieBytes === null) {
+                    $this->reject($user->id, $shiftId, $action, 'Selfie wajib diambil langsung dari kamera saat check-in', $evidence, $now);
+                }
+                if ($action === 'in' && $selfieBytes !== null) {
+                    $selfie = app(SelfieGuard::class)->analyze($selfieBytes, (int) $user->id, isset($input['selfie_captured_at']) ? (string) $input['selfie_captured_at'] : null);
+                    if ($selfie['reject']) {
+                        $this->reject($user->id, $shiftId, $action, $selfie['reject'], $evidence, $now);
+                    }
+                }
+
                 $start = Carbon::parse($shift->start_at, 'Asia/Jakarta');
                 $end = Carbon::parse($shift->end_at, 'Asia/Jakarta');
                 $attendance = Attendance::where('shift_id', $shiftId)->first();
@@ -297,6 +317,10 @@ final class AttendanceService
                         'checkin_evidence' => $evidence,
                         'flags' => $prior ? ['Beberapa absensi dalam satu jam'] : [],
                     ]);
+
+                    if ($selfie !== null) {
+                        $this->recordSelfie($attendance, $user, $branch, $selfieBytes, $selfie);
+                    }
                 } else {
                     // Untuk karyawan jam bebas (flexible), perbarui end_at pada shift dinamis sesuai jam checkout aktual
                     if ($isFlexible) {
@@ -312,13 +336,7 @@ final class AttendanceService
                         $status = 'early_checkout';
                     }
 
-                    $extra = max(0, (int) $end->diffInMinutes($now, false));
-                    $rawOvertime = max(0, $extra - Rules::int('overtime_threshold_minutes'));
-                    $maxDailyOvertime = Rules::int('overtime_max_daily_minutes');
-                    $overtime = $isFlexible ? 0 : min($maxDailyOvertime, $rawOvertime);
-                    if (! $isFlexible && $rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit / 4 jam), dibatasi ke ' . $maxDailyOvertime . ' menit';
-                    }
+                    $overtime = $this->resolveOvertimeMinutes($shift, $end, $now, $isFlexible, $flags);
 
                     $attendance->update([
                         'checkout_at' => $now,
@@ -332,7 +350,14 @@ final class AttendanceService
                 $this->attempt($user->id, $shiftId, $action, 'accepted', null, $evidence, $now);
                 Audit::record('attendance', $attendance->id, $action === 'in' ? 'checkin' : 'checkout');
             });
+
+            // Setelah presensi tersimpan: beri tahu Time Tracking (komputer bersama).
+            app(TimeTrackingNotifier::class)->attendance($user, $action, $input['kiosk_device'] ?? null);
         } catch (ValidationException $e) {
+            // Setelah rollback: beri tahu admin bila ditolak karena perangkat berbeda.
+            if (str_starts_with((string) ($e->errors()['attendance'][0] ?? ''), 'Perangkat berbeda') && $user instanceof User && $user->device_hash) {
+                \App\Support\AdminNotifier::deviceLocked($user, $action === 'in' ? 'absen masuk' : 'absen pulang');
+            }
             $shift = Shift::find($shiftId);
             $branch = $shift ? Branch::find($shift->branch_id) : null;
             $distance = $branch && isset($input['latitude'], $input['longitude'])
@@ -359,6 +384,60 @@ final class AttendanceService
         }
     }
 
+    /**
+     * Lembur dari absen pulang melewati akhir shift, memakai ambang dan batas
+     * harian aturan lembur cabang/jabatan (batas 0 = tanpa batas).
+     *
+     * @return array{0: int, 1: int, 2: int} [menit lembur, menit sebelum batas, batas harian]
+     */
+    /**
+     * Simpan selfie check-in; yang mencurigakan ditandai dan admin cabang diberi tahu.
+     *
+     * @param  array{flags: array<int, string>, sha256: string, phash: ?string, ext: string}  $analysis
+     */
+    private function recordSelfie(Attendance $attendance, object $user, Branch $branch, string $bytes, array $analysis): void
+    {
+        $guard = app(SelfieGuard::class);
+        $suspect = array_values(array_diff($analysis['flags'], ['low_resolution', 'analysis_unavailable', 'too_bright']));
+        $selfie = \App\Models\AttendanceSelfie::create([
+            'user_id' => $user->id,
+            'attendance_id' => $attendance->id,
+            'branch_id' => $branch->id,
+            'path' => $guard->store($bytes, $analysis['ext']),
+            'sha256' => $analysis['sha256'],
+            'phash' => $analysis['phash'],
+            'flags' => $analysis['flags'],
+            'status' => $suspect ? 'suspect' : 'ok',
+        ]);
+
+        if ($suspect) {
+            $reasons = implode('; ', array_map(fn ($f) => \App\Models\AttendanceSelfie::FLAG_LABELS[$f] ?? $f, $suspect));
+            \App\Support\AdminNotifier::push(
+                'selfie_suspect',
+                'selfie_suspect:' . $selfie->id,
+                $branch->id,
+                (int) $user->id,
+                'Selfie mencurigakan: ' . ($user->name ?? 'Karyawan'),
+                'Check-in ' . now('Asia/Jakarta')->format('d M H.i') . ' di ' . $branch->name . '. ' . $reasons . '.',
+                route('attendance.selfies', ['status' => 'suspect']),
+            );
+        }
+    }
+
+    public static function overtimeFromExtra(object $shift, int $extra, bool $isFlexible = false): array
+    {
+        $positionId = $shift->position_id ?? (isset($shift->user_id) ? \App\Models\User::whereKey($shift->user_id)->value('position_id') : null);
+        $policy = \App\Support\OvertimePolicy::for($shift->branch_id ? (int) $shift->branch_id : null, $positionId ? (int) $positionId : null);
+        if ($isFlexible) {
+            return [0, 0, $policy['max_daily_minutes']];
+        }
+
+        $threshold = max(0, (int) $policy['threshold_minutes']);
+        $raw = ($extra > 0 && $extra >= $threshold) ? $extra : 0;
+
+        return [\App\Support\OvertimePolicy::cap($raw, $policy['max_daily_minutes']), $raw, $policy['max_daily_minutes']];
+    }
+
     public function reviewException(AttendanceException $ex, User $reviewer, string $decision, string $reviewNote, ?string $actualTime = null): void
     {
         abort_unless($ex->status === 'pending', 409);
@@ -367,7 +446,8 @@ final class AttendanceService
         abort_if($ex->user_id === $reviewer->id && ! Access::admin(), 403, 'Manajer tidak dapat menyetujui pengajuan pengecualian sendiri.');
         Period::writable($shift->branch_id, $shift->start_at->toDateString());
 
-        DB::transaction(function () use ($ex, $shift, $reviewer, $decision, $reviewNote, $actualTime) {
+        $checkoutAt = null;
+        DB::transaction(function () use ($ex, $shift, $reviewer, $decision, $reviewNote, $actualTime, &$checkoutAt) {
             if ($decision === 'approved') {
                 $attendance = Attendance::where('shift_id', $shift->id)->first();
                 $shiftDate = Carbon::parse($shift->start_at, 'Asia/Jakarta')->toDateString();
@@ -408,13 +488,14 @@ final class AttendanceService
                         $status = 'early_checkout';
                     }
 
-                    $extra = max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes($claimed, false));
-                    $rawOvertime = max(0, $extra - Rules::int('overtime_threshold_minutes'));
-                    $maxDailyOvertime = Rules::int('overtime_max_daily_minutes');
-                    $overtime = min($maxDailyOvertime, $rawOvertime);
-                    if ($rawOvertime > $maxDailyOvertime) {
-                        $flags[] = 'Lembur melebihi batas legal harian (' . $maxDailyOvertime . ' menit / 4 jam), dibatasi ke ' . $maxDailyOvertime . ' menit';
-                    }
+                    $isFlexible = (bool) (User::find($ex->user_id)?->isFlexibleSchedule() ?? false);
+                    $overtime = $this->resolveOvertimeMinutes(
+                        $shift,
+                        Carbon::parse($shift->end_at, 'Asia/Jakarta'),
+                        $claimed,
+                        $isFlexible,
+                        $flags
+                    );
 
                     $attendance->update([
                         'checkout_at' => $claimed,
@@ -423,6 +504,7 @@ final class AttendanceService
                         'overtime_minutes' => $overtime,
                         'flags' => $flags,
                     ]);
+                    $checkoutAt = $claimed;
                 }
             } elseif ($decision === 'rejected') {
                 $attendance = Attendance::where('shift_id', $shift->id)
@@ -465,6 +547,10 @@ final class AttendanceService
 
             Audit::record('attendance_exception', $ex->id, $decision, $reviewNote);
         });
+
+        if ($decision === 'approved' && $ex->action === 'out') {
+            $this->notifyCheckout((int) $ex->user_id, $checkoutAt);
+        }
     }
 
     public function correct(Attendance $attendance, array $data): void
@@ -482,7 +568,11 @@ final class AttendanceService
         }
 
         $late = $checkin ? max(0, (int) Carbon::parse($shift->start_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkin, 'Asia/Jakarta'), false)) : 0;
-        $extra = $checkout ? max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkout, 'Asia/Jakarta'), false)) : 0;
+        $isFlexible = (bool) ($attendance->user?->isFlexibleSchedule() ?? false);
+        $flags = $attendance->flags ?? [];
+        $overtimeMinutes = $checkout
+            ? $this->resolveOvertimeMinutes($shift, Carbon::parse($shift->end_at, 'Asia/Jakarta'), Carbon::parse($checkout, 'Asia/Jakarta'), $isFlexible, $flags)
+            : 0;
 
         $values = [
             'status' => $data['status'],
@@ -490,13 +580,18 @@ final class AttendanceService
             'checkout_at' => $checkout,
             'late_minutes' => $late,
             'late_units' => Rules::lateUnits($late),
-            'overtime_minutes' => min(Rules::int('overtime_max_daily_minutes'), max(0, $extra - Rules::int('overtime_threshold_minutes'))),
+            'overtime_minutes' => $overtimeMinutes,
             'overtime_approved_by' => null,
+            'flags' => $flags,
         ];
 
         $before = $attendance->toArray();
         $attendance->update($values);
         Audit::record('attendance', $attendance->id, 'correction', $data['reason'], $before, $values);
+
+        if (($before['checkout_at'] ?? null) === null && ($checkout !== null || $data['status'] === 'absent')) {
+            $this->notifyCheckout((int) $attendance->user_id, $checkout ? Carbon::parse($checkout, 'Asia/Jakarta') : null);
+        }
     }
 
     public function approveOvertime(Attendance $attendance, User $approver, string $reason): void
@@ -528,7 +623,11 @@ final class AttendanceService
         }
 
         $late = $checkin ? max(0, (int) Carbon::parse($shift->start_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkin, 'Asia/Jakarta'), false)) : 0;
-        $extra = $checkout ? max(0, (int) Carbon::parse($shift->end_at, 'Asia/Jakarta')->diffInMinutes(Carbon::parse($checkout, 'Asia/Jakarta'), false)) : 0;
+        $isFlexible = (bool) ($shift->user?->isFlexibleSchedule() ?? false);
+        $overtimeFlags = [];
+        $overtimeMinutes = $checkout
+            ? $this->resolveOvertimeMinutes($shift, Carbon::parse($shift->end_at, 'Asia/Jakarta'), Carbon::parse($checkout, 'Asia/Jakarta'), $isFlexible, $overtimeFlags)
+            : 0;
 
         $auditFlag = [
             'manual_admin_entry' => true,
@@ -548,24 +647,47 @@ final class AttendanceService
             'checkout_at' => $checkout,
             'late_minutes' => $late,
             'late_units' => Rules::lateUnits($late),
-            'overtime_minutes' => min(Rules::int('overtime_max_daily_minutes'), max(0, $extra - Rules::int('overtime_threshold_minutes'))),
-            'overtime_approved_by' => $extra > 0 ? $admin->id : null,
+            'overtime_minutes' => $overtimeMinutes,
+            'overtime_approved_by' => $overtimeMinutes > 0 ? $admin->id : null,
         ];
 
         if ($attendance) {
-            $flags = $attendance->flags ?? [];
-            $flags[] = $auditFlag;
+            $flags = array_merge($attendance->flags ?? [], $overtimeFlags, [$auditFlag]);
             $values['flags'] = $flags;
             $before = $attendance->toArray();
             $attendance->update($values);
             Audit::record('attendance', $attendance->id, 'manual_admin_update', $data['reason'], $before, $values);
         } else {
-            $values['flags'] = [$auditFlag];
+            $values['flags'] = array_merge($overtimeFlags, [$auditFlag]);
             $attendance = Attendance::create($values);
             Audit::record('attendance', $attendance->id, 'manual_admin_create', $data['reason'], null, $values);
         }
 
+        if ($checkout !== null || $data['status'] === 'absent') {
+            $this->notifyCheckout((int) $shift->user_id, $checkout ? Carbon::parse($checkout, 'Asia/Jakarta') : null);
+        }
+
         return $attendance;
+    }
+
+    private function notifyCheckout(int $userId, ?Carbon $at = null): void
+    {
+        $user = User::find($userId);
+        if ($user) {
+            app(TimeTrackingNotifier::class)->attendance($user, 'out', null, $at);
+        }
+    }
+
+    private function resolveOvertimeMinutes(object $shift, Carbon $shiftEnd, Carbon $actualEnd, bool $isFlexible, array &$flags): int
+    {
+        $extra = max(0, (int) $shiftEnd->diffInMinutes($actualEnd, false));
+        [$overtime, $rawOvertime, $maxDaily] = self::overtimeFromExtra($shift, $extra, $isFlexible);
+
+        if (! $isFlexible && $maxDaily > 0 && $rawOvertime > $maxDaily) {
+            $flags[] = 'Lembur melebihi batas legal harian (' . $maxDaily . ' menit), dibatasi ke ' . $maxDaily . ' menit';
+        }
+
+        return $overtime;
     }
 
     private function reject(int $userId, ?int $shiftId, string $action, string $reason, array $evidence, Carbon $now): never

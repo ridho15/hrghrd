@@ -481,6 +481,7 @@ class ShiftExchangeService
 
             $shift->update([
                 'user_id' => $replacement->id,
+                'allow_cross_branch' => (int) $replacement->branch_id !== (int) $shift->branch_id,
                 'version' => $shift->version + 1,
             ]);
 
