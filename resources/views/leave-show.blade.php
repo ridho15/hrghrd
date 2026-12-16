@@ -225,7 +225,8 @@
                                         src="{{ $previewUrl }}"
                                         alt="Surat Dokter"
                                         class="max-h-60 mx-auto rounded-lg object-contain cursor-pointer hover:opacity-90 transition-opacity"
-                                        onclick="openCertModal('{{ $previewUrl }}', true)"
+                                        data-open-cert-modal="{{ $previewUrl }}"
+                                        data-cert-is-image="true"
                                     >
                                 </div>
                             @endif
@@ -233,7 +234,8 @@
                             <div class="pt-2 flex flex-col sm:flex-row gap-2">
                                 <button
                                     type="button"
-                                    onclick="openCertModal('{{ $previewUrl }}', {{ $isImage ? 'true' : 'false' }})"
+                                    data-open-cert-modal="{{ $previewUrl }}"
+                                    data-cert-is-image="{{ $isImage ? 'true' : 'false' }}"
                                     class="flex-1 py-2.5 px-3 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -647,7 +649,7 @@
                 </a>
                 <button
                     type="button"
-                    onclick="closeCertModal()"
+                    data-close-cert-modal
                     class="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-colors cursor-pointer"
                     title="Tutup (Esc)"
                 >
@@ -664,7 +666,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     function openCertModal(url, isImage) {
         const modal = document.getElementById('cert-preview-modal');
         const img = document.getElementById('modal-cert-img');
@@ -711,6 +713,17 @@
 
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
+            closeCertModal();
+        }
+    });
+
+    document.addEventListener('click', function(e) {
+        const openTrigger = e.target.closest('[data-open-cert-modal]');
+        if (openTrigger) {
+            openCertModal(openTrigger.dataset.openCertModal, openTrigger.dataset.certIsImage === 'true');
+            return;
+        }
+        if (e.target.closest('[data-close-cert-modal]')) {
             closeCertModal();
         }
     });

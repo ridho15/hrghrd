@@ -80,8 +80,8 @@
 
                 <button
                     type="button"
-                    data-url="{{ route('kiosk.qr', $branch->code) }}"
-                    onclick="navigator.clipboard.writeText(this.dataset.url).then(() => { const t = this.querySelector('.btn-copy-text'); t.textContent = 'Tersalin!'; setTimeout(() => t.textContent = 'Salin Link Kiosk', 2500); })"
+                    data-copy-url="{{ route('kiosk.qr', $branch->code) }}"
+                    data-copy-label-selector=".btn-copy-text"
                     class="px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80 text-xs font-bold uppercase tracking-wider transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
                     title="Salin Tautan Kiosk Display untuk Dibagikan ke Cabang"
                 >
@@ -222,11 +222,11 @@
                             <a href="{{ $kioskDeviceUrl }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold">
                                 Buka QR PC
                             </a>
-                            <button type="button" data-copy-text="{{ $kioskDeviceUrl }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer">
+                            <button type="button" data-copy-text="{{ $kioskDeviceUrl }}" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer">
                                 Salin Link QR
                             </button>
                             @if(! empty($dev['device_token']))
-                                <button type="button" data-copy-text="{{ $dev['device_token'] }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                                <button type="button" data-copy-text="{{ $dev['device_token'] }}" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
                                     Salin Token PC
                                 </button>
                             @endif

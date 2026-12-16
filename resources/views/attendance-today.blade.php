@@ -617,7 +617,7 @@
 </div>
 
 @push('scripts')
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     // Live update jam digital
     setInterval(() => {
         const now = new Date();

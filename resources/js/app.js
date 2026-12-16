@@ -1023,6 +1023,106 @@ function initDebouncedTableSearch() {
   });
 }
 
+function initDataActionHandlers() {
+  document.addEventListener('click', (e) => {
+    const printBtn = e.target.closest('[data-print-page]');
+    if (printBtn) {
+      e.preventDefault();
+      window.print();
+      return;
+    }
+
+    const backBtn = e.target.closest('[data-history-back]');
+    if (backBtn) {
+      e.preventDefault();
+      window.history.back();
+      return;
+    }
+
+    const reloadBtn = e.target.closest('[data-reload-page]');
+    if (reloadBtn) {
+      e.preventDefault();
+      window.location.reload();
+      return;
+    }
+
+    const copyBtn = e.target.closest('[data-copy-text], [data-copy-url]');
+    if (copyBtn) {
+      e.preventDefault();
+      const value = copyBtn.dataset.copyText ?? copyBtn.dataset.copyUrl ?? copyBtn.dataset.url ?? '';
+      if (!value || !navigator.clipboard?.writeText) return;
+      navigator.clipboard.writeText(value).then(() => {
+        if (copyBtn.dataset.copyToast) {
+          window.showToast?.({ type: 'success', message: copyBtn.dataset.copyToast });
+          return;
+        }
+        const labelNode = copyBtn.dataset.copyLabelSelector
+          ? copyBtn.querySelector(copyBtn.dataset.copyLabelSelector)
+          : copyBtn;
+        if (labelNode) {
+          const prev = labelNode.textContent;
+          labelNode.textContent = 'Tersalin!';
+          setTimeout(() => { labelNode.textContent = prev; }, 2000);
+        }
+      }).catch(() => {});
+      return;
+    }
+
+    const pwBtn = e.target.closest('[data-toggle-input-password]');
+    if (pwBtn) {
+      e.preventDefault();
+      const targetId = pwBtn.dataset.toggleInputPassword;
+      const inp = targetId ? document.getElementById(targetId) : null;
+      if (inp) {
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        pwBtn.textContent = inp.type === 'password' ? 'Lihat' : 'Tutup';
+      }
+      return;
+    }
+
+    const ipBtn = e.target.closest('[data-append-ip]');
+    if (ipBtn) {
+      e.preventDefault();
+      const target = document.getElementById(ipBtn.dataset.ipTarget || 'network_ips');
+      const ip = ipBtn.dataset.appendIp || '';
+      if (target && ip) {
+        const list = target.value.split(/[\s,;]+/).filter(Boolean);
+        if (!list.includes(ip)) {
+          target.value = (target.value.trim() ? target.value.trim() + ', ' : '') + ip;
+        }
+      }
+      return;
+    }
+
+    const toggleEl = e.target.closest('[data-toggle-hidden], [data-show-target], [data-hide-target]');
+    if (toggleEl) {
+      if (toggleEl.dataset.toggleHidden) {
+        const el = document.getElementById(toggleEl.dataset.toggleHidden);
+        el?.classList.toggle('hidden');
+      }
+      if (toggleEl.dataset.showTarget) {
+        const el = document.getElementById(toggleEl.dataset.showTarget);
+        el?.classList.remove('hidden');
+      }
+      if (toggleEl.dataset.hideTarget) {
+        const el = document.getElementById(toggleEl.dataset.hideTarget);
+        el?.classList.add('hidden');
+      }
+      if (toggleEl.dataset.focusTarget) {
+        document.getElementById(toggleEl.dataset.focusTarget)?.focus();
+      }
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const fileInput = e.target.closest('[data-file-name-target]');
+    if (fileInput) {
+      const target = document.getElementById(fileInput.dataset.fileNameTarget);
+      if (target) target.textContent = fileInput.files?.[0]?.name || '';
+    }
+  });
+}
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     initToastNotifications();
@@ -1031,6 +1131,7 @@ if (document.readyState === 'loading') {
     initSearchableSelects();
     initDebouncedTableSearch();
     initDeviceTokenPersistence();
+    initDataActionHandlers();
   });
 } else {
   initToastNotifications();
@@ -1039,6 +1140,7 @@ if (document.readyState === 'loading') {
   initSearchableSelects();
   initDebouncedTableSearch();
   initDeviceTokenPersistence();
+  initDataActionHandlers();
 }
 
 // Selfie check-in: hanya dari kamera langsung (getUserMedia), tidak ada unggah dari galeri.

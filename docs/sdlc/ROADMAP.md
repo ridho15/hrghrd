@@ -15,7 +15,7 @@
 | **H-04** | Deduplikasi toast, debounced search `400ms` (`data-table-search`), & focus trap `ConfirmModal` di `resources/js/app.js` | `resources/js/app.js:290-554`, `table-toolbar.blade.php` | `S-02` | **Tuntas** *(Vite build verified; Laravel browser E2E pending)* |
 | **H-05** | Penguatan assertion rekonsiliasi numerik `QA-15` di `time-tracking/test/e2e.test.mjs` | `time-tracking/test/e2e.test.mjs:217-237` | `S-02` | **Tuntas** |
 | **H-06** | Endpoint Async Searchable Combobox (`/lookups/*`) & migrasi `<select>` relasional pada Blade (`77 -> 49` native `<select>`, `18 -> 46` `<x-searchable-select>`) | Grep `<select\b` = `49` (sisa enum kecil, import CSV, & modal dinamis JS-coupled); `x-searchable-select` = `46` | `S-03` | **Tuntas** *(Endpoint + Build + 629 PHPUnit PASS; E2E browser Blade pending)* |
-| **H-07** | Eliminasi `'unsafe-inline'` CSP: nonce per-request + migrasi `18` blok `<script>` & `86` atribut `on*=` di ~24 file Blade | Grep `<script` = `18`, `\bon*=` = `86` di `resources/views/` | `S-04` | **Belum** *(Menunggu persetujuan tahap)* |
+| **H-07** | Eliminasi `'unsafe-inline'` CSP: nonce per-request (`Vite::useCspNonce()`) & migrasi `<script>` / atribut `on*=` di Blade | `SecurityHeaders.php`, `resources/js/app.js`, & 27 Blade views (`SecurityHeadersTest`: `0` inline `on*=`, `0` nonceless `<script>`) | `S-04` | **Tuntas (Code/Static/CSP Verified)** *(SecurityHeadersTest 2/2, Vite build, 630/630 PHPUnit PASS; E2E browser Blade belum dijalankan)* |
 
 ## 3. Kriteria Keluar Per Tahap
 - **S-01:** Seluruh dokumen `docs/sdlc/` Core HRIS terbentuk dan `time-tracking/docs/sdlc/` sinkron dengan `HEAD`.

@@ -44,7 +44,7 @@
         </div>
         <div class="flex flex-wrap gap-1.5">
             @foreach($registeredVariables as $varKey => $varLabel)
-                <button type="button" onclick="insertVariable('{{ '{' . $varKey . '}' }}');"
+                <button type="button" data-insert-var="{{ '{' . $varKey . '}' }}"
                     class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-mono font-bold transition-colors cursor-pointer"
                     title="{{ $varLabel }}">
                     {{ '{' . $varKey . '}' }}
@@ -66,30 +66,30 @@
             {{-- Formatting Toolbar --}}
             <div class="p-2 bg-slate-100/80 rounded-xl border border-slate-200 flex flex-wrap items-center gap-1.5 text-xs">
                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">Format:</span>
-                <button type="button" onclick="formatDoc('bold');" title="Tebal (Ctrl+B)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-bold border border-slate-200 shadow-2xs cursor-pointer">
+                <button type="button" data-format-doc="bold" title="Tebal (Ctrl+B)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-bold border border-slate-200 shadow-2xs cursor-pointer">
                     B
                 </button>
-                <button type="button" onclick="formatDoc('italic');" title="Miring (Ctrl+I)" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 italic font-serif border border-slate-200 shadow-2xs cursor-pointer">
+                <button type="button" data-format-doc="italic" title="Miring (Ctrl+I)" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 italic font-serif border border-slate-200 shadow-2xs cursor-pointer">
                     I
                 </button>
                 <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
-                <button type="button" onclick="formatDoc('h1');" title="Judul Utama (H1)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-extrabold text-[11px] border border-slate-200 shadow-2xs cursor-pointer">
+                <button type="button" data-format-doc="h1" title="Judul Utama (H1)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-extrabold text-[11px] border border-slate-200 shadow-2xs cursor-pointer">
                     H1
                 </button>
-                <button type="button" onclick="formatDoc('h2');" title="Sub-Judul (H2)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-bold text-[11px] border border-slate-200 shadow-2xs cursor-pointer">
+                <button type="button" data-format-doc="h2" title="Sub-Judul (H2)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-bold text-[11px] border border-slate-200 shadow-2xs cursor-pointer">
                     H2
                 </button>
-                <button type="button" onclick="formatDoc('h3');" title="Pasal / Bab (H3)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-bold text-[11px] border border-slate-200 shadow-2xs cursor-pointer">
+                <button type="button" data-format-doc="h3" title="Pasal / Bab (H3)" class="px-2 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 font-bold text-[11px] border border-slate-200 shadow-2xs cursor-pointer">
                     H3
                 </button>
                 <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
-                <button type="button" onclick="formatDoc('bullet');" title="Daftar Poin (- )" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 shadow-2xs cursor-pointer inline-flex items-center gap-1">
+                <button type="button" data-format-doc="bullet" title="Daftar Poin (- )" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 shadow-2xs cursor-pointer inline-flex items-center gap-1">
                     <span>•</span> List
                 </button>
-                <button type="button" onclick="formatDoc('number');" title="Daftar Nomor (1. )" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 shadow-2xs cursor-pointer inline-flex items-center gap-1">
+                <button type="button" data-format-doc="number" title="Daftar Nomor (1. )" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 shadow-2xs cursor-pointer inline-flex items-center gap-1">
                     <span>1.</span> List
                 </button>
-                <button type="button" onclick="formatDoc('hr');" title="Garis Pembatas (---)" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 shadow-2xs cursor-pointer">
+                <button type="button" data-format-doc="hr" title="Garis Pembatas (---)" class="px-2.5 py-1 rounded bg-white hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 shadow-2xs cursor-pointer">
                     — Garis
                 </button>
             </div>
@@ -113,7 +113,7 @@
                     <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer">
                         Simpan Perubahan Draf
                     </button>
-                    <button type="button" onclick="refreshLivePreview();" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5">
+                    <button type="button" data-refresh-preview class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                         <span>Segarkan Pratinjau</span>
                     </button>
@@ -132,11 +132,11 @@
 
                     {{-- Tab Switcher --}}
                     <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs">
-                        <button type="button" id="tab-btn-paper" onclick="switchPreviewMode('paper');"
+                        <button type="button" id="tab-btn-paper" data-preview-mode="paper"
                             class="px-2.5 py-1 rounded-md font-bold transition-all bg-white text-emerald-800 shadow-2xs">
                             📄 Lembar Dokumen Resmi
                         </button>
-                        <button type="button" id="tab-btn-raw" onclick="switchPreviewMode('raw');"
+                        <button type="button" id="tab-btn-raw" data-preview-mode="raw"
                             class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900 transition-all">
                             ⌨️ Teks Mentah (Markdown)
                         </button>
@@ -187,9 +187,9 @@
                         @endif
 
                         @if(in_array($targetVer->status, ['draft', 'in_review', 'approved']))
-                            <form method="POST" action="{{ route('master-settings.documents.publish', $targetVer->id) }}" onsubmit="return confirm('Terbitkan versi ini sebagai versi aktif untuk seluruh dokumen baru?');">
+                            <form method="POST" action="{{ route('master-settings.documents.publish', $targetVer->id) }}">
                                 @csrf
-                                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs cursor-pointer">
+                                <button type="submit" data-confirm="Terbitkan versi ini sebagai versi aktif untuk seluruh dokumen baru?" data-confirm-title="Terbitkan Versi Template?" data-confirm-btn="Ya, Terbitkan" data-confirm-variant="primary" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs cursor-pointer">
                                     Terbitkan Versi Aktif (Publish) 🚀
                                 </button>
                             </form>
@@ -203,7 +203,7 @@
 
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     function insertVariable(varText) {
         const textarea = document.getElementById('template-editor');
         const start = textarea.selectionStart;
@@ -329,6 +329,26 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', refreshLivePreview);
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('[data-insert-var]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                insertVariable(btn.getAttribute('data-insert-var'));
+            });
+        });
+        document.querySelectorAll('[data-format-doc]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                formatDoc(btn.getAttribute('data-format-doc'));
+            });
+        });
+        document.querySelectorAll('[data-refresh-preview]').forEach((btn) => {
+            btn.addEventListener('click', refreshLivePreview);
+        });
+        document.querySelectorAll('[data-preview-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                switchPreviewMode(btn.getAttribute('data-preview-mode'));
+            });
+        });
+        refreshLivePreview();
+    });
 </script>
 @endsection

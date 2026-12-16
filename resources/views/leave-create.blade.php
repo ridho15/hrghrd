@@ -130,7 +130,6 @@
                         id="leave-type-select"
                         name="type"
                         required
-                        onchange="toggleCertificateRequirement(this.value)"
                         class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all cursor-pointer @error('type') border-rose-300 bg-rose-50/50 @enderror"
                     >
                         <option value="leave" @selected(old('type') === 'leave')>Cuti Tahunan</option>
@@ -359,7 +358,7 @@
     </form>
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     function toggleCertificateRequirement(type) {
         const star = document.getElementById('cert-required-star');
         const desc = document.getElementById('certificate-desc');
@@ -394,6 +393,7 @@
         const select = document.getElementById('leave-type-select');
         if (select) {
             toggleCertificateRequirement(select.value);
+            select.addEventListener('change', (e) => toggleCertificateRequirement(e.target.value));
         }
 
         // Live Preview Berkas

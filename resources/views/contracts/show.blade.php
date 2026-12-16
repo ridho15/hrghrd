@@ -23,16 +23,16 @@
 
         <div class="flex items-center gap-2.5 flex-wrap">
             @if($contract->status === 'draft')
-                <form method="POST" action="{{ route('contracts.send_esign', $contract->id) }}" onsubmit="return confirm('Kirim kontrak kerja ini untuk proses tanda tangan elektronik Para Pihak?');">
+                <form method="POST" action="{{ route('contracts.send_esign', $contract->id) }}">
                     @csrf
-                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2">
+                    <button type="submit" data-confirm="Kirim kontrak kerja ini untuk proses tanda tangan elektronik Para Pihak?" data-confirm-title="Kirim Kontrak Kerja" data-confirm-btn="Ya, kirim" data-confirm-variant="primary" class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                         <span>Kirim untuk Tanda Tangan Elektronik</span>
                     </button>
                 </form>
             @endif
 
-            <button type="button" onclick="window.print();" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-1.5">
+            <button type="button" data-print-page class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-1.5">
                 <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 <span>Cetak / Unduh PDF</span>
             </button>

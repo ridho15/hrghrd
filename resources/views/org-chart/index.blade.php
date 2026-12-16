@@ -43,7 +43,7 @@
         </div>
 
         <div class="flex items-center gap-2.5 flex-wrap">
-            <button type="button" onclick="openKeyboardReassignModal();" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors inline-flex items-center gap-2">
+            <button type="button" data-open-keyboard-reassign class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors inline-flex items-center gap-2">
                 <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                 <span>Pindahkan Atasan (Keyboard/Form)</span>
             </button>
@@ -154,7 +154,7 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeReassignModal();" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    <button type="button" data-close-reassign-modal class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50">
                         Batal
                     </button>
                     <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs">
@@ -170,7 +170,7 @@
         <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                 <h3 class="text-base font-extrabold text-slate-900 m-0">Mutasi Atasan (Mode Formulir / Keyboard)</h3>
-                <button type="button" onclick="closeKeyboardReassignModal();" class="text-slate-400 hover:text-slate-600">✕</button>
+                <button type="button" data-close-keyboard-reassign class="text-slate-400 hover:text-slate-600">✕</button>
             </div>
 
             <form method="POST" action="{{ route('org-chart.reassign') }}" class="space-y-4">
@@ -211,7 +211,7 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeKeyboardReassignModal();" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Batal</button>
+                    <button type="button" data-close-keyboard-reassign class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Batal</button>
                     <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan</button>
                 </div>
             </form>
@@ -220,7 +220,7 @@
 
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     let draggedUserId = null;
     let draggedUserName = null;
 
@@ -281,5 +281,27 @@
     function closeKeyboardReassignModal() {
         document.getElementById('keyboard-reassign-modal').classList.add('hidden');
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.tree-node[data-org-node-id]').forEach((nodeEl) => {
+            const nodeId = nodeEl.getAttribute('data-org-node-id');
+            const nodeName = nodeEl.getAttribute('data-org-node-name') || '';
+
+            nodeEl.addEventListener('dragstart', (e) => handleDragStart(e, nodeId, nodeName));
+            nodeEl.addEventListener('dragover', (e) => handleDragOver(e));
+            nodeEl.addEventListener('dragleave', (e) => handleDragLeave(e));
+            nodeEl.addEventListener('drop', (e) => handleDrop(e, nodeId, nodeName));
+        });
+
+        document.querySelectorAll('[data-open-keyboard-reassign]').forEach((btn) => {
+            btn.addEventListener('click', openKeyboardReassignModal);
+        });
+        document.querySelectorAll('[data-close-reassign-modal]').forEach((btn) => {
+            btn.addEventListener('click', closeReassignModal);
+        });
+        document.querySelectorAll('[data-close-keyboard-reassign]').forEach((btn) => {
+            btn.addEventListener('click', closeKeyboardReassignModal);
+        });
+    });
 </script>
 @endsection

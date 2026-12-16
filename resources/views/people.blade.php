@@ -482,7 +482,7 @@
 @endsection
 
 @push('scripts')
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
 document.addEventListener('DOMContentLoaded', function() {
     const selectAll = document.getElementById('select-all-people');
     const checkboxes = document.querySelectorAll('.person-checkbox');

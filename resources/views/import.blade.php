@@ -53,7 +53,7 @@
                 <div class="space-y-1">
                     <label class="text-xs font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer block">
                         Pilih Berkas CSV atau XLSX
-                        <input type="file" name="file" accept=".csv,.xlsx" required class="sr-only" onchange="document.getElementById('file-chosen').textContent = this.files[0]?.name || ''">
+                        <input type="file" name="file" accept=".csv,.xlsx" required class="sr-only" data-file-name-target="file-chosen">
                     </label>
                     <span id="file-chosen" class="text-xs font-semibold text-slate-700 block"></span>
                     <p class="text-[11px] text-slate-400">Ukuran file maksimal 10 MB</p>

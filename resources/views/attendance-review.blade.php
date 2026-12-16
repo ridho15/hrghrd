@@ -401,11 +401,15 @@
                                     </button>
 
                                     @if(\App\Support\Access::admin())
-                                        <form method="POST" action="{{ route('attendance.destroy', $a->id) }}" class="inline" onsubmit="return confirm('PERINGATAN SUPER ADMIN:\n\nApakah Anda yakin ingin MENGHAPUS rekaman presensi #{{ $a->id }} milik {{ addslashes($a->user?->name ?? 'Karyawan') }}?\n\nTindakan ini akan mencatat snapshot lengkap di Jejak Audit.');">
+                                        <form method="POST" action="{{ route('attendance.destroy', $a->id) }}" class="inline">
                                             @csrf
                                             @method('DELETE')
                                             <button
                                                 type="submit"
+                                                data-confirm="Apakah Anda yakin ingin menghapus rekaman presensi #{{ $a->id }} milik {{ $a->user?->name ?? 'Karyawan' }}? Tindakan ini akan mencatat rincian lengkap di Jejak Audit."
+                                                data-confirm-title="Hapus Rekaman Presensi"
+                                                data-confirm-btn="Ya, hapus"
+                                                data-confirm-variant="danger"
                                                 class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                                                 title="Hapus rekaman presensi ini (Otoritas Penuh Super Admin)"
                                             >
@@ -777,7 +781,7 @@
 </div>
 
 @push('scripts')
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     document.querySelectorAll('[data-tab-switch]').forEach(btn => {
         btn.addEventListener('click', () => {
             const target = btn.dataset.tabSwitch;

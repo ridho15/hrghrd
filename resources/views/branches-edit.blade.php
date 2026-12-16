@@ -238,7 +238,7 @@
                     @error('network_ips')<p class="text-[11px] text-rose-600 font-semibold mt-1">{{ $message }}</p>@enderror
                     <p class="text-[11px] text-slate-500 mt-1">IP Anda saat ini: <code class="font-mono font-bold">{{ request()->ip() }}</code>.
                         Buka halaman ini dari HP/laptop yang tersambung ke WiFi kantor cabang ini, lalu
-                        <button type="button" class="font-bold text-emerald-700 underline" onclick="const t=document.getElementById('network_ips'); const ip='{{ request()->ip() }}'; if(!t.value.split(/[\s,;]+/).includes(ip)) t.value = (t.value.trim() ? t.value.trim() + ', ' : '') + ip;">tambahkan IP ini</button>.
+                        <button type="button" class="font-bold text-emerald-700 underline" data-append-ip="{{ request()->ip() }}" data-ip-target="network_ips">tambahkan IP ini</button>.
                         IP kantor harus tetap (statis); tanyakan ke penyedia internet bila sering berubah.</p>
                 </div>
             </div>

@@ -85,13 +85,13 @@
                 {{-- Preset Cepat Jam Kerja --}}
                 <div class="flex items-center gap-1.5 text-xs">
                     <span class="text-slate-400 font-semibold mr-1">Preset Cepat:</span>
-                    <button type="button" onclick="setShiftPreset('08:00', '17:00')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
+                    <button type="button" data-shift-preset="08:00|17:00" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
                         Pagi (08:00-17:00)
                     </button>
-                    <button type="button" onclick="setShiftPreset('13:00', '21:00')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
+                    <button type="button" data-shift-preset="13:00|21:00" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
                         Siang (13:00-21:00)
                     </button>
-                    <button type="button" onclick="setShiftPreset('21:00', '05:00')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
+                    <button type="button" data-shift-preset="21:00|05:00" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
                         Malam (21:00-05:00)
                     </button>
                 </div>
@@ -216,14 +216,17 @@
     </form>
 </div>
 
-<script>
-    function setShiftPreset(start, end) {
-        const startInput = document.getElementById('shift-edit-start-time');
-        const endInput = document.getElementById('shift-edit-end-time');
-        if (startInput && endInput) {
-            startInput.value = start;
-            endInput.value = end;
-        }
-    }
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+    document.querySelectorAll('[data-shift-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const [start, end] = (btn.dataset.shiftPreset || '').split('|');
+            const startInput = document.getElementById('shift-edit-start-time');
+            const endInput = document.getElementById('shift-edit-end-time');
+            if (startInput && endInput && start && end) {
+                startInput.value = start;
+                endInput.value = end;
+            }
+        });
+    });
 </script>
 @endsection

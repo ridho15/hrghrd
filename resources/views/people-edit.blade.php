@@ -409,7 +409,7 @@
         </div>
     </form>
 </div>
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
 document.addEventListener('DOMContentLoaded', () => {
     const scheduleSelect = document.querySelector('select[name="schedule_type"]');
     const roamCheckbox = document.querySelector('input[name="allow_all_branches"]');

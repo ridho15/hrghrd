@@ -4,10 +4,8 @@
     <div 
         class="tree-node w-64 bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md p-4 space-y-3 cursor-grab active:cursor-grabbing transition-all select-none"
         draggable="true"
-        ondragstart="handleDragStart(event, {{ $node['id'] }}, '{{ addslashes($node['name']) }}')"
-        ondragover="handleDragOver(event)"
-        ondragleave="handleDragLeave(event)"
-        ondrop="handleDrop(event, {{ $node['id'] }}, '{{ addslashes($node['name']) }}')"
+        data-org-node-id="{{ $node['id'] }}"
+        data-org-node-name="{{ $node['name'] }}"
     >
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-2.5">

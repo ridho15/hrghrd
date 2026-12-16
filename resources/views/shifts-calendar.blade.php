@@ -430,7 +430,6 @@
 
                         <button
                             type="button"
-                            onclick="selectMobileDate('{{ $mDateStr }}')"
                             data-cal-date="{{ $mDateStr }}"
                             class="mobile-date-cell h-11 rounded-xl flex flex-col items-center justify-between p-1 transition-all cursor-pointer relative
                                 {{ $mIsSelected ? 'bg-emerald-700 text-white shadow-xs font-black ring-2 ring-emerald-500' : ($mIsToday ? 'bg-emerald-50 text-emerald-900 border border-emerald-300 font-bold' : ($mIsCurrentMonth ? 'text-slate-800 hover:bg-slate-50' : 'text-slate-300 bg-slate-50/40')) }}"
@@ -996,11 +995,11 @@
                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tipe Permohonan</label>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 text-xs font-bold text-slate-800">
-                            <input type="radio" name="type" value="change_shift" checked class="text-emerald-600 focus:ring-emerald-500" onchange="document.getElementById('gen-req-shift-box').classList.remove('hidden'); document.getElementById('gen-target-date-box').classList.add('hidden');">
+                            <input type="radio" name="type" value="change_shift" checked class="text-emerald-600 focus:ring-emerald-500" data-general-slot-type>
                             <span>Ganti Shift Kerja</span>
                         </label>
                         <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 text-xs font-bold text-slate-800">
-                            <input type="radio" name="type" value="change_off_day" class="text-emerald-600 focus:ring-emerald-500" onchange="document.getElementById('gen-req-shift-box').classList.add('hidden'); document.getElementById('gen-target-date-box').classList.remove('hidden');">
+                            <input type="radio" name="type" value="change_off_day" class="text-emerald-600 focus:ring-emerald-500" data-general-slot-type>
                             <span>Ganti Hari Libur</span>
                         </label>
                     </div>
@@ -1071,7 +1070,7 @@
 
 {{-- Skrip Interaktivitas Kalender Mobile & Switcher Tampilan --}}
 @push('scripts')
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     // Lightweight Dictionary data shifts
     window.shiftsMap = @json($shiftsMap ?? []);
     const shiftDataByDate = @json($mobileShiftsByDate ?? []);
@@ -1580,6 +1579,32 @@
 
         cardsContainer.innerHTML = html;
     };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.mobile-date-cell[data-cal-date]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const dateStr = btn.getAttribute('data-cal-date');
+                if (dateStr && typeof window.selectMobileDate === 'function') {
+                    window.selectMobileDate(dateStr);
+                }
+            });
+        });
+
+        document.querySelectorAll('input[data-general-slot-type]').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                const shiftBox = document.getElementById('gen-req-shift-box');
+                const dateBox = document.getElementById('gen-target-date-box');
+                if (!shiftBox || !dateBox) return;
+                if (radio.value === 'change_shift' && radio.checked) {
+                    shiftBox.classList.remove('hidden');
+                    dateBox.classList.add('hidden');
+                } else if (radio.value === 'change_off_day' && radio.checked) {
+                    shiftBox.classList.add('hidden');
+                    dateBox.classList.remove('hidden');
+                }
+            });
+        });
+    });
 </script>
 @endpush
 

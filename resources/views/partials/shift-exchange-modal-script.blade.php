@@ -1,5 +1,5 @@
 @push('scripts')
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
 (function() {
     if (window._shiftExchangeModalInitialized) return;
     window._shiftExchangeModalInitialized = true;

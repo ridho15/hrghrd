@@ -261,7 +261,6 @@
                         <button
                             type="button"
                             data-cal-date="{{ $dStr }}"
-                            onclick="window.selectMobileDate('{{ $dStr }}')"
                             class="mobile-date-cell flex flex-col items-center justify-between p-1.5 rounded-xl text-xs transition-all min-h-[46px] {{ $cellBg }} cursor-pointer"
                         >
                             <span class="text-[11px] leading-tight {{ $isSelected ? 'text-white' : ($isToday ? 'text-emerald-700 font-bold' : ($isCurrentMonth ? 'text-slate-800' : 'text-slate-300')) }}">
@@ -669,7 +668,7 @@
 </div>
 
 @push('scripts')
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     // 1. Toggle Filter Drawer di Mobile
     const btnToggleFilter = document.getElementById('btn-toggle-mobile-filter');
     const filterWrapper = document.getElementById('filter-wrapper');
@@ -847,5 +846,16 @@
 
         cardsContainer.innerHTML = html;
     };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.mobile-date-cell[data-cal-date]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const dStr = btn.getAttribute('data-cal-date');
+                if (dStr && typeof window.selectMobileDate === 'function') {
+                    window.selectMobileDate(dStr);
+                }
+            });
+        });
+    });
 </script>
 @endpush

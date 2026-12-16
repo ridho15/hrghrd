@@ -175,7 +175,7 @@
     </footer>
 
     {{-- Kiosk Real-Time Script --}}
-    <script>
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
         document.addEventListener('DOMContentLoaded', () => {
             // 1. Live Digital Clock (WIB)
             const clockEl = document.getElementById('live-clock');
