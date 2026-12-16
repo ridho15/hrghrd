@@ -15,7 +15,7 @@ import {
   createUser, listUsers, deleteUser,
   createDevice, getDevice, getDeviceByCode, getDefaultDeviceByBranch, listDevices, listDevicesByBranch,
   updateDevice, setDeviceActive, regenerateDeviceToken, recordDeviceHeartbeat, currentDeviceSession,
-  deviceEmployeeForInterval, endDeviceSession, endEmployeeDeviceSessions, startDeviceSession,
+  deviceEmployeeForInterval, endDeviceSession, endEmployeeDeviceSessions, startDeviceSession, employeeDeviceSessions,
   employeeForHrisUser, findEmployeeForHrisUser, getEmployeeByHrisUser, syncHrisBranch, syncHrisUser,
   writeAuditLog, listAuditLogs,
   paginationMeta, queryEmployees, queryDevices, queryTimesheets, queryObservedApps,
@@ -168,6 +168,30 @@ function validateInterval(b) {
   if (clientId && !/^[A-Za-z0-9-]{8,64}$/.test(clientId)) throw invalid('client_id format');
   let app = null;
   try { app = optStr(b.foreground_app, 128, 'foreground_app'); } catch (err) { throw invalid(err.message); }
+  let site = null;
+  try {
+    const rawSite = optStr(b.website_domain, 128, 'website_domain');
+    if (rawSite) {
+      const low = rawSite.toLowerCase();
+      if (!/^[a-z0-9][a-z0-9._:-]{0,127}$/.test(low)) throw bad('website_domain format');
+      site = low;
+    }
+  } catch (err) { throw invalid(err.message); }
+  let breakdown = null;
+  if (b.app_breakdown != null) {
+    if (!Array.isArray(b.app_breakdown) || b.app_breakdown.length > 25)
+      throw invalid('app_breakdown must be an array of at most 25 entries');
+    breakdown = [];
+    for (const entry of b.app_breakdown) {
+      if (!entry || typeof entry !== 'object') throw invalid('invalid app_breakdown entry');
+      const eApp = optStr(entry.app_name, 128, 'app_name') || '';
+      const rawESite = optStr(entry.website_domain, 128, 'website_domain');
+      const eSite = rawESite ? rawESite.toLowerCase() : null;
+      if (eSite && !/^[a-z0-9][a-z0-9._:-]{0,127}$/.test(eSite)) throw invalid('website_domain format');
+      const eSec = nonNegInt(entry.active_seconds ?? 0, 'breakdown.active_seconds', 86400);
+      if ((eApp || eSite) && eSec > 0) breakdown.push({ app_name: eApp, website_domain: eSite, active_seconds: eSec });
+    }
+  }
   return {
     client_id: clientId,
     hostname: typeof b.hostname === 'string' ? b.hostname.slice(0, 64) : null,
@@ -178,6 +202,8 @@ function validateInterval(b) {
     keystrokes: nonNegInt(b.keystrokes ?? 0, 'keystrokes', Math.ceil(span) * 25 + 100),
     mouse_moves: nonNegInt(b.mouse_moves ?? 0, 'mouse_moves', Math.ceil(span) * 1000 + 1000),
     foreground_app: app,
+    website_domain: site,
+    app_breakdown: breakdown,
   };
 }
 
@@ -404,22 +430,84 @@ const handler = async (req, res) => {
       if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
       if (!url.searchParams.get('fromDate')) throw bad('fromDate/toDate required');
       const q = rangeQuery(url);
-      const employees = allEmployeesSummary(q).map(s => ({
-        hris_user_id: s.employee.hris_user_id ?? null,
-        email: s.employee.email,
-        name: s.employee.name,
-        active_seconds: s.active_seconds,
-        idle_seconds: s.idle_seconds,
-        keystrokes: s.keystrokes,
-        mouse_moves: s.mouse_moves,
-        active_days: s.active_days,
-        days: s.days,
-        productive_pct: s.kpi.productivePct,
-        activity_pct: s.kpi.activityPct,
-        score: s.kpi.score,
-        top_apps: s.top_apps,
-      }));
+      const states = new Map(agentStates(offlineThresholdMin()).map(s => [s.id, s]));
+      const employees = allEmployeesSummary(q).map(s => {
+        const st = states.get(s.employee.id);
+        return {
+          hris_user_id: s.employee.hris_user_id ?? null,
+          email: s.employee.email,
+          name: s.employee.name,
+          active_seconds: s.active_seconds,
+          idle_seconds: s.idle_seconds,
+          keystrokes: s.keystrokes,
+          mouse_moves: s.mouse_moves,
+          active_days: s.active_days,
+          days: s.days,
+          productive_pct: s.kpi.productivePct,
+          activity_pct: s.kpi.activityPct,
+          score: s.kpi.score,
+          productivity: s.productivity,
+          top_apps: s.top_apps,
+          top_websites: s.top_websites,
+          agent_state: st?.state || 'none',
+          last_seen: st?.last_seen || null,
+        };
+      });
       return send(res, 200, { range: { fromDate: q.fromDate, toDate: q.toDate }, employees });
+    }
+
+    // ---------- HRIS single employee KPI detail + timeline + shared PC sessions ----------
+    if (path === '/api/integration/hris/kpi/employee' && method === 'GET') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+      const rawId = Number(url.searchParams.get('hris_user_id') || 0);
+      const email = optStr(url.searchParams.get('email'), 120, 'email');
+      if (!Number.isInteger(rawId) && !email) throw bad('hris_user_id or email required');
+      const q = rangeQuery(url);
+      const emp = findEmployeeForHrisUser({ id: rawId > 0 ? rawId : null, email });
+      if (!emp) {
+        return send(res, 200, {
+          found: false,
+          range: q,
+          agent: { state: 'none' },
+          summary: null,
+          timeline: [],
+          device_sessions: [],
+        });
+      }
+      const st = agentStates(offlineThresholdMin()).find(s => s.id === emp.id) || { state: 'none' };
+      const sum = employeeSummary(emp.id, q, { appLimit: 20, siteLimit: 20 });
+      const timeline = employeeTimeline(emp.id, q);
+      const sessions = employeeDeviceSessions(emp.id, sum?.range?.from || null, sum?.range?.to || null);
+      return send(res, 200, {
+        found: true,
+        range: sum.range,
+        agent: st,
+        summary: sum,
+        timeline,
+        device_sessions: sessions,
+      });
+    }
+
+    // ---------- HRIS app & website productivity categories sync (signed) ----------
+    if (path === '/api/integration/hris/categories' && method === 'GET') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+      const pq = pageQuery(url, { defaultLimit: 50, maxLimit: 100 });
+      const category = url.searchParams.get('category') || '';
+      return send(res, 200, queryObservedApps({ q: pq.q, category, page: pq.page, limit: pq.limit }));
+    }
+
+    if (path === '/api/integration/hris/categories' && method === 'POST') {
+      if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
+      const raw = await readRaw(req, 8192);
+      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      const b = parseJsonObject(raw);
+      try {
+        const out = setCategory(b.app_name, b.category);
+        writeAuditLog({ actor: 'hris_sync', actorRole: 'admin', action: 'category_update', targetType: 'app_category', targetId: out.app_name, detail: out.category });
+        return send(res, 200, { ok: true, ...out });
+      } catch (e) { throw bad(toFriendlyError(e.message)); }
     }
 
     // ---------- Agent & Portal shared helpers ----------

@@ -164,6 +164,10 @@ if (!hasColumn('employees', 'timezone'))
   db.exec("ALTER TABLE employees ADD COLUMN timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta'");
 if (!hasColumn('activity_intervals', 'client_id'))
   db.exec('ALTER TABLE activity_intervals ADD COLUMN client_id TEXT');
+if (!hasColumn('activity_intervals', 'website_domain'))
+  db.exec('ALTER TABLE activity_intervals ADD COLUMN website_domain TEXT');
+if (!hasColumn('activity_intervals', 'app_breakdown'))
+  db.exec('ALTER TABLE activity_intervals ADD COLUMN app_breakdown TEXT');
 if (!hasColumn('agent_status', 'paused'))
   db.exec('ALTER TABLE agent_status ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
 if (!hasColumn('employees', 'hris_user_id'))
@@ -191,11 +195,15 @@ const APP_DEFAULTS = {
     'datagrip64', 'sublime_text', 'notepad++', 'excel', 'winword', 'word', 'powerpnt',
     'powerpoint', 'outlook', 'onenote', 'visio', 'msaccess', 'slack', 'teams', 'ms-teams',
     'figma', 'notion', 'photoshop', 'illustrator', 'acad', 'postman', 'docker desktop',
-    'dbeaver', 'pbidesktop', 'acrobat', 'acrord32', 'saplogon', 'terminal', 'windowsterminal'],
+    'dbeaver', 'pbidesktop', 'acrobat', 'acrord32', 'saplogon', 'terminal', 'windowsterminal',
+    'github.com', 'figma.com', 'notion.so', 'docs.google.com', 'sheets.google.com',
+    'drive.google.com', 'mail.google.com', 'slack.com', 'trello.com', 'hrd.hrgroup.id',
+    'shopee.co.id', 'tokopedia.com'],
   neutral: ['chrome', 'google chrome', 'msedge', 'edge', 'firefox', 'brave', 'opera',
     'explorer', 'finder', 'zoom', 'notepad'],
   unproductive: ['youtube', 'steam', 'epicgameslauncher', 'discord', 'spotify', 'netflix',
-    'game', 'whatsapp', 'instagram', 'tiktok', 'telegram', 'robloxplayerbeta', 'minecraft'],
+    'game', 'whatsapp', 'instagram', 'tiktok', 'telegram', 'robloxplayerbeta', 'minecraft',
+    'youtube.com', 'tiktok.com', 'instagram.com', 'facebook.com', 'netflix.com', 'x.com', 'twitter.com'],
 };
 {
   const ins = db.prepare('INSERT OR IGNORE INTO app_categories (app_name, category) VALUES (?, ?)');
@@ -264,15 +272,34 @@ export function recordHeartbeat(employeeId, { hostname, agent_version, paused } 
 // Expects an already-validated interval (see server.mjs). Returns
 // { id, duplicate } — duplicates (same client_id or started_at) are ignored.
 export function recordInterval(employeeId, iv) {
+  const breakdownJson = Array.isArray(iv.app_breakdown) && iv.app_breakdown.length > 0
+    ? JSON.stringify(iv.app_breakdown)
+    : (typeof iv.app_breakdown === 'string' && iv.app_breakdown !== '' ? iv.app_breakdown : null);
   const info = db.prepare(`
     INSERT INTO activity_intervals
       (employee_id, client_id, hostname, started_at, ended_at, active_seconds, idle_seconds,
-       keystrokes, mouse_moves, foreground_app)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       keystrokes, mouse_moves, foreground_app, website_domain, app_breakdown)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT DO NOTHING
   `).run(employeeId, iv.client_id ?? null, iv.hostname ?? null, iv.started_at, iv.ended_at,
-         iv.active_seconds, iv.idle_seconds, iv.keystrokes, iv.mouse_moves, iv.foreground_app ?? null);
+         iv.active_seconds, iv.idle_seconds, iv.keystrokes, iv.mouse_moves,
+         iv.foreground_app ?? null, iv.website_domain ?? null, breakdownJson);
   return { id: Number(info.lastInsertRowid), duplicate: info.changes === 0 };
+}
+
+export function employeeDeviceSessions(employeeId, fromIso = null, toIso = null) {
+  const parts = ['s.employee_id = ?'];
+  const params = [employeeId];
+  if (fromIso) { parts.push('(s.ended_at IS NULL OR s.ended_at >= ?)'); params.push(fromIso); }
+  if (toIso) { parts.push('s.started_at <= ?'); params.push(toIso); }
+  return db.prepare(`
+    SELECT s.id, s.started_at, s.ended_at, s.source, d.code AS device_code, d.label AS device_label, d.branch_code
+    FROM device_sessions s
+    JOIN devices d ON d.id = s.device_id
+    WHERE ${parts.join(' AND ')}
+    ORDER BY s.started_at DESC
+    LIMIT 100
+  `).all(...params);
 }
 
 // Online/offline/paused state for every active employee that has an agent.
@@ -342,17 +369,70 @@ export function setCategory(appName, category) {
 }
 
 export function observedApps() {
-  return db.prepare(`
-    SELECT ai.foreground_app AS app_name,
-           COALESCE(ac.category, 'uncategorized') AS category,
-           SUM(ai.active_seconds) AS active_seconds
-    FROM activity_intervals ai
-    LEFT JOIN app_categories ac ON ac.app_name = ai.foreground_app
-    WHERE ai.foreground_app IS NOT NULL AND ai.foreground_app <> ''
-    GROUP BY ai.foreground_app COLLATE NOCASE, ac.category
-    ORDER BY active_seconds DESC
-    LIMIT 200
+  const cats = new Map();
+  for (const c of listCategories()) cats.set(String(c.app_name || '').toLowerCase(), c);
+
+  const byKey = new Map();
+  const addItem = (rawName, kind, secs) => {
+    const name = String(rawName ?? '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    const cur = byKey.get(key) || {
+      app_name: name,
+      kind,
+      category: cats.get(key)?.category || 'uncategorized',
+      active_seconds: 0,
+    };
+    if (kind === 'website') cur.kind = 'website';
+    cur.active_seconds += Number(secs || 0);
+    byKey.set(key, cur);
+  };
+
+  const rows = db.prepare(`
+    SELECT foreground_app, website_domain, app_breakdown, active_seconds
+    FROM activity_intervals
+    WHERE (foreground_app IS NOT NULL AND foreground_app <> '')
+       OR (website_domain IS NOT NULL AND website_domain <> '')
+       OR (app_breakdown IS NOT NULL AND app_breakdown <> '')
   `).all();
+
+  for (const r of rows) {
+    let usedBreakdown = false;
+    if (r.app_breakdown) {
+      try {
+        const items = JSON.parse(r.app_breakdown);
+        if (Array.isArray(items) && items.length > 0) {
+          usedBreakdown = true;
+          for (const it of items) {
+            if (!it || typeof it !== 'object') continue;
+            if (it.app_name) addItem(it.app_name, 'app', it.active_seconds);
+            if (it.website_domain) addItem(it.website_domain, 'website', it.active_seconds);
+          }
+        }
+      } catch {}
+    }
+    if (!usedBreakdown) {
+      if (r.foreground_app) addItem(r.foreground_app, 'app', r.active_seconds);
+      if (r.website_domain) addItem(r.website_domain, 'website', r.active_seconds);
+    }
+  }
+
+  for (const c of listCategories()) {
+    const key = String(c.app_name || '').toLowerCase();
+    if (!byKey.has(key)) {
+      const looksSite = key.includes('.');
+      byKey.set(key, {
+        app_name: c.app_name,
+        kind: looksSite ? 'website' : 'app',
+        category: c.category,
+        active_seconds: 0,
+      });
+    }
+  }
+
+  return [...byKey.values()]
+    .sort((a, b) => (b.active_seconds - a.active_seconds) || a.app_name.localeCompare(b.app_name))
+    .slice(0, 200);
 }
 
 // ---- Settings ----

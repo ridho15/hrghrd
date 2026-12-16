@@ -147,6 +147,9 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
 
     // KPI gabungan presensi + aktivitas komputer (per karyawan/cabang/brand)
     Route::get('/kpi', [KpiController::class, 'index'])->name('kpi.index');
+    Route::get('/kpi/categories', [KpiController::class, 'categories'])->name('kpi.categories');
+    Route::post('/kpi/categories', [KpiController::class, 'updateCategory'])->name('kpi.categories.update');
+    Route::get('/kpi/{userId}', [KpiController::class, 'show'])->whereNumber('userId')->name('kpi.show');
 
     // Notifikasi admin (perangkat terkunci, lupa absen pulang)
     Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('notifications.index');
