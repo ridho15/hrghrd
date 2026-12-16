@@ -63,4 +63,14 @@ class FriendlyErrorAndReferenceCodeTest extends TestCase
             ->assertDontSee('SQLSTATE');
         $this->assertMatchesRegularExpression('/^HRIS-ERR-[A-F0-9]{4}$/', (string) $jsonResponse->json('reference_code'));
     }
+
+    public function test_unmatched_route_404_renders_indonesian_friendly_message_without_english_router_jargon(): void
+    {
+        $response = $this->get('/halaman-tidak-terdaftar-qa');
+
+        $response->assertStatus(404);
+        $response->assertDontSee('The route ');
+        $response->assertDontSee('could not be found');
+        $response->assertSee('Halaman atau data yang Anda buka sudah dipindahkan');
+    }
 }

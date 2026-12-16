@@ -179,7 +179,7 @@
                     <x-searchable-select
                         name="user_id"
                         id="org-reassign-user"
-                        label="Karyawan yang Dipindahkan *"
+                        label="Karyawan yang Dipindahkan"
                         required
                         :options="$employees->map(fn($e) => ['value' => (string)$e->id, 'label' => $e->name, 'sublabel' => trim(($e->position?->name ?? '') . ' · ' . ($e->branch?->name ?? ''), ' ·')])"
                         :asyncUrl="route('lookups.employees', ['exclude_candidate' => 1])"
