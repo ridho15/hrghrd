@@ -13,6 +13,7 @@ use App\Http\Controllers\BrandController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LookupController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\WarningLetterController;
 use App\Http\Controllers\PayrollController;
@@ -33,6 +34,13 @@ Route::get('/kiosk/qr/code/{code}', [KioskController::class, 'code'])->middlewar
 Route::get('/kiosk/qr/{code?}', [KioskController::class, 'show'])->name('kiosk.qr');
 
 Route::middleware(['auth','active','must.change.password'])->group(function () {
+    Route::prefix('lookups')->middleware('throttle:60,1')->group(function () {
+        Route::get('/employees', [LookupController::class, 'employees'])->name('lookups.employees');
+        Route::get('/branches', [LookupController::class, 'branches'])->name('lookups.branches');
+        Route::get('/positions', [LookupController::class, 'positions'])->name('lookups.positions');
+        Route::get('/brands', [LookupController::class, 'brands'])->name('lookups.brands');
+    });
+
     Route::get('/',[DashboardController::class,'index'])->name('home');
     Route::get('/password/force-change', [AuthController::class, 'forceChangePasswordView'])->name('password.force_change');
     Route::post('/password/force-change', [AuthController::class, 'forceChangePasswordUpdate'])->name('password.force_change.update');

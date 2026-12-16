@@ -152,6 +152,7 @@
                         label="Cabang Penugasan *"
                         :value="old('branch_id', auth()->user()->branch_id)"
                         :options="$branchOpts"
+                        :asyncUrl="route('lookups.branches')"
                         placeholder="Pilih cabang operasional..."
                         searchPlaceholder="Ketik nama cabang..."
                     />
@@ -199,15 +200,16 @@
 
                 {{-- Pilihan Posisi / Level Setingkat untuk Slot Kosong --}}
                 <div id="section-open-slot-position" class="{{ old('is_open_slot') ? '' : 'hidden' }} space-y-2">
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-700">Level Jabatan / Posisi Setingkat</label>
-                    <select name="position_id" class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                        <option value="">-- Terbuka Untuk Semua Level Staf --</option>
-                        @if(isset($positions))
-                            @foreach($positions as $pos)
-                                <option value="{{ $pos->id }}" @selected(old('position_id') == $pos->id)>{{ $pos->name }}</option>
-                            @endforeach
-                        @endif
-                    </select>
+                    <x-searchable-select
+                        name="position_id"
+                        id="shift-open-slot-position"
+                        label="Level Jabatan / Posisi Setingkat"
+                        :value="old('position_id')"
+                        :options="isset($positions) ? $positions->map(fn($pos) => ['value' => (string)$pos->id, 'label' => $pos->name]) : collect()"
+                        :asyncUrl="route('lookups.positions')"
+                        placeholder="-- Terbuka Untuk Semua Level Staf --"
+                        searchPlaceholder="Cari posisi / level..."
+                    />
                     <p class="text-[11px] text-slate-500">Pilih level posisi jika jadwal ini dikhususkan untuk jabatan tertentu.</p>
                 </div>
 
@@ -226,6 +228,7 @@
                         label="Pilih Satu Karyawan *"
                         :value="old('user_id')"
                         :options="$peopleOpts"
+                        :asyncUrl="route('lookups.employees')"
                         placeholder="Cari atau pilih nama karyawan..."
                         searchPlaceholder="Ketik nama karyawan..."
                     />

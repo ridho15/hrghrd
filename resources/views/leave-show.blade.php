@@ -512,23 +512,20 @@
                                                 </div>
                                             @else
                                                 <div class="flex flex-col sm:flex-row sm:items-center gap-2 pt-1 border-t border-slate-100">
-                                                    <label for="rep-shift-{{ $s->id }}" class="text-[11px] font-bold text-slate-600 sm:w-36 shrink-0">
+                                                    <span class="text-[11px] font-bold text-slate-600 sm:w-36 shrink-0">
                                                         Tugaskan Pengganti:
-                                                    </label>
-                                                    <select
-                                                        name="replacements[{{ $s->id }}]"
-                                                        id="rep-shift-{{ $s->id }}"
-                                                        class="flex-1 min-w-0 w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
-                                                    >
-                                                        <option value="">-- Biarkan Kosong (Tanpa Pengganti) --</option>
-                                                        @if(isset($branchPeers))
-                                                            @foreach($branchPeers as $peer)
-                                                                <option value="{{ $peer->id }}">
-                                                                    {{ $peer->name }} ({{ $peer->position?->name ?? 'Staf' }}{{ $peer->branch ? ' • ' . $peer->branch->name : '' }})
-                                                                </option>
-                                                            @endforeach
-                                                        @endif
-                                                    </select>
+                                                    </span>
+                                                    <div class="flex-1 min-w-0">
+                                                        <x-searchable-select
+                                                            name="replacements[{{ $s->id }}]"
+                                                            id="rep-shift-{{ $s->id }}"
+                                                            size="sm"
+                                                            :options="isset($branchPeers) ? $branchPeers->map(fn($peer) => ['value' => (string)$peer->id, 'label' => $peer->name, 'sublabel' => ($peer->position?->name ?? 'Staf') . ($peer->branch ? ' • ' . $peer->branch->name : '')]) : collect()"
+                                                            :asyncUrl="route('lookups.employees')"
+                                                            placeholder="-- Biarkan Kosong (Tanpa Pengganti) --"
+                                                            searchPlaceholder="Cari staf pengganti..."
+                                                        />
+                                                    </div>
                                                 </div>
                                             @endif
                                         </div>

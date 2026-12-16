@@ -64,12 +64,16 @@
                 </div>
 
                 <div class="w-full sm:w-56">
-                    <select name="branch_id" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                        <option value="">Semua Cabang Organisasi</option>
-                        @foreach($branches as $b)
-                            <option value="{{ $b->id }}" {{ request('branch_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="branch_id"
+                        id="org-chart-filter-branch"
+                        size="sm"
+                        :value="request('branch_id')"
+                        :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                        :asyncUrl="route('lookups.branches')"
+                        placeholder="Semua Cabang Organisasi"
+                        searchPlaceholder="Cari cabang..."
+                    />
                 </div>
 
                 <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer">
@@ -172,23 +176,28 @@
             <form method="POST" action="{{ route('org-chart.reassign') }}" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Karyawan yang Dipindahkan <span class="text-rose-500">*</span></label>
-                    <select name="user_id" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                        <option value="">Pilih Karyawan</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}">{{ $e->name }} ({{ $e->position?->name }} · {{ $e->branch?->name }})</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="user_id"
+                        id="org-reassign-user"
+                        label="Karyawan yang Dipindahkan *"
+                        required
+                        :options="$employees->map(fn($e) => ['value' => (string)$e->id, 'label' => $e->name, 'sublabel' => trim(($e->position?->name ?? '') . ' · ' . ($e->branch?->name ?? ''), ' ·')])"
+                        :asyncUrl="route('lookups.employees', ['exclude_candidate' => 1])"
+                        placeholder="Pilih Karyawan"
+                        searchPlaceholder="Cari karyawan..."
+                    />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Atasan Langsung Baru</label>
-                    <select name="supervisor_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                        <option value="">Jadikan Pimpinan Puncak (Akar / Tanpa Atasan)</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}">{{ $e->name }} ({{ $e->position?->name }} · {{ $e->branch?->name }})</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="supervisor_id"
+                        id="org-reassign-supervisor"
+                        label="Atasan Langsung Baru"
+                        :options="$employees->map(fn($e) => ['value' => (string)$e->id, 'label' => $e->name, 'sublabel' => trim(($e->position?->name ?? '') . ' · ' . ($e->branch?->name ?? ''), ' ·')])"
+                        :asyncUrl="route('lookups.employees', ['exclude_candidate' => 1])"
+                        placeholder="Jadikan Pimpinan Puncak (Akar / Tanpa Atasan)"
+                        searchPlaceholder="Cari atasan baru..."
+                    />
                 </div>
 
                 <div>

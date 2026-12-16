@@ -201,6 +201,7 @@
                             size="sm"
                             :value="request('branch_id')"
                             :options="$attBranchOpts"
+                            :asyncUrl="route('lookups.branches')"
                             placeholder="Semua Cabang"
                             searchPlaceholder="Cari cabang..."
                         />

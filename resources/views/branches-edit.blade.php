@@ -206,13 +206,16 @@
 
             {{-- Brand / anak usaha cabang ini --}}
             <div>
-                <label for="brand_id" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Brand</label>
-                <select id="brand_id" name="brand_id" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold">
-                    <option value="">Tanpa brand</option>
-                    @foreach(\App\Models\Brand::where('active', true)->orderBy('name')->get() as $brandOpt)
-                        <option value="{{ $brandOpt->id }}" @selected((int) old('brand_id', $branch->brand_id) === $brandOpt->id)>{{ $brandOpt->name }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select
+                    name="brand_id"
+                    id="brand_id"
+                    label="Brand"
+                    :value="old('brand_id', $branch->brand_id)"
+                    :options="\App\Models\Brand::where('active', true)->orderBy('name')->get()->map(fn($brandOpt) => ['value' => (string)$brandOpt->id, 'label' => $brandOpt->name, 'sublabel' => $brandOpt->code ?? ''])"
+                    :asyncUrl="route('lookups.brands')"
+                    placeholder="Tanpa brand"
+                    searchPlaceholder="Cari brand..."
+                />
                 <span class="block text-[11px] text-slate-400 mt-1">Admin Brand hanya melihat cabang brand-nya.</span>
             </div>
 

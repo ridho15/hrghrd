@@ -76,6 +76,7 @@
                             $branches->map(fn($b) => ['value' => $b->id, 'label' => $b->name, 'sublabel' => $b->code])
                         )"
                         :value="request('branch_id', '')"
+                        :asyncUrl="route('lookups.branches')"
                         placeholder="Semua Cabang"
                         searchPlaceholder="Cari cabang..."
                     />
@@ -91,6 +92,7 @@
                             $positions->map(fn($p) => ['value' => $p->id, 'label' => $p->name, 'sublabel' => 'ID #'.$p->id])
                         )"
                         :value="request('position_id', '')"
+                        :asyncUrl="route('lookups.positions')"
                         placeholder="Semua Jabatan"
                         searchPlaceholder="Cari jabatan..."
                     />

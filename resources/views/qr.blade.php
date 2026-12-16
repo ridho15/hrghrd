@@ -32,22 +32,18 @@
                 <span>Layar Kiosk Bersih</span>
             </a>
 
-            <form method="get" action="{{ route('qr.page') }}" class="m-0">
-                <div class="relative">
-                    <label for="branch-selector" class="sr-only">Pilih Cabang</label>
-                    <select 
-                        id="branch-selector"
-                        name="branch_id" 
-                        onchange="this.form.submit()"
-                        class="pl-4 pr-10 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-800 shadow-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer"
-                    >
-                        @foreach($branches as $b)
-                            <option value="{{ $b->id }}" @selected($branch->id == $b->id)>
-                                {{ $b->name }} ({{ $b->code }})
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+            <form method="get" action="{{ route('qr.page') }}" class="m-0 min-w-[240px]">
+                <x-searchable-select
+                    name="branch_id"
+                    id="branch-selector"
+                    :value="$branch->id"
+                    :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code])"
+                    :asyncUrl="route('lookups.branches')"
+                    :clearable="false"
+                    :submitOnChange="true"
+                    placeholder="Pilih Cabang..."
+                    searchPlaceholder="Cari cabang..."
+                />
             </form>
         </div>
     </div>

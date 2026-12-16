@@ -15,13 +15,20 @@
     </div>
 
     <form method="get" action="{{ route('attendance.bulk') }}" class="flex flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
-        <div>
-            <label for="b-branch" class="{{ $label }}">Cabang</label>
-            <select id="b-branch" name="branch_id" class="{{ $input }}">
-                @foreach($branches as $b)
-                    <option value="{{ $b->id }}" @selected($b->id === $branchId)>{{ $b->name }}</option>
-                @endforeach
-            </select>
+        <div class="min-w-[220px]">
+            <x-searchable-select
+                name="branch_id"
+                id="b-branch"
+                label="Cabang"
+                size="sm"
+                :value="$branchId"
+                :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                :asyncUrl="route('lookups.branches')"
+                :clearable="false"
+                :submitOnChange="true"
+                placeholder="Pilih cabang..."
+                searchPlaceholder="Cari cabang..."
+            />
         </div>
         <div>
             <label for="b-date" class="{{ $label }}">Tanggal</label>

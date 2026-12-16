@@ -630,7 +630,7 @@ function initConfirmModal() {
   });
 }
 
-// Searchable Select Combobox Engine
+// Async & Searchable Select Combobox Engine
 function initSearchableSelects() {
   document.querySelectorAll('[data-searchable-select]').forEach(wrapper => {
     if (wrapper.dataset.selectInitialized) return;
@@ -641,13 +641,39 @@ function initSearchableSelects() {
     const searchInput = wrapper.querySelector('[data-select-search-input]');
     const hiddenInput = wrapper.querySelector('[data-select-hidden-input]');
     const labelEl = wrapper.querySelector('[data-select-label]');
+    const clearBtn = wrapper.querySelector('[data-select-clear]');
+    const optionsList = wrapper.querySelector('[data-select-options-list]');
+    const loadingEl = wrapper.querySelector('[data-select-loading]');
     const noResultsEl = wrapper.querySelector('[data-select-no-results]');
     const chevronIcon = trigger?.querySelector('.chevron-icon');
 
-    if (!trigger || !dropdown) return;
+    if (!trigger || !dropdown || !optionsList) return;
+
+    const asyncUrl = wrapper.dataset.asyncUrl || '';
+    const placeholderText = wrapper.dataset.placeholder || 'Pilih opsi...';
+    const clearValue = wrapper.dataset.clearValue ?? '';
+    const submitOnChange = wrapper.dataset.submitOnChange === 'true';
+    const navigatePrefix = wrapper.dataset.navigatePrefix || '';
+
+    const initialOptionsHtml = optionsList.innerHTML;
+    let debounceTimer = null;
+    let activeAbort = null;
+    let showingAsync = false;
+
+    function syncClearVisibility(val) {
+      if (!clearBtn) return;
+      const hasVal = val !== null && val !== undefined && String(val) !== '' && String(val) !== String(clearValue);
+      clearBtn.classList.toggle('hidden', !hasVal);
+      clearBtn.classList.toggle('inline-flex', hasVal);
+    }
+
+    function bindOptionTabIndexes() {
+      optionsList.querySelectorAll('[data-select-option]').forEach(opt => {
+        opt.setAttribute('tabindex', '0');
+      });
+    }
 
     function openDropdown() {
-      // Tutup dropdown lain yang sedang terbuka
       document.querySelectorAll('[data-searchable-select] [data-select-dropdown]:not(.hidden)').forEach(d => {
         if (d !== dropdown) {
           d.classList.add('hidden');
@@ -661,7 +687,7 @@ function initSearchableSelects() {
       chevronIcon?.classList.add('rotate-180');
       if (searchInput) {
         searchInput.value = '';
-        filterOptions('');
+        restoreInitialOptions();
         setTimeout(() => searchInput.focus(), 50);
       }
     }
@@ -670,6 +696,11 @@ function initSearchableSelects() {
       dropdown.classList.add('hidden');
       trigger.setAttribute('aria-expanded', 'false');
       chevronIcon?.classList.remove('rotate-180');
+      if (activeAbort) {
+        activeAbort.abort();
+        activeAbort = null;
+      }
+      if (loadingEl) loadingEl.classList.add('hidden');
     }
 
     function toggleDropdown() {
@@ -680,10 +711,20 @@ function initSearchableSelects() {
       }
     }
 
-    function filterOptions(query) {
+    function restoreInitialOptions() {
+      if (showingAsync) {
+        optionsList.innerHTML = initialOptionsHtml;
+        showingAsync = false;
+        bindOptionTabIndexes();
+      }
+      if (loadingEl) loadingEl.classList.add('hidden');
+      filterLocalOptions('');
+    }
+
+    function filterLocalOptions(query) {
       const q = query.toLowerCase().trim();
       let matchCount = 0;
-      wrapper.querySelectorAll('[data-select-option]').forEach(opt => {
+      optionsList.querySelectorAll('[data-select-option]').forEach(opt => {
         if (opt.dataset.filteredOut === 'true') {
           opt.classList.add('hidden');
           return;
@@ -700,39 +741,173 @@ function initSearchableSelects() {
       }
     }
 
-    function selectOption(opt) {
-      const val = opt.dataset.value;
-      const label = opt.dataset.label;
+    function renderAsyncResults(items) {
+      optionsList.innerHTML = '';
+      showingAsync = true;
+      const currentVal = String(hiddenInput?.value ?? '');
 
+      if (!Array.isArray(items) || items.length === 0) {
+        if (noResultsEl) noResultsEl.classList.remove('hidden');
+        return;
+      }
+
+      if (noResultsEl) noResultsEl.classList.add('hidden');
+
+      items.forEach(item => {
+        const val = String(item.value ?? '');
+        const label = String(item.label ?? '');
+        const sublabel = String(item.sublabel ?? '');
+        const isCurrent = val === currentVal;
+
+        const li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+        li.setAttribute('data-select-option', '');
+        li.setAttribute('tabindex', '0');
+        li.dataset.value = val;
+        li.dataset.label = label;
+        li.dataset.sublabel = sublabel;
+        if (item.branch_id) li.dataset.branchId = String(item.branch_id);
+        li.className = isCurrent
+          ? 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors bg-emerald-50 text-emerald-900 font-bold'
+          : 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors text-slate-700 hover:bg-slate-100';
+
+        const textWrap = document.createElement('div');
+        textWrap.className = 'truncate';
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'block truncate';
+        labelSpan.textContent = label;
+        textWrap.appendChild(labelSpan);
+
+        if (sublabel) {
+          const subSpan = document.createElement('span');
+          subSpan.className = 'block text-[10px] text-slate-400 font-normal truncate';
+          subSpan.textContent = sublabel;
+          textWrap.appendChild(subSpan);
+        }
+
+        li.appendChild(textWrap);
+        optionsList.appendChild(li);
+      });
+    }
+
+    async function fetchAsyncOptions(query) {
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+
+      if (loadingEl) loadingEl.classList.remove('hidden');
+      if (noResultsEl) noResultsEl.classList.add('hidden');
+      optionsList.innerHTML = '';
+      showingAsync = true;
+
+      try {
+        const url = new URL(asyncUrl, window.location.origin);
+        url.searchParams.set('q', query);
+        const res = await fetch(url.toString(), {
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' },
+          signal: activeAbort.signal,
+        });
+        if (!res.ok) throw new Error('Lookup error');
+        const payload = await res.json();
+        if (loadingEl) loadingEl.classList.add('hidden');
+        renderAsyncResults(payload.results || []);
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (noResultsEl) noResultsEl.classList.remove('hidden');
+      }
+    }
+
+    function commitValue(val, label) {
       if (hiddenInput) {
         hiddenInput.value = val;
         hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
       }
 
+      const isCleared = String(val) === '' || String(val) === String(clearValue);
       if (labelEl) {
-        labelEl.textContent = label;
-        labelEl.className = 'truncate text-slate-900 font-semibold';
+        labelEl.textContent = isCleared && !label ? placeholderText : (label || placeholderText);
+        labelEl.className = isCleared && !label
+          ? 'truncate text-slate-400'
+          : 'truncate text-slate-900 font-semibold';
       }
 
-      wrapper.querySelectorAll('[data-select-option]').forEach(o => {
+      syncClearVisibility(val);
+
+      if (navigatePrefix && val) {
+        const sepIdx = navigatePrefix.indexOf('?');
+        const baseNav = sepIdx >= 0 ? navigatePrefix.slice(0, sepIdx) : navigatePrefix;
+        const querySuffix = sepIdx >= 0 ? navigatePrefix.slice(sepIdx) : '';
+        window.location.href = `${baseNav.replace(/\/$/, '')}/${encodeURIComponent(val)}${querySuffix}`;
+        return;
+      }
+
+      if (submitOnChange) {
+        const parentForm = wrapper.closest('form');
+        if (parentForm) {
+          parentForm.requestSubmit ? parentForm.requestSubmit() : parentForm.submit();
+        }
+      }
+    }
+
+    function selectOption(opt) {
+      const val = opt.dataset.value ?? '';
+      const label = opt.dataset.label ?? '';
+
+      optionsList.querySelectorAll('[data-select-option]').forEach(o => {
         const isCurrent = o === opt;
         o.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
-        o.className = isCurrent 
+        o.className = isCurrent
           ? 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors bg-emerald-50 text-emerald-900 font-bold'
           : 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors text-slate-700 hover:bg-slate-100';
       });
 
+      commitValue(val, label);
       closeDropdown();
       trigger.focus();
     }
 
+    bindOptionTabIndexes();
+    syncClearVisibility(hiddenInput?.value ?? '');
+
+    if (clearBtn) {
+      const handleClear = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        optionsList.querySelectorAll('[data-select-option]').forEach(o => {
+          o.setAttribute('aria-selected', 'false');
+          o.className = 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors text-slate-700 hover:bg-slate-100';
+        });
+        commitValue(clearValue, '');
+        closeDropdown();
+        trigger.focus();
+      };
+      clearBtn.addEventListener('click', handleClear);
+      clearBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') handleClear(e);
+      });
+    }
+
     trigger.addEventListener('click', (e) => {
+      if (e.target.closest('[data-select-clear]')) return;
       e.stopPropagation();
       toggleDropdown();
     });
 
     searchInput?.addEventListener('input', (e) => {
-      filterOptions(e.target.value);
+      const val = e.target.value;
+      clearTimeout(debounceTimer);
+      if (asyncUrl && val.trim().length > 0) {
+        if (loadingEl) loadingEl.classList.remove('hidden');
+        if (noResultsEl) noResultsEl.classList.add('hidden');
+        debounceTimer = setTimeout(() => fetchAsyncOptions(val.trim()), 300);
+      } else if (asyncUrl && val.trim().length === 0) {
+        restoreInitialOptions();
+      } else {
+        filterLocalOptions(val);
+      }
     });
 
     searchInput?.addEventListener('keydown', (e) => {
@@ -741,49 +916,54 @@ function initSearchableSelects() {
         trigger.focus();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        const firstVisible = wrapper.querySelector('[data-select-option]:not(.hidden)');
+        const firstVisible = optionsList.querySelector('[data-select-option]:not(.hidden)');
         firstVisible?.focus();
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const visibleOptions = wrapper.querySelectorAll('[data-select-option]:not(.hidden)');
+        const visibleOptions = optionsList.querySelectorAll('[data-select-option]:not(.hidden)');
         if (visibleOptions.length > 0) {
           selectOption(visibleOptions[0]);
         }
       }
     });
 
-    wrapper.querySelectorAll('[data-select-option]').forEach(opt => {
-      opt.setAttribute('tabindex', '0');
-      opt.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectOption(opt);
-      });
-      opt.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectOption(opt);
-        } else if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          let next = opt.nextElementSibling;
-          while (next && next.classList.contains('hidden')) next = next.nextElementSibling;
-          next?.focus();
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          let prev = opt.previousElementSibling;
-          while (prev && prev.classList.contains('hidden')) prev = prev.previousElementSibling;
-          if (prev) {
-            prev.focus();
-          } else {
-            searchInput?.focus();
-          }
-        } else if (e.key === 'Escape') {
-          closeDropdown();
-          trigger.focus();
-        }
-      });
+    optionsList.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-select-option]');
+      if (!opt) return;
+      e.stopPropagation();
+      selectOption(opt);
     });
 
-    // Tutup jika klik di luar dropdown
+    optionsList.addEventListener('keydown', (e) => {
+      const opt = e.target.closest('[data-select-option]');
+      if (!opt) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectOption(opt);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        let next = opt.nextElementSibling;
+        while (next && (next.classList.contains('hidden') || !next.hasAttribute('data-select-option'))) {
+          next = next.nextElementSibling;
+        }
+        next?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        let prev = opt.previousElementSibling;
+        while (prev && (prev.classList.contains('hidden') || !prev.hasAttribute('data-select-option'))) {
+          prev = prev.previousElementSibling;
+        }
+        if (prev) {
+          prev.focus();
+        } else {
+          searchInput?.focus();
+        }
+      } else if (e.key === 'Escape') {
+        closeDropdown();
+        trigger.focus();
+      }
+    });
+
     document.addEventListener('click', (e) => {
       if (!wrapper.contains(e.target)) {
         closeDropdown();

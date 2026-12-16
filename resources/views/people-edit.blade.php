@@ -131,13 +131,18 @@
                         </select>
                     @endif
                     @if(! \App\Support\Access::brandAdmin())
-                        <label for="brand_id" class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mt-3 mb-1">Brand (untuk Admin Brand)</label>
-                        <select id="brand_id" name="brand_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
-                            <option value="">-</option>
-                            @foreach(\App\Models\Brand::orderBy('name')->get() as $brandOpt)
-                                <option value="{{ $brandOpt->id }}" @selected((int) old('brand_id', $person->brand_id) === $brandOpt->id)>{{ $brandOpt->name }}</option>
-                            @endforeach
-                        </select>
+                        <div class="mt-3">
+                            <x-searchable-select
+                                name="brand_id"
+                                id="brand_id"
+                                label="Brand (untuk Admin Brand)"
+                                :value="old('brand_id', $person->brand_id)"
+                                :options="\App\Models\Brand::orderBy('name')->get()->map(fn($brandOpt) => ['value' => (string)$brandOpt->id, 'label' => $brandOpt->name, 'sublabel' => $brandOpt->code ?? ''])"
+                                :asyncUrl="route('lookups.brands')"
+                                placeholder="Tanpa brand"
+                                searchPlaceholder="Cari brand..."
+                            />
+                        </div>
                         @error('brand_id')<p class="text-xs font-semibold text-rose-600 mt-1">{{ $message }}</p>@enderror
                     @endif
                     @error('role')
@@ -219,6 +224,7 @@
                         label="Cabang Penempatan"
                         :options="$branches->map(fn($b) => ['value' => $b->id, 'label' => $b->name, 'sublabel' => $b->code])"
                         :value="old('branch_id', $person->branch_id)"
+                        :asyncUrl="route('lookups.branches')"
                         placeholder="Pilih Cabang..."
                         searchPlaceholder="Cari nama atau kode cabang..."
                     />
@@ -231,6 +237,7 @@
                         label="Jabatan Organisasi"
                         :options="$positions->map(fn($p) => ['value' => $p->id, 'label' => $p->name, 'sublabel' => 'ID #'.$p->id])"
                         :value="old('position_id', $person->position_id)"
+                        :asyncUrl="route('lookups.positions')"
                         placeholder="Pilih Jabatan..."
                         searchPlaceholder="Cari nama jabatan..."
                     />

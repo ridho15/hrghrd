@@ -132,6 +132,7 @@
                                 size="sm"
                                 :value="request('branch_id')"
                                 :options="$calBranchOpts"
+                                :asyncUrl="route('lookups.branches')"
                                 placeholder="Semua Cabang"
                                 searchPlaceholder="Cari cabang..."
                             />
@@ -150,6 +151,7 @@
                             size="sm"
                             :value="request('user_id')"
                             :options="$calPeopleOpts"
+                            :asyncUrl="route('lookups.employees')"
                             placeholder="Semua Karyawan"
                             searchPlaceholder="Cari karyawan..."
                         />

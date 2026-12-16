@@ -99,6 +99,7 @@
                             label="Karyawan Pemohon *"
                             :value="old('user_id', (string)auth()->id())"
                             :options="$leavePeopleOpts"
+                            :asyncUrl="route('lookups.employees')"
                             placeholder="Pilih Karyawan..."
                             searchPlaceholder="Cari nama karyawan..."
                         />

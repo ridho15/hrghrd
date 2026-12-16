@@ -50,20 +50,18 @@
                 </div>
 
                 {{-- Pemilih Cabang (Dropdown Ganti-ganti Cabang Tanpa Login) --}}
-                <div class="relative">
-                    <label for="kiosk-branch-select" class="sr-only">Pilih Cabang</label>
-                    <select
+                <div class="min-w-[210px]">
+                    <x-searchable-select
+                        name="kiosk_branch_code"
                         id="kiosk-branch-select"
-                        onchange="if(this.value) window.location.href = '{{ route('kiosk.qr') }}/' + this.value{{ $device ? " + '?device=" . $device . "'" : '' }};"
-                        class="pl-3.5 pr-8 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 shadow-2xs hover:border-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer transition-colors"
-                        title="Ganti Cabang Tampilan"
-                    >
-                        @foreach($branches as $b)
-                            <option value="{{ $b->code }}" @selected($branch->id === $b->id)>
-                                {{ $b->name }} ({{ $b->code }})
-                            </option>
-                        @endforeach
-                    </select>
+                        size="sm"
+                        :value="$branch->code"
+                        :options="$branches->map(fn($b) => ['value' => $b->code, 'label' => $b->name, 'sublabel' => $b->code])"
+                        :clearable="false"
+                        :navigatePrefix="route('kiosk.qr') . ($device ? '?device=' . urlencode($device) : '')"
+                        placeholder="Pilih Cabang..."
+                        searchPlaceholder="Cari cabang..."
+                    />
                 </div>
             </div>
         </div>

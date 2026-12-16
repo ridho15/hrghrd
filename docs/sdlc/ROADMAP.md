@@ -14,7 +14,7 @@
 | **H-03** | Ganti `alert()` native di `org-chart/index.blade.php:246` & `map-picker.blade.php:348,368,403,407` dengan `window.showToast` | Hasil grep `alert(` pada `resources/views/` | `S-02` | **Tuntas** *(Static & Vite build verified; Laravel browser E2E pending)* |
 | **H-04** | Deduplikasi toast, debounced search `400ms` (`data-table-search`), & focus trap `ConfirmModal` di `resources/js/app.js` | `resources/js/app.js:290-554`, `table-toolbar.blade.php` | `S-02` | **Tuntas** *(Vite build verified; Laravel browser E2E pending)* |
 | **H-05** | Penguatan assertion rekonsiliasi numerik `QA-15` di `time-tracking/test/e2e.test.mjs` | `time-tracking/test/e2e.test.mjs:217-237` | `S-02` | **Tuntas** |
-| **H-06** | Endpoint Async Searchable Combobox & migrasi `77` `<select>` relasional/filter pada Blade | Grep `<select\b` di `resources/views/**/*.blade.php` = `77` | `S-03` | **Belum** *(Menunggu persetujuan tahap)* |
+| **H-06** | Endpoint Async Searchable Combobox (`/lookups/*`) & migrasi `<select>` relasional pada Blade (`77 -> 49` native `<select>`, `18 -> 46` `<x-searchable-select>`) | Grep `<select\b` = `49` (sisa enum kecil, import CSV, & modal dinamis JS-coupled); `x-searchable-select` = `46` | `S-03` | **Tuntas** *(Endpoint + Build + 629 PHPUnit PASS; E2E browser Blade pending)* |
 | **H-07** | Eliminasi `'unsafe-inline'` CSP: nonce per-request + migrasi `18` blok `<script>` & `86` atribut `on*=` di ~24 file Blade | Grep `<script` = `18`, `\bon*=` = `86` di `resources/views/` | `S-04` | **Belum** *(Menunggu persetujuan tahap)* |
 
 ## 3. Kriteria Keluar Per Tahap

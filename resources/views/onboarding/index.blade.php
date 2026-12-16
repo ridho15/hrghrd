@@ -64,12 +64,15 @@
             </div>
 
             <div>
-                <select name="branch_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                    <option value="">Semua Cabang Penempatan</option>
-                    @foreach($branches as $b)
-                        <option value="{{ $b->id }}" {{ request('branch_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select
+                    name="branch_id"
+                    id="onboarding-filter-branch"
+                    :value="request('branch_id')"
+                    :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                    :asyncUrl="route('lookups.branches')"
+                    placeholder="Semua Cabang Penempatan"
+                    searchPlaceholder="Cari cabang..."
+                />
             </div>
 
             <div>
