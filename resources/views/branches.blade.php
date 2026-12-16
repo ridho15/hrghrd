@@ -134,7 +134,8 @@
                                     <button
                                         type="button"
                                         data-url="{{ route('kiosk.qr', $b->code) }}"
-                                        onclick="navigator.clipboard.writeText(this.dataset.url).then(() => { if (typeof window.showToast === 'function') { window.showToast('Link Kiosk ' + '{{ $b->code }}' + ' berhasil disalin!', 'success'); } else { alert('Link Kiosk ' + '{{ $b->code }}' + ' berhasil disalin!'); } })"
+                                        data-code="{{ $b->code }}"
+                                        onclick="navigator.clipboard.writeText(this.dataset.url).then(() => { const msg = 'Link Kiosk ' + (this.dataset.code || '') + ' berhasil disalin!'; if (typeof window.showToast === 'function') { window.showToast({ type: 'success', message: msg }); } })"
                                         class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
                                         title="Salin Tautan Kiosk Cabang {{ $b->code }}"
                                     >

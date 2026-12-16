@@ -287,7 +287,12 @@ function initToastNotifications() {
   });
 }
 
-window.showToast = function({ type = 'success', title = '', message = '', duration = 5000 }) {
+window.showToast = function(arg = {}, legacyType = 'success') {
+  const opts = typeof arg === 'string'
+    ? { message: arg, type: legacyType }
+    : (arg && typeof arg === 'object' ? arg : {});
+  const { type = 'success', title = '', message = '', duration = 5000 } = opts;
+
   let container = document.getElementById('toast-container');
   if (!container) {
     container = document.createElement('div');
@@ -304,7 +309,7 @@ window.showToast = function({ type = 'success', title = '', message = '', durati
   const iconBg = isSuccess ? 'bg-emerald-500' : (isError ? 'bg-rose-500' : 'bg-slate-700');
   const titleColor = isSuccess ? 'text-emerald-800' : (isError ? 'text-rose-800' : 'text-slate-800');
   const progressBg = isSuccess ? 'bg-emerald-600' : (isError ? 'bg-rose-600' : 'bg-slate-400');
-  
+
   const iconSvg = isSuccess
     ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>'
     : (isError
@@ -313,24 +318,46 @@ window.showToast = function({ type = 'success', title = '', message = '', durati
 
   const toast = document.createElement('div');
   toast.className = `toast-item pointer-events-auto relative overflow-hidden rounded-2xl bg-white/95 backdrop-blur-md border ${borderColor} p-4 shadow-xl ${shadowColor} flex items-start justify-between gap-3 transform transition-all duration-300 translate-x-0 opacity-100`;
-  toast.setAttribute('data-toast-type', type);
-  toast.setAttribute('data-duration', duration);
+  toast.setAttribute('role', isError ? 'alert' : 'status');
+  toast.setAttribute('data-toast-type', String(type));
+  toast.setAttribute('data-duration', String(duration));
 
-  toast.innerHTML = `
-    <div class="flex items-start gap-3">
-      <span class="w-8 h-8 rounded-xl ${iconBg} text-white flex items-center justify-center shrink-0 shadow-xs">
-        ${iconSvg}
-      </span>
-      <div class="space-y-0.5">
-        <h4 class="text-xs font-bold ${titleColor} uppercase tracking-wider m-0">${title || (isSuccess ? 'Operasi Berhasil' : (isError ? 'Terjadi Kesalahan' : 'Pemberitahuan'))}</h4>
-        <p class="text-xs font-medium text-slate-700 m-0 leading-relaxed">${message}</p>
-      </div>
-    </div>
-    <button type="button" data-toast-close class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-    </button>
-    <div class="toast-progress absolute bottom-0 left-0 h-1 ${progressBg} w-full transition-all duration-100"></div>
-  `;
+  const bodyWrap = document.createElement('div');
+  bodyWrap.className = 'flex items-start gap-3';
+
+  const iconWrap = document.createElement('span');
+  iconWrap.className = `w-8 h-8 rounded-xl ${iconBg} text-white flex items-center justify-center shrink-0 shadow-xs`;
+  iconWrap.innerHTML = iconSvg;
+
+  const textWrap = document.createElement('div');
+  textWrap.className = 'space-y-0.5';
+
+  const titleEl = document.createElement('h4');
+  titleEl.className = `text-xs font-bold ${titleColor} uppercase tracking-wider m-0`;
+  titleEl.textContent = String(title || (isSuccess ? 'Operasi Berhasil' : (isError ? 'Permintaan Tidak Dapat Diproses' : 'Pemberitahuan')));
+
+  const msgEl = document.createElement('p');
+  msgEl.className = 'text-xs font-medium text-slate-700 m-0 leading-relaxed';
+  msgEl.textContent = String(message || '');
+
+  textWrap.appendChild(titleEl);
+  textWrap.appendChild(msgEl);
+  bodyWrap.appendChild(iconWrap);
+  bodyWrap.appendChild(textWrap);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('data-toast-close', '');
+  closeBtn.className = 'p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0';
+  closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
+  closeBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
+
+  const progressEl = document.createElement('div');
+  progressEl.className = `toast-progress absolute bottom-0 left-0 h-1 ${progressBg} w-full transition-all duration-100`;
+
+  toast.appendChild(bodyWrap);
+  toast.appendChild(closeBtn);
+  toast.appendChild(progressEl);
 
   container.appendChild(toast);
   setupToastItem(toast);

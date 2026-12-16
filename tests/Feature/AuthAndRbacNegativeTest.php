@@ -150,4 +150,15 @@ class AuthAndRbacNegativeTest extends TestCase
         $response->assertSee('Buka slip gaji');
         $response->assertSee('/payroll/slip/' . $employee->id);
     }
+
+    public function test_dev_login_employee_backdoor_route_is_not_accessible(): void
+    {
+        $branch = $this->createBranch();
+        $this->createUser(['role' => 'employee', 'branch_id' => $branch->id]);
+
+        $response = $this->get('/dev-login-employee');
+
+        $response->assertNotFound();
+        $this->assertGuest();
+    }
 }
