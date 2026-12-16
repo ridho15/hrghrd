@@ -17,8 +17,15 @@
         Halaman Ini Tidak Dapat Dibuka
     </h1>
 
+    @php
+        $rawMessage = trim((string) ($exception?->getMessage() ?? ''));
+        $isFrameworkMessage = $rawMessage === '' || str_starts_with($rawMessage, 'This action is unauthorized');
+        $friendlyMessage = $isFrameworkMessage
+            ? 'Akun Anda belum memiliki izin untuk membuka halaman atau menjalankan tindakan ini.'
+            : $rawMessage;
+    @endphp
     <p class="text-sm text-slate-600 leading-relaxed max-w-md mx-auto mb-8 font-medium">
-        {{ $exception?->getMessage() ?: 'Akun Anda belum memiliki izin untuk membuka halaman atau menjalankan tindakan ini.' }}
+        {{ $friendlyMessage }}
     </p>
 
     <div class="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs text-left mb-8 space-y-2">

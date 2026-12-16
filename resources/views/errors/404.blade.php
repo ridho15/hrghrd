@@ -17,8 +17,17 @@
         Halaman Tidak Ditemukan
     </h1>
 
+    @php
+        $rawMessage = trim((string) ($exception?->getMessage() ?? ''));
+        $isFrameworkMessage = $rawMessage === ''
+            || str_starts_with($rawMessage, 'The route ')
+            || str_starts_with($rawMessage, 'No query results');
+        $friendlyMessage = $isFrameworkMessage
+            ? 'Halaman atau data yang Anda buka sudah dipindahkan, dihapus, atau alamat tautannya keliru. Silakan kembali ke Beranda.'
+            : $rawMessage;
+    @endphp
     <p class="text-sm text-slate-600 leading-relaxed max-w-md mx-auto mb-8 font-medium">
-        {{ $exception?->getMessage() ?: 'Halaman atau data yang Anda buka sudah dipindahkan, dihapus, atau alamat tautannya keliru. Silakan kembali ke Beranda.' }}
+        {{ $friendlyMessage }}
     </p>
 
     <div class="flex flex-col sm:flex-row items-center justify-center gap-3">

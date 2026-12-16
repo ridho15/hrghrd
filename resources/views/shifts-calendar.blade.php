@@ -178,29 +178,29 @@
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             {{-- Navigasi Bulan Cepat --}}
-            <div class="flex items-center justify-between sm:justify-start gap-2">
-                <div class="flex items-center gap-1">
+            <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2">
+                <div class="flex items-center gap-1 min-w-0">
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->query(), ['month' => $prevMonth])) }}"
-                        class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                        class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors shrink-0"
                         title="Bulan Sebelumnya"
                         aria-label="Bulan Sebelumnya"
                     >
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
                     </a>
 
-                    <div class="text-center sm:text-left px-2 min-w-[140px] sm:min-w-[170px]">
-                        <h2 class="text-base sm:text-lg font-black text-slate-900 tracking-tight leading-none">
+                    <div class="text-center sm:text-left px-1.5 sm:px-2 min-w-0 sm:min-w-[170px]">
+                        <h2 class="text-sm sm:text-lg font-black text-slate-900 tracking-tight leading-none truncate">
                             {{ $currentMonth->translatedFormat('F Y') }}
                         </h2>
-                        <span class="text-[11px] text-slate-500 font-medium">
+                        <span class="text-[11px] text-slate-500 font-medium whitespace-nowrap">
                             {{ $shifts->count() }} shift tercatat
                         </span>
                     </div>
 
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->query(), ['month' => $nextMonth])) }}"
-                        class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                        class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors shrink-0"
                         title="Bulan Berikutnya"
                         aria-label="Bulan Berikutnya"
                     >
@@ -208,10 +208,10 @@
                     </a>
                 </div>
 
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 shrink-0">
                     <a
                         href="{{ route('shifts.calendar', array_merge(request()->query(), ['month' => now('Asia/Jakarta')->format('Y-m'), 'date' => now('Asia/Jakarta')->toDateString()])) }}"
-                        class="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
+                        class="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors whitespace-nowrap"
                     >
                         Hari Ini
                     </a>
@@ -220,7 +220,7 @@
                     <button
                         type="button"
                         id="btn-toggle-mobile-filter"
-                        class="lg:hidden px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50 cursor-pointer"
+                        class="lg:hidden px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                     >
                         <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
                         <span>Filter</span>
