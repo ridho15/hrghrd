@@ -11,7 +11,7 @@ internal static class Program
         "  • Waktu aktif vs idle (layar terkunci / dijeda / ditinggal TIDAK dihitung)\n" +
         "  • JUMLAH ketikan keyboard (bukan tombol atau isi apa pun)\n" +
         "  • JUMLAH gerakan mouse\n" +
-        "  • Nama aplikasi yang sedang aktif\n\n" +
+        "  • Nama aplikasi dan domain situs web layanan yang aktif (tanpa isi judul/URL sensitif)\n\n" +
         "TIDAK mencatat: isi ketikan, password, atau screenshot layar.\n" +
         "Di komputer bersama, aktivitas dicatat atas nama karyawan yang absen masuk\n" +
         "dengan memindai QR di komputer ini, sampai ia absen pulang.\n" +

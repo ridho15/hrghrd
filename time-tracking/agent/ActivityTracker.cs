@@ -3,6 +3,9 @@ using System.Threading;
 
 namespace HrgAgent;
 
+/// <summary>Per-app/site active seconds breakdown inside a reporting interval.</summary>
+public sealed record BreakdownEntry(string AppName, string? WebsiteDomain, int ActiveSeconds);
+
 /// <summary>A snapshot of one reporting interval. Counts only, never key contents.</summary>
 public sealed record IntervalData(
     string ClientId,
@@ -12,7 +15,9 @@ public sealed record IntervalData(
     int IdleSeconds,
     long Keystrokes,
     long MouseMoves,
-    string ForegroundApp);
+    string ForegroundApp,
+    string? WebsiteDomain = null,
+    IReadOnlyList<BreakdownEntry>? AppBreakdown = null);
 
 /// <summary>
 /// Counts input events with low-level hooks on a dedicated thread (so a busy UI
@@ -42,6 +47,7 @@ public sealed class ActivityTracker : IDisposable
     private double _activeSec, _idleSec;
     private DateTime _intervalStartUtc = DateTime.UtcNow;
     private readonly Dictionary<string, double> _appSeconds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string App, string Site), double> _breakdownSeconds = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private long _lastTickMs;
 
@@ -118,7 +124,7 @@ public sealed class ActivityTracker : IDisposable
     /// <summary>Call about once per second.</summary>
     public void Tick()
     {
-        string app = NativeMethods.GetForegroundAppName(); // outside the lock (may be slow)
+        var (app, site) = NativeMethods.GetForegroundAppAndSite(); // outside the lock (may be slow)
         long idle = NativeMethods.GetIdleMilliseconds();
         lock (_gate)
         {
@@ -132,10 +138,20 @@ public sealed class ActivityTracker : IDisposable
             Away = idle < 0 || idle >= _awayThresholdMs;
             if (!Counting || Away) return; // paused, locked, or away: not working time
 
-            if (idle < _idleThresholdMs) _activeSec += delta;
-            else _idleSec += delta;
-            if (app.Length > 0)
-                _appSeconds[app] = (_appSeconds.TryGetValue(app, out var c) ? c : 0) + delta;
+            if (idle < _idleThresholdMs)
+            {
+                _activeSec += delta;
+                if (app.Length > 0)
+                {
+                    _appSeconds[app] = (_appSeconds.TryGetValue(app, out var c) ? c : 0) + delta;
+                    var key = (app, site ?? "");
+                    _breakdownSeconds[key] = (_breakdownSeconds.TryGetValue(key, out var bc) ? bc : 0) + delta;
+                }
+            }
+            else
+            {
+                _idleSec += delta;
+            }
         }
     }
 
@@ -166,6 +182,22 @@ public sealed class ActivityTracker : IDisposable
             string topApp = _appSeconds.Count > 0
                 ? _appSeconds.OrderByDescending(kv => kv.Value).First().Key
                 : "";
+            string? topSite = _breakdownSeconds
+                .Where(kv => !string.IsNullOrEmpty(kv.Key.Site))
+                .GroupBy(kv => kv.Key.Site, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Sum(x => x.Value))
+                .Select(g => g.Key)
+                .FirstOrDefault();
+
+            var breakdown = _breakdownSeconds
+                .OrderByDescending(kv => kv.Value)
+                .Select(kv => new BreakdownEntry(
+                    kv.Key.App,
+                    string.IsNullOrEmpty(kv.Key.Site) ? null : kv.Key.Site,
+                    Math.Max(0, (int)Math.Round(kv.Value))))
+                .Where(b => b.ActiveSeconds > 0)
+                .Take(20)
+                .ToList();
 
             RollDayIfNeeded();
             _dayActive += active;
@@ -175,10 +207,11 @@ public sealed class ActivityTracker : IDisposable
 
             _activeSec = _idleSec = 0;
             _appSeconds.Clear();
+            _breakdownSeconds.Clear();
             _intervalStartUtc = now;
 
             if (active + idle == 0 || span <= 0) return null;
-            return new IntervalData(Guid.NewGuid().ToString("D"), start, now, active, idle, keys, mouse, topApp);
+            return new IntervalData(Guid.NewGuid().ToString("D"), start, now, active, idle, keys, mouse, topApp, topSite, breakdown);
         }
     }
 
@@ -191,6 +224,7 @@ public sealed class ActivityTracker : IDisposable
             Interlocked.Exchange(ref _mouseMoves, 0);
             _activeSec = _idleSec = 0;
             _appSeconds.Clear();
+            _breakdownSeconds.Clear();
             _intervalStartUtc = DateTime.UtcNow;
             _lastTickMs = _clock.ElapsedMilliseconds;
         }

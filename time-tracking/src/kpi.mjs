@@ -1,7 +1,7 @@
 // KPI aggregation — turns raw activity intervals into per-employee rollups.
 // Ranges can be given as local dates (fromDate/toDate, interpreted in EACH
 // employee's own timezone) or as raw ISO instants (from/to).
-import { db } from './db.mjs';
+import { db, listCategories } from './db.mjs';
 import {
   safeTz, dateRangeUtc, localDateOf, addDays, isWeekend, isValidDate, daysBetween,
 } from './tz.mjs';
@@ -48,33 +48,120 @@ export function kpiScore({ active_seconds, working_seconds, productive_seconds, 
   };
 }
 
+function categoryLookupMap() {
+  const map = new Map();
+  for (const c of listCategories()) {
+    const k = String(c.app_name || '').trim().toLowerCase();
+    if (k) map.set(k, c.category);
+  }
+  return map;
+}
+
+function resolveCategory(catMap, appName, siteDomain) {
+  const site = String(siteDomain || '').trim().toLowerCase();
+  if (site && catMap.has(site)) return catMap.get(site);
+  const app = String(appName || '').trim().toLowerCase();
+  if (app && catMap.has(app)) return catMap.get(app);
+  return 'neutral';
+}
+
+function intervalItems(row) {
+  const totalSec = Number(row.active_seconds || 0);
+  if (row.app_breakdown) {
+    try {
+      const raw = JSON.parse(row.app_breakdown);
+      if (Array.isArray(raw) && raw.length > 0) {
+        const clean = raw
+          .filter(it => it && typeof it === 'object' && Number(it.active_seconds) > 0)
+          .map(it => ({
+            app_name: String(it.app_name || row.foreground_app || '').trim(),
+            website_domain: it.website_domain ? String(it.website_domain).trim().toLowerCase() : null,
+            active_seconds: Number(it.active_seconds || 0),
+          }));
+        const sum = clean.reduce((a, b) => a + b.active_seconds, 0);
+        if (clean.length > 0 && sum > 0) {
+          if (sum <= totalSec) return clean;
+          const scale = totalSec / sum;
+          return clean.map(it => ({ ...it, active_seconds: Math.round(it.active_seconds * scale) }));
+        }
+      }
+    } catch {}
+  }
+  return [{
+    app_name: row.foreground_app ? String(row.foreground_app).trim() : '',
+    website_domain: row.website_domain ? String(row.website_domain).trim().toLowerCase() : null,
+    active_seconds: totalSec,
+  }];
+}
+
 function productivityBreakdown(employeeId, from, to) {
   const { where, params } = rangeClause(from, to);
+  const catMap = categoryLookupMap();
   const rows = db.prepare(`
-    SELECT COALESCE(ac.category, 'neutral') AS category, SUM(ai.active_seconds) AS secs
-    FROM activity_intervals ai
-    LEFT JOIN app_categories ac ON ac.app_name = ai.foreground_app
-    WHERE ai.employee_id = ? ${where}
-    GROUP BY COALESCE(ac.category, 'neutral')
+    SELECT foreground_app, website_domain, app_breakdown, active_seconds
+    FROM activity_intervals
+    WHERE employee_id = ? ${where}
   `).all(employeeId, ...params);
   const out = { productive: 0, neutral: 0, unproductive: 0 };
-  for (const r of rows) if (r.category in out) out[r.category] = r.secs || 0;
+  for (const r of rows) {
+    for (const item of intervalItems(r)) {
+      const cat = resolveCategory(catMap, item.app_name, item.website_domain);
+      if (cat in out) out[cat] += item.active_seconds;
+    }
+  }
   return out;
 }
 
 function topApps(employeeId, from, to, limit = 3) {
   const { where, params } = rangeClause(from, to);
-  return db.prepare(`
-    SELECT ai.foreground_app AS app_name,
-           COALESCE(ac.category, 'neutral') AS category,
-           SUM(ai.active_seconds) AS active_seconds
-    FROM activity_intervals ai
-    LEFT JOIN app_categories ac ON ac.app_name = ai.foreground_app
-    WHERE ai.employee_id = ? AND ai.foreground_app IS NOT NULL AND ai.foreground_app <> '' ${where}
-    GROUP BY ai.foreground_app COLLATE NOCASE, COALESCE(ac.category, 'neutral')
-    ORDER BY active_seconds DESC
-    LIMIT ?
-  `).all(employeeId, ...params, limit);
+  const catMap = categoryLookupMap();
+  const rows = db.prepare(`
+    SELECT foreground_app, website_domain, app_breakdown, active_seconds
+    FROM activity_intervals
+    WHERE employee_id = ? ${where}
+  `).all(employeeId, ...params);
+
+  const grouped = new Map();
+  for (const r of rows) {
+    for (const item of intervalItems(r)) {
+      if (!item.app_name) continue;
+      const key = item.app_name.toLowerCase();
+      const cat = catMap.get(key) || 'neutral';
+      const cur = grouped.get(key) || { app_name: item.app_name, category: cat, active_seconds: 0 };
+      cur.active_seconds += item.active_seconds;
+      grouped.set(key, cur);
+    }
+  }
+  return [...grouped.values()]
+    .filter(a => a.active_seconds > 0)
+    .sort((a, b) => b.active_seconds - a.active_seconds)
+    .slice(0, limit);
+}
+
+function topWebsites(employeeId, from, to, limit = 10) {
+  const { where, params } = rangeClause(from, to);
+  const catMap = categoryLookupMap();
+  const rows = db.prepare(`
+    SELECT foreground_app, website_domain, app_breakdown, active_seconds
+    FROM activity_intervals
+    WHERE employee_id = ? ${where}
+  `).all(employeeId, ...params);
+
+  const grouped = new Map();
+  for (const r of rows) {
+    for (const item of intervalItems(r)) {
+      if (!item.website_domain) continue;
+      const key = item.website_domain.toLowerCase();
+      const cat = catMap.get(key) || 'neutral';
+      const cur = grouped.get(key) || { domain: item.website_domain, category: cat, active_seconds: 0 };
+      cur.active_seconds += item.active_seconds;
+      grouped.set(key, cur);
+    }
+  }
+  return [...grouped.values()]
+    .filter(w => w.active_seconds > 0)
+    .sort((a, b) => b.active_seconds - a.active_seconds)
+    .slice(0, limit);
 }
 
 // Local dates (in the employee's timezone) on which there was any activity.
@@ -104,7 +191,7 @@ function expectedDays(range, activeDates) {
   return Math.max(n, 1);
 }
 
-export function employeeSummary(employeeId, q = {}) {
+export function employeeSummary(employeeId, q = {}, { appLimit = 3, siteLimit = 10 } = {}) {
   const emp = db.prepare('SELECT * FROM employees WHERE id = ?').get(employeeId);
   if (!emp) return null;
   const range = resolveRange(emp, q);
@@ -135,7 +222,8 @@ export function employeeSummary(employeeId, q = {}) {
     keystrokes: agg.keystrokes,
     mouse_moves: agg.mouse_moves,
     productivity: prod,
-    top_apps: topApps(employeeId, range.from, range.to),
+    top_apps: topApps(employeeId, range.from, range.to, appLimit),
+    top_websites: topWebsites(employeeId, range.from, range.to, siteLimit),
     days,
     active_days: activeDates.size,
     kpi: kpiScore({
@@ -155,9 +243,24 @@ export function employeeTimeline(employeeId, q = {}) {
   if (!emp) return [];
   const range = resolveRange(emp, q);
   const { where, params } = rangeClause(range.from, range.to);
+  const catMap = categoryLookupMap();
   return db.prepare(`
-    SELECT started_at, ended_at, active_seconds, idle_seconds, keystrokes, mouse_moves, foreground_app
+    SELECT id, hostname, started_at, ended_at, active_seconds, idle_seconds,
+           keystrokes, mouse_moves, foreground_app, website_domain, app_breakdown
     FROM activity_intervals WHERE employee_id = ? ${where}
-    ORDER BY started_at LIMIT 5000
-  `).all(employeeId, ...params);
+    ORDER BY started_at DESC LIMIT 5000
+  `).all(employeeId, ...params).map(r => {
+    let breakdown = null;
+    if (r.app_breakdown) {
+      try {
+        const parsed = JSON.parse(r.app_breakdown);
+        if (Array.isArray(parsed)) breakdown = parsed;
+      } catch {}
+    }
+    return {
+      ...r,
+      app_breakdown: breakdown,
+      category: resolveCategory(catMap, r.foreground_app, r.website_domain),
+    };
+  });
 }

@@ -82,6 +82,13 @@ public sealed class ApiClient
                 keystrokes = d.Keystrokes,
                 mouse_moves = d.MouseMoves,
                 foreground_app = d.ForegroundApp,
+                website_domain = d.WebsiteDomain,
+                app_breakdown = d.AppBreakdown?.Select(b => new
+                {
+                    app_name = b.AppName,
+                    website_domain = b.WebsiteDomain,
+                    active_seconds = b.ActiveSeconds,
+                }).ToArray(),
             };
             using var res = await _http.PostAsJsonAsync($"{_baseUrl}/api/agent/activity", payload).ConfigureAwait(false);
             if (res.IsSuccessStatusCode) return SendResult.Sent; // 201 new / 200 duplicate

@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HrgAgent;
 
 /// <summary>
-/// Thin P/Invoke layer. We ONLY count input events and read idle time and the
-/// foreground app name. Key codes / key contents are never read.
+/// Thin P/Invoke layer. We ONLY count input events, read idle time, foreground app name,
+/// and (for browsers) a privacy-safe normalized website domain/service label.
+/// Key contents and full page titles/URLs are never stored.
 /// </summary>
 internal static class NativeMethods
 {
@@ -84,24 +87,92 @@ internal static class NativeMethods
         return unchecked(GetTickCount() - lii.dwTime); // uint math handles the 49.7-day wrap
     }
 
-    // ---- Foreground app (process name only, for productivity categories) ----
+    // ---- Foreground app & sanitized website domain ----
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
-    public static string GetForegroundAppName()
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    private static readonly HashSet<string> BrowserProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc"
+    };
+
+    private static readonly (string Needle, string Domain)[] KnownSiteRules =
+    [
+        ("hr group", "hrd.hrgroup.id"),
+        ("hrd.hrgroup.id", "hrd.hrgroup.id"),
+        ("youtube", "youtube.com"),
+        ("whatsapp", "web.whatsapp.com"),
+        ("figma", "figma.com"),
+        ("github", "github.com"),
+        ("gitlab", "gitlab.com"),
+        ("notion", "notion.so"),
+        ("google docs", "docs.google.com"),
+        ("google sheets", "sheets.google.com"),
+        ("google slides", "slides.google.com"),
+        ("google drive", "drive.google.com"),
+        ("gmail", "mail.google.com"),
+        ("google meet", "meet.google.com"),
+        ("chatgpt", "chatgpt.com"),
+        ("claude", "claude.ai"),
+        ("canva", "canva.com"),
+        ("trello", "trello.com"),
+        ("slack", "slack.com"),
+        ("tiktok", "tiktok.com"),
+        ("instagram", "instagram.com"),
+        ("facebook", "facebook.com"),
+        ("netflix", "netflix.com"),
+        ("spotify", "open.spotify.com"),
+        ("shopee", "shopee.co.id"),
+        ("tokopedia", "tokopedia.com"),
+        ("linkedin", "linkedin.com"),
+    ];
+
+    private static readonly Regex DomainRegex = new(
+        @"\b([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|id|co\.id|net|org|io|dev|ai|app|so))\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static (string AppName, string? WebsiteDomain) GetForegroundAppAndSite()
     {
         try
         {
             var hWnd = GetForegroundWindow();
-            if (hWnd == IntPtr.Zero) return "";
+            if (hWnd == IntPtr.Zero) return ("", null);
             GetWindowThreadProcessId(hWnd, out uint pid);
-            if (pid == 0) return "";
+            if (pid == 0) return ("", null);
             using var p = Process.GetProcessById((int)pid);
-            return p.ProcessName; // e.g. "chrome", "Code", "EXCEL"
+            string app = p.ProcessName;
+            if (!BrowserProcesses.Contains(app)) return (app, null);
+
+            var sb = new StringBuilder(512);
+            if (GetWindowText(hWnd, sb, sb.Capacity) <= 0) return (app, null);
+            return (app, ExtractSafeSiteDomain(sb.ToString()));
         }
-        catch { return ""; }
+        catch { return ("", null); }
     }
+
+    public static string? ExtractSafeSiteDomain(string windowTitle)
+    {
+        if (string.IsNullOrWhiteSpace(windowTitle)) return null;
+        string low = windowTitle.ToLowerInvariant();
+        foreach (var (needle, domain) in KnownSiteRules)
+        {
+            if (low.Contains(needle, StringComparison.Ordinal))
+                return domain;
+        }
+        var m = DomainRegex.Match(low);
+        if (m.Success)
+        {
+            string d = m.Groups[1].Value;
+            return d.Length <= 128 ? d : null;
+        }
+        return null;
+    }
+
+    public static string GetForegroundAppName() => GetForegroundAppAndSite().AppName;
 }

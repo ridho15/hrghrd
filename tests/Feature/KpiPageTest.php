@@ -247,4 +247,166 @@ class KpiPageTest extends TestCase
             ->assertSee('3.200 gerak mouse')
             ->assertSee('Code');
     }
+
+    public function test_kpi_supports_search_filters_sorting_and_server_pagination(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/*' => Http::response(['employees' => [
+            [
+                'hris_user_id' => $this->ddoseEmp->id,
+                'active_seconds' => 36000,
+                'productive_pct' => 80,
+                'score' => 90.0,
+                'agent_state' => 'online',
+                'top_apps' => [['app_name' => 'Code', 'category' => 'productive', 'active_seconds' => 24000]],
+                'top_websites' => [['domain' => 'github.com', 'category' => 'productive', 'active_seconds' => 12000]],
+            ],
+        ]])]);
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->createUser(['name' => sprintf('Karyawan Ekstra %02d', $i), 'branch_id' => $this->ddoseBranch->id]);
+        }
+
+        $this->actingAsAdmin();
+
+        // Search filter narrows to matching user and displays website badges
+        $this->get('/kpi?search=Vanessa')
+            ->assertOk()
+            ->assertSee('Vanessa Ddose')
+            ->assertSee('github.com')
+            ->assertSee('Agent Online')
+            ->assertDontSee('Fikri Limitless');
+
+        // Tracker status filter matches online tracked employee only
+        $this->get('/kpi?tracker_status=online')
+            ->assertOk()
+            ->assertSee('Vanessa Ddose')
+            ->assertDontSee('Fikri Limitless');
+
+        // Score band attention excludes >= 70 scores
+        $this->get('/kpi?score_band=good')
+            ->assertOk()
+            ->assertDontSee('Vanessa Ddose');
+
+        // Pagination splits 12 total employees across page 1 (10 rows) and page 2 (2 rows)
+        $p1 = $this->get('/kpi?sort=name_asc&page=1')->assertOk();
+        $this->assertCount(10, $p1->viewData('paginator'));
+        $p2 = $this->get('/kpi?sort=name_asc&page=2')->assertOk();
+        $this->assertCount(2, $p2->viewData('paginator'));
+    }
+
+    public function test_kpi_detail_displays_timeline_websites_and_enforces_rbac(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake(['tt.example.test/api/integration/hris/kpi/employee*' => Http::response([
+            'found' => true,
+            'range' => ['fromDate' => '2026-11-21', 'toDate' => '2026-12-20'],
+            'agent' => ['state' => 'online', 'hostname' => 'WIN-VANESSA', 'last_seen' => '2026-12-13T09:59:00Z'],
+            'summary' => [
+                'active_seconds' => 36000,
+                'idle_seconds' => 1800,
+                'keystrokes' => 2400,
+                'mouse_moves' => 5100,
+                'active_days' => 5,
+                'days' => 10,
+                'employee' => ['target_hours' => 8],
+                'kpi' => ['productivePct' => 85.0, 'activityPct' => 95.2, 'score' => 91.0],
+                'productivity' => ['productive' => 30600, 'neutral' => 3600, 'unproductive' => 1800],
+                'top_apps' => [['app_name' => 'Code', 'category' => 'productive', 'active_seconds' => 24000]],
+                'top_websites' => [['domain' => 'figma.com', 'category' => 'productive', 'active_seconds' => 12000]],
+            ],
+            'timeline' => [
+                [
+                    'id' => 1,
+                    'started_at' => '2026-12-13T02:00:00Z',
+                    'ended_at' => '2026-12-13T02:10:00Z',
+                    'active_seconds' => 540,
+                    'idle_seconds' => 60,
+                    'keystrokes' => 320,
+                    'mouse_moves' => 650,
+                    'foreground_app' => 'chrome',
+                    'website_domain' => 'figma.com',
+                    'category' => 'productive',
+                    'hostname' => 'WIN-VANESSA',
+                ],
+                [
+                    'id' => 2,
+                    'started_at' => '2026-12-12T03:00:00Z',
+                    'ended_at' => '2026-12-12T03:10:00Z',
+                    'active_seconds' => 480,
+                    'idle_seconds' => 120,
+                    'keystrokes' => 210,
+                    'mouse_moves' => 400,
+                    'foreground_app' => 'Code',
+                    'website_domain' => null,
+                    'category' => 'productive',
+                    'hostname' => 'WIN-VANESSA',
+                ],
+            ],
+            'device_sessions' => [
+                ['device_label' => 'Kasir Kemang', 'device_code' => 'KMG01PC', 'branch_code' => 'KMG', 'started_at' => '2026-12-13T01:00:00Z', 'ended_at' => null],
+            ],
+        ])]);
+
+        // Employee can inspect own detail page
+        $this->actingAs($this->ddoseEmp);
+        $this->get('/kpi/' . $this->ddoseEmp->id)
+            ->assertOk()
+            ->assertSee('WIN-VANESSA')
+            ->assertSee('figma.com')
+            ->assertSee('Kasir Kemang')
+            ->assertSee('09:00');
+
+        // Activity log search & date filter
+        $this->get('/kpi/' . $this->ddoseEmp->id . '?q=figma')
+            ->assertOk()
+            ->assertSee('figma.com')
+            ->assertDontSee('10:00 – 10:10');
+
+        // Employee cannot inspect colleague detail (IDOR -> 403)
+        $this->get('/kpi/' . $this->limitlessEmp->id)->assertForbidden();
+
+        // Brand Admin cannot inspect employee outside own brand (IDOR -> 403)
+        $this->actingAs($this->ddoseAdmin);
+        $this->get('/kpi/' . $this->ddoseEmp->id)->assertOk();
+        $this->get('/kpi/' . $this->limitlessEmp->id)->assertForbidden();
+    }
+
+    public function test_kpi_categories_sync_with_time_tracking_and_restricts_access(): void
+    {
+        config(['services.time_tracking.url' => 'https://tt.example.test', 'services.time_tracking.secret' => 'rahasia']);
+        Http::fake([
+            'tt.example.test/api/integration/hris/categories*' => Http::sequence()
+                ->push([
+                    'rows' => [
+                        ['app_name' => 'figma.com', 'kind' => 'website', 'category' => 'productive', 'active_seconds' => 7200],
+                    ],
+                    'pagination' => ['page' => 1, 'total_pages' => 1, 'total' => 1],
+                ])
+                ->push(['ok' => true, 'app_name' => 'figma.com', 'category' => 'unproductive']),
+        ]);
+
+        // Non-admin/non-HR denied
+        $this->actingAs($this->ddoseEmp);
+        $this->get('/kpi/categories')->assertForbidden();
+        $this->post('/kpi/categories', ['app_name' => 'figma.com', 'category' => 'unproductive'])->assertForbidden();
+
+        // Admin views & updates category cleanly
+        $this->actingAsAdmin();
+        $this->get('/kpi/categories')
+            ->assertOk()
+            ->assertSee('figma.com')
+            ->assertSee('Website');
+
+        $this->post('/kpi/categories', ['app_name' => 'figma.com', 'category' => 'unproductive'])
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        Http::assertSent(function ($request) {
+            return str_ends_with($request->url(), '/api/integration/hris/categories')
+                && $request->method() === 'POST'
+                && $request['app_name'] === 'figma.com'
+                && $request['category'] === 'unproductive';
+        });
+    }
 }

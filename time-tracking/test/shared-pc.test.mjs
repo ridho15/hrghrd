@@ -309,3 +309,73 @@ test('HRIS sync auto-provisions branch default PC and users, with branch check-i
   assert.equal(rot.status, 200);
   assert.notEqual(rot.json.employee.agent_token, empBefore.json.employee.agent_token);
 });
+
+test('HRIS employee detail, timeline, website tracking, and category sync respect HMAC auth and productivity rules', async () => {
+  const signed = (method, path, bodyObj) => {
+    const ts = Math.floor(Date.now() / 1000);
+    const raw = bodyObj === undefined ? undefined : JSON.stringify(bodyObj);
+    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw ?? path}`).digest('hex');
+    return call(method, path, {
+      ...(raw !== undefined ? { raw } : {}),
+      headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
+    });
+  };
+
+  // Unauthorized / bad signature rejected (SEC-01)
+  const badCat = await call('GET', '/api/integration/hris/categories', {
+    headers: { 'x-hrg-timestamp': String(Math.floor(Date.now() / 1000)), 'x-hrg-signature': '0'.repeat(64) },
+  });
+  assert.equal(badCat.status, 401);
+
+  const empRes = await signed('GET', '/api/integration/hris/employees/501');
+  const tok501 = empRes.json.employee.agent_token;
+
+  // Send interval with website_domain and app_breakdown (browser chrome -> github.com productive + youtube.com unproductive)
+  const ivRes = await call('POST', '/api/agent/activity', {
+    token: tok501,
+    body: {
+      client_id: 'web-breakdown-test-001',
+      hostname: 'WIN-TARI',
+      started_at: minutesAgo(30),
+      ended_at: minutesAgo(20),
+      active_seconds: 600,
+      idle_seconds: 0,
+      keystrokes: 320,
+      mouse_moves: 450,
+      foreground_app: 'chrome',
+      website_domain: 'github.com',
+      app_breakdown: [
+        { app_name: 'chrome', website_domain: 'github.com', active_seconds: 450 },
+        { app_name: 'chrome', website_domain: 'youtube.com', active_seconds: 150 },
+      ],
+    },
+  });
+  assert.equal(ivRes.status, 201);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const detail = await signed('GET', `/api/integration/hris/kpi/employee?hris_user_id=501&fromDate=${yesterday}&toDate=${today}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.json.found, true);
+  assert.equal(detail.json.summary.active_seconds, 600);
+  assert.equal(detail.json.summary.productivity.productive, 450);
+  assert.equal(detail.json.summary.productivity.unproductive, 150);
+  assert.equal(detail.json.summary.top_websites[0].domain, 'github.com');
+  assert.equal(detail.json.summary.top_websites[0].active_seconds, 450);
+  assert.equal(detail.json.timeline.length, 1);
+  assert.equal(detail.json.timeline[0].website_domain, 'github.com');
+
+  // Re-categorize custom website via HRIS integration endpoint and verify summary reflects change
+  const upd = await signed('POST', '/api/integration/hris/categories', { app_name: 'youtube.com', category: 'productive' });
+  assert.equal(upd.status, 200);
+  assert.equal(upd.json.category, 'productive');
+
+  const catsList = await signed('GET', '/api/integration/hris/categories?q=youtube.com');
+  assert.equal(catsList.status, 200);
+  assert.equal(catsList.json.rows[0].kind, 'website');
+  assert.equal(catsList.json.rows[0].category, 'productive');
+
+  const detailAfter = await signed('GET', `/api/integration/hris/kpi/employee?hris_user_id=501&fromDate=${yesterday}&toDate=${today}`);
+  assert.equal(detailAfter.json.summary.productivity.productive, 600);
+  assert.equal(detailAfter.json.summary.productivity.unproductive, 0);
+});
