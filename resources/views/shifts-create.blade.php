@@ -75,7 +75,6 @@
                 <label
                     class="relative flex items-start gap-3.5 p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 hover:border-emerald-500 hover:bg-emerald-50/20"
                     :class="mode === 'single' ? 'border-emerald-600 bg-emerald-50/40 shadow-xs' : 'border-slate-200 bg-slate-50/50'"
-                    onclick="switchMode('single')"
                     id="label-mode-single"
                 >
                     <input
@@ -85,7 +84,6 @@
                         id="radio-mode-single"
                         class="mt-1 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                         {{ $currentMode === 'single' ? 'checked' : '' }}
-                        onchange="switchMode('single')"
                     >
                     <div class="text-xs">
                         <span class="block font-bold text-slate-900 text-sm mb-0.5">Shift Tunggal (1 Hari)</span>
@@ -97,7 +95,6 @@
                 <label
                     class="relative flex items-start gap-3.5 p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 hover:border-emerald-500 hover:bg-emerald-50/20"
                     :class="mode === 'recurring' ? 'border-emerald-600 bg-emerald-50/40 shadow-xs' : 'border-slate-200 bg-slate-50/50'"
-                    onclick="switchMode('recurring')"
                     id="label-mode-recurring"
                 >
                     <input
@@ -107,7 +104,6 @@
                         id="radio-mode-recurring"
                         class="mt-1 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                         {{ $currentMode === 'recurring' ? 'checked' : '' }}
-                        onchange="switchMode('recurring')"
                     >
                     <div class="text-xs">
                         <span class="block font-bold text-slate-900 text-sm mb-0.5 flex items-center gap-2">
@@ -152,6 +148,7 @@
                         label="Cabang Penugasan *"
                         :value="old('branch_id', auth()->user()->branch_id)"
                         :options="$branchOpts"
+                        :asyncUrl="route('lookups.branches')"
                         placeholder="Pilih cabang operasional..."
                         searchPlaceholder="Ketik nama cabang..."
                     />
@@ -185,7 +182,6 @@
                         value="1"
                         class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer mt-0.5"
                         {{ old('is_open_slot') ? 'checked' : '' }}
-                        onchange="toggleOpenSlotMode(this.checked)"
                     >
                     <div class="flex-1">
                         <label for="toggle-is-open-slot" class="text-xs font-bold text-amber-950 cursor-pointer block">
@@ -199,15 +195,16 @@
 
                 {{-- Pilihan Posisi / Level Setingkat untuk Slot Kosong --}}
                 <div id="section-open-slot-position" class="{{ old('is_open_slot') ? '' : 'hidden' }} space-y-2">
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-700">Level Jabatan / Posisi Setingkat</label>
-                    <select name="position_id" class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                        <option value="">-- Terbuka Untuk Semua Level Staf --</option>
-                        @if(isset($positions))
-                            @foreach($positions as $pos)
-                                <option value="{{ $pos->id }}" @selected(old('position_id') == $pos->id)>{{ $pos->name }}</option>
-                            @endforeach
-                        @endif
-                    </select>
+                    <x-searchable-select
+                        name="position_id"
+                        id="shift-open-slot-position"
+                        label="Level Jabatan / Posisi Setingkat"
+                        :value="old('position_id')"
+                        :options="isset($positions) ? $positions->map(fn($pos) => ['value' => (string)$pos->id, 'label' => $pos->name]) : collect()"
+                        :asyncUrl="route('lookups.positions')"
+                        placeholder="-- Terbuka Untuk Semua Level Staf --"
+                        searchPlaceholder="Cari posisi / level..."
+                    />
                     <p class="text-[11px] text-slate-500">Pilih level posisi jika jadwal ini dikhususkan untuk jabatan tertentu.</p>
                 </div>
 
@@ -226,6 +223,7 @@
                         label="Pilih Satu Karyawan *"
                         :value="old('user_id')"
                         :options="$peopleOpts"
+                        :asyncUrl="route('lookups.employees')"
                         placeholder="Cari atau pilih nama karyawan..."
                         searchPlaceholder="Ketik nama karyawan..."
                     />
@@ -248,7 +246,6 @@
                                 value="1"
                                 class="w-4 h-4 text-emerald-600 rounded-sm border-slate-300 focus:ring-emerald-500 cursor-pointer"
                                 {{ old('select_all_branch') ? 'checked' : '' }}
-                                onchange="toggleSelectAllBranch(this.checked)"
                             >
                         </div>
                         <div>
@@ -274,7 +271,7 @@
                         <div class="flex items-center gap-2">
                             <button
                                 type="button"
-                                onclick="selectAllFilteredEmployees(true)"
+                                data-select-all-employees="true"
                                 class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer hover:underline"
                             >
                                 Centang Semua
@@ -282,7 +279,7 @@
                             <span class="text-slate-300">•</span>
                             <button
                                 type="button"
-                                onclick="selectAllFilteredEmployees(false)"
+                                data-select-all-employees="false"
                                 class="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer hover:underline"
                             >
                                 Hapus Centang
@@ -296,7 +293,6 @@
                             type="text"
                             id="search-employee-bulk"
                             placeholder="Ketik untuk memfilter nama karyawan..."
-                            onkeyup="filterEmployeeList(this.value)"
                             class="w-full h-10 pl-9 pr-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
                         >
                         <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -324,7 +320,6 @@
                                     value="{{ $p->id }}"
                                     class="user-id-checkbox w-4 h-4 text-emerald-600 rounded-sm border-slate-300 focus:ring-emerald-500 cursor-pointer"
                                     {{ in_array((string)$p->id, $selectedUserIds, true) ? 'checked' : '' }}
-                                    onchange="updateSelectedCount()"
                                 >
                                 <div class="text-xs truncate">
                                     <span class="font-bold text-slate-800 block truncate">{{ $p->name }}</span>
@@ -435,21 +430,21 @@
                             <span class="text-slate-400 font-medium mr-1 text-[11px]">Pola:</span>
                             <button
                                 type="button"
-                                onclick="setDaysPreset([1, 2, 3, 4, 5])"
+                                data-days-preset="1,2,3,4,5"
                                 class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
                             >
                                 Sen–Jum (5 Hari)
                             </button>
                             <button
                                 type="button"
-                                onclick="setDaysPreset([1, 2, 3, 4, 5, 6])"
+                                data-days-preset="1,2,3,4,5,6"
                                 class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
                             >
                                 Sen–Sab (6 Hari)
                             </button>
                             <button
                                 type="button"
-                                onclick="setDaysPreset([1, 2, 3, 4, 5, 6, 7])"
+                                data-days-preset="1,2,3,4,5,6,7"
                                 class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
                             >
                                 Semua Hari
@@ -481,7 +476,6 @@
                                     value="{{ $dayNum }}"
                                     class="day-checkbox w-4 h-4 text-emerald-600 rounded-sm border-slate-300 focus:ring-emerald-500 cursor-pointer"
                                     {{ in_array($dayNum, $selectedDays) ? 'checked' : '' }}
-                                    onchange="syncDayLabel({{ $dayNum }})"
                                 >
                                 <span>{{ $dayName }}</span>
                             </label>
@@ -510,13 +504,13 @@
                 {{-- Preset Cepat Jam Kerja --}}
                 <div class="flex items-center gap-1.5 text-xs">
                     <span class="text-slate-400 font-semibold mr-1 text-[11px]">Preset Jam:</span>
-                    <button type="button" onclick="setShiftPreset('08:00', '17:00')" class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
+                    <button type="button" data-shift-preset-start="08:00" data-shift-preset-end="17:00" class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
                         Pagi (08:00-17:00)
                     </button>
-                    <button type="button" onclick="setShiftPreset('13:00', '21:00')" class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
+                    <button type="button" data-shift-preset-start="13:00" data-shift-preset-end="21:00" class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
                         Siang (13:00-21:00)
                     </button>
-                    <button type="button" onclick="setShiftPreset('21:00', '05:00')" class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
+                    <button type="button" data-shift-preset-start="21:00" data-shift-preset-end="05:00" class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-700 font-semibold rounded-lg transition-colors cursor-pointer">
                         Malam (21:00-05:00)
                     </button>
                 </div>
@@ -615,7 +609,7 @@
     </form>
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     let currentMode = '{{ $currentMode }}';
 
     window.toggleOpenSlotMode = function(checked) {
@@ -889,6 +883,49 @@
                 syncBranchFromEmployee();
             });
         }
+
+        document.querySelectorAll('input[name="mode"]').forEach((radio) => {
+            radio.addEventListener('change', () => switchMode(radio.value));
+        });
+
+        document.getElementById('toggle-is-open-slot')?.addEventListener('change', (e) => {
+            window.toggleOpenSlotMode(e.target.checked);
+        });
+
+        document.getElementById('select_all_branch')?.addEventListener('change', (e) => {
+            toggleSelectAllBranch(e.target.checked);
+        });
+
+        document.querySelectorAll('[data-select-all-employees]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                selectAllFilteredEmployees(btn.getAttribute('data-select-all-employees') === 'true');
+            });
+        });
+
+        document.getElementById('search-employee-bulk')?.addEventListener('input', (e) => {
+            filterEmployeeList(e.target.value);
+        });
+
+        document.querySelectorAll('.user-id-checkbox').forEach((cb) => {
+            cb.addEventListener('change', updateSelectedCount);
+        });
+
+        document.querySelectorAll('[data-days-preset]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const days = btn.getAttribute('data-days-preset').split(',').map(Number);
+                setDaysPreset(days);
+            });
+        });
+
+        document.querySelectorAll('.day-checkbox').forEach((cb) => {
+            cb.addEventListener('change', () => syncDayLabel(Number(cb.value)));
+        });
+
+        document.querySelectorAll('[data-shift-preset-start]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                setShiftPreset(btn.getAttribute('data-shift-preset-start'), btn.getAttribute('data-shift-preset-end'));
+            });
+        });
     });
 </script>
 @endsection

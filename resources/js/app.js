@@ -287,7 +287,12 @@ function initToastNotifications() {
   });
 }
 
-window.showToast = function({ type = 'success', title = '', message = '', duration = 5000 }) {
+window.showToast = function(arg = {}, legacyType = 'success') {
+  const opts = typeof arg === 'string'
+    ? { message: arg, type: legacyType }
+    : (arg && typeof arg === 'object' ? arg : {});
+  const { type = 'success', title = '', message = '', duration = 5000 } = opts;
+
   let container = document.getElementById('toast-container');
   if (!container) {
     container = document.createElement('div');
@@ -304,33 +309,76 @@ window.showToast = function({ type = 'success', title = '', message = '', durati
   const iconBg = isSuccess ? 'bg-emerald-500' : (isError ? 'bg-rose-500' : 'bg-slate-700');
   const titleColor = isSuccess ? 'text-emerald-800' : (isError ? 'text-rose-800' : 'text-slate-800');
   const progressBg = isSuccess ? 'bg-emerald-600' : (isError ? 'bg-rose-600' : 'bg-slate-400');
-  
+
   const iconSvg = isSuccess
     ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>'
     : (isError
       ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>'
       : '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>');
 
+  const titleText = String(title || (isSuccess ? 'Operasi Berhasil' : (isError ? 'Permintaan Tidak Dapat Diproses' : 'Pemberitahuan')));
+  const msgText = String(message || '');
+  const dedupKey = `${type}|${titleText}|${msgText}`;
+
+  const existing = Array.from(container.querySelectorAll('.toast-item')).find(el => el.dataset.toastKey === dedupKey);
+  if (existing) {
+    const nextCount = (parseInt(existing.dataset.toastCount || '1', 10) || 1) + 1;
+    existing.dataset.toastCount = String(nextCount);
+    let badge = existing.querySelector('[data-toast-count-badge]');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.setAttribute('data-toast-count-badge', '');
+      badge.className = 'ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200';
+      existing.querySelector('h4')?.appendChild(badge);
+    }
+    badge.textContent = `${nextCount}×`;
+    return existing;
+  }
+
   const toast = document.createElement('div');
   toast.className = `toast-item pointer-events-auto relative overflow-hidden rounded-2xl bg-white/95 backdrop-blur-md border ${borderColor} p-4 shadow-xl ${shadowColor} flex items-start justify-between gap-3 transform transition-all duration-300 translate-x-0 opacity-100`;
-  toast.setAttribute('data-toast-type', type);
-  toast.setAttribute('data-duration', duration);
+  toast.setAttribute('role', isError ? 'alert' : 'status');
+  toast.setAttribute('data-toast-type', String(type));
+  toast.setAttribute('data-duration', String(duration));
+  toast.dataset.toastKey = dedupKey;
+  toast.dataset.toastCount = '1';
 
-  toast.innerHTML = `
-    <div class="flex items-start gap-3">
-      <span class="w-8 h-8 rounded-xl ${iconBg} text-white flex items-center justify-center shrink-0 shadow-xs">
-        ${iconSvg}
-      </span>
-      <div class="space-y-0.5">
-        <h4 class="text-xs font-bold ${titleColor} uppercase tracking-wider m-0">${title || (isSuccess ? 'Operasi Berhasil' : (isError ? 'Terjadi Kesalahan' : 'Pemberitahuan'))}</h4>
-        <p class="text-xs font-medium text-slate-700 m-0 leading-relaxed">${message}</p>
-      </div>
-    </div>
-    <button type="button" data-toast-close class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0" aria-label="Tutup notifikasi">
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-    </button>
-    <div class="toast-progress absolute bottom-0 left-0 h-1 ${progressBg} w-full transition-all duration-100"></div>
-  `;
+  const bodyWrap = document.createElement('div');
+  bodyWrap.className = 'flex items-start gap-3';
+
+  const iconWrap = document.createElement('span');
+  iconWrap.className = `w-8 h-8 rounded-xl ${iconBg} text-white flex items-center justify-center shrink-0 shadow-xs`;
+  iconWrap.innerHTML = iconSvg;
+
+  const textWrap = document.createElement('div');
+  textWrap.className = 'space-y-0.5';
+
+  const titleEl = document.createElement('h4');
+  titleEl.className = `text-xs font-bold ${titleColor} uppercase tracking-wider m-0`;
+  titleEl.textContent = titleText;
+
+  const msgEl = document.createElement('p');
+  msgEl.className = 'text-xs font-medium text-slate-700 m-0 leading-relaxed';
+  msgEl.textContent = msgText;
+
+  textWrap.appendChild(titleEl);
+  textWrap.appendChild(msgEl);
+  bodyWrap.appendChild(iconWrap);
+  bodyWrap.appendChild(textWrap);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('data-toast-close', '');
+  closeBtn.className = 'p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0';
+  closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
+  closeBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
+
+  const progressEl = document.createElement('div');
+  progressEl.className = `toast-progress absolute bottom-0 left-0 h-1 ${progressBg} w-full transition-all duration-100`;
+
+  toast.appendChild(bodyWrap);
+  toast.appendChild(closeBtn);
+  toast.appendChild(progressEl);
 
   container.appendChild(toast);
   setupToastItem(toast);
@@ -386,8 +434,12 @@ function initKeyboardShortcuts() {
       // 2. Tutup confirm modal jika terbuka
       const confirmModal = document.querySelector('[data-confirm-modal]:not(.hidden)');
       if (confirmModal) {
-        confirmModal.classList.add('hidden');
-        document.body.classList.remove('overflow-hidden');
+        if (typeof confirmModal.__closeConfirmModal === 'function') {
+          confirmModal.__closeConfirmModal();
+        } else {
+          confirmModal.classList.add('hidden');
+          document.body.classList.remove('overflow-hidden');
+        }
         return;
       }
 
@@ -415,6 +467,7 @@ function initConfirmModal() {
 
   const titleEl = modal.querySelector('[data-confirm-title]');
   const messageEl = modal.querySelector('[data-confirm-message]');
+  const cancelBtn = modal.querySelector('button[data-close-confirm]');
   const submitBtn = modal.querySelector('[data-confirm-submit]');
   const btnTextEl = modal.querySelector('[data-confirm-btn-text]');
   const iconDanger = modal.querySelector('[data-icon-danger]');
@@ -423,6 +476,7 @@ function initConfirmModal() {
 
   let pendingAction = null;
   let isSubmitting = false;
+  let lastFocusedEl = null;
 
   function closeModal() {
     modal.classList.add('hidden');
@@ -433,7 +487,28 @@ function initConfirmModal() {
       submitBtn.disabled = false;
       submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
     }
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+      lastFocusedEl.focus();
+    }
+    lastFocusedEl = null;
   }
+
+  modal.__closeConfirmModal = closeModal;
+
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || modal.classList.contains('hidden')) return;
+    const focusables = [cancelBtn, submitBtn].filter(el => el && !el.disabled);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
 
   modal.querySelectorAll('[data-close-confirm]').forEach(btn => {
     btn.addEventListener('click', closeModal);
@@ -532,8 +607,10 @@ function initConfirmModal() {
       };
     }
 
+    lastFocusedEl = trigger;
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden');
+    setTimeout(() => cancelBtn?.focus(), 0);
   });
 
   submitBtn?.addEventListener('click', () => {
@@ -553,7 +630,7 @@ function initConfirmModal() {
   });
 }
 
-// Searchable Select Combobox Engine
+// Async & Searchable Select Combobox Engine
 function initSearchableSelects() {
   document.querySelectorAll('[data-searchable-select]').forEach(wrapper => {
     if (wrapper.dataset.selectInitialized) return;
@@ -564,13 +641,39 @@ function initSearchableSelects() {
     const searchInput = wrapper.querySelector('[data-select-search-input]');
     const hiddenInput = wrapper.querySelector('[data-select-hidden-input]');
     const labelEl = wrapper.querySelector('[data-select-label]');
+    const clearBtn = wrapper.querySelector('[data-select-clear]');
+    const optionsList = wrapper.querySelector('[data-select-options-list]');
+    const loadingEl = wrapper.querySelector('[data-select-loading]');
     const noResultsEl = wrapper.querySelector('[data-select-no-results]');
     const chevronIcon = trigger?.querySelector('.chevron-icon');
 
-    if (!trigger || !dropdown) return;
+    if (!trigger || !dropdown || !optionsList) return;
+
+    const asyncUrl = wrapper.dataset.asyncUrl || '';
+    const placeholderText = wrapper.dataset.placeholder || 'Pilih opsi...';
+    const clearValue = wrapper.dataset.clearValue ?? '';
+    const submitOnChange = wrapper.dataset.submitOnChange === 'true';
+    const navigatePrefix = wrapper.dataset.navigatePrefix || '';
+
+    const initialOptionsHtml = optionsList.innerHTML;
+    let debounceTimer = null;
+    let activeAbort = null;
+    let showingAsync = false;
+
+    function syncClearVisibility(val) {
+      if (!clearBtn) return;
+      const hasVal = val !== null && val !== undefined && String(val) !== '' && String(val) !== String(clearValue);
+      clearBtn.classList.toggle('hidden', !hasVal);
+      clearBtn.classList.toggle('inline-flex', hasVal);
+    }
+
+    function bindOptionTabIndexes() {
+      optionsList.querySelectorAll('[data-select-option]').forEach(opt => {
+        opt.setAttribute('tabindex', '0');
+      });
+    }
 
     function openDropdown() {
-      // Tutup dropdown lain yang sedang terbuka
       document.querySelectorAll('[data-searchable-select] [data-select-dropdown]:not(.hidden)').forEach(d => {
         if (d !== dropdown) {
           d.classList.add('hidden');
@@ -584,7 +687,7 @@ function initSearchableSelects() {
       chevronIcon?.classList.add('rotate-180');
       if (searchInput) {
         searchInput.value = '';
-        filterOptions('');
+        restoreInitialOptions();
         setTimeout(() => searchInput.focus(), 50);
       }
     }
@@ -593,6 +696,11 @@ function initSearchableSelects() {
       dropdown.classList.add('hidden');
       trigger.setAttribute('aria-expanded', 'false');
       chevronIcon?.classList.remove('rotate-180');
+      if (activeAbort) {
+        activeAbort.abort();
+        activeAbort = null;
+      }
+      if (loadingEl) loadingEl.classList.add('hidden');
     }
 
     function toggleDropdown() {
@@ -603,10 +711,20 @@ function initSearchableSelects() {
       }
     }
 
-    function filterOptions(query) {
+    function restoreInitialOptions() {
+      if (showingAsync) {
+        optionsList.innerHTML = initialOptionsHtml;
+        showingAsync = false;
+        bindOptionTabIndexes();
+      }
+      if (loadingEl) loadingEl.classList.add('hidden');
+      filterLocalOptions('');
+    }
+
+    function filterLocalOptions(query) {
       const q = query.toLowerCase().trim();
       let matchCount = 0;
-      wrapper.querySelectorAll('[data-select-option]').forEach(opt => {
+      optionsList.querySelectorAll('[data-select-option]').forEach(opt => {
         if (opt.dataset.filteredOut === 'true') {
           opt.classList.add('hidden');
           return;
@@ -623,39 +741,173 @@ function initSearchableSelects() {
       }
     }
 
-    function selectOption(opt) {
-      const val = opt.dataset.value;
-      const label = opt.dataset.label;
+    function renderAsyncResults(items) {
+      optionsList.innerHTML = '';
+      showingAsync = true;
+      const currentVal = String(hiddenInput?.value ?? '');
 
+      if (!Array.isArray(items) || items.length === 0) {
+        if (noResultsEl) noResultsEl.classList.remove('hidden');
+        return;
+      }
+
+      if (noResultsEl) noResultsEl.classList.add('hidden');
+
+      items.forEach(item => {
+        const val = String(item.value ?? '');
+        const label = String(item.label ?? '');
+        const sublabel = String(item.sublabel ?? '');
+        const isCurrent = val === currentVal;
+
+        const li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+        li.setAttribute('data-select-option', '');
+        li.setAttribute('tabindex', '0');
+        li.dataset.value = val;
+        li.dataset.label = label;
+        li.dataset.sublabel = sublabel;
+        if (item.branch_id) li.dataset.branchId = String(item.branch_id);
+        li.className = isCurrent
+          ? 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors bg-emerald-50 text-emerald-900 font-bold'
+          : 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors text-slate-700 hover:bg-slate-100';
+
+        const textWrap = document.createElement('div');
+        textWrap.className = 'truncate';
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'block truncate';
+        labelSpan.textContent = label;
+        textWrap.appendChild(labelSpan);
+
+        if (sublabel) {
+          const subSpan = document.createElement('span');
+          subSpan.className = 'block text-[10px] text-slate-400 font-normal truncate';
+          subSpan.textContent = sublabel;
+          textWrap.appendChild(subSpan);
+        }
+
+        li.appendChild(textWrap);
+        optionsList.appendChild(li);
+      });
+    }
+
+    async function fetchAsyncOptions(query) {
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+
+      if (loadingEl) loadingEl.classList.remove('hidden');
+      if (noResultsEl) noResultsEl.classList.add('hidden');
+      optionsList.innerHTML = '';
+      showingAsync = true;
+
+      try {
+        const url = new URL(asyncUrl, window.location.origin);
+        url.searchParams.set('q', query);
+        const res = await fetch(url.toString(), {
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' },
+          signal: activeAbort.signal,
+        });
+        if (!res.ok) throw new Error('Lookup error');
+        const payload = await res.json();
+        if (loadingEl) loadingEl.classList.add('hidden');
+        renderAsyncResults(payload.results || []);
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (noResultsEl) noResultsEl.classList.remove('hidden');
+      }
+    }
+
+    function commitValue(val, label) {
       if (hiddenInput) {
         hiddenInput.value = val;
         hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));
       }
 
+      const isCleared = String(val) === '' || String(val) === String(clearValue);
       if (labelEl) {
-        labelEl.textContent = label;
-        labelEl.className = 'truncate text-slate-900 font-semibold';
+        labelEl.textContent = isCleared && !label ? placeholderText : (label || placeholderText);
+        labelEl.className = isCleared && !label
+          ? 'truncate text-slate-400'
+          : 'truncate text-slate-900 font-semibold';
       }
 
-      wrapper.querySelectorAll('[data-select-option]').forEach(o => {
+      syncClearVisibility(val);
+
+      if (navigatePrefix && val) {
+        const sepIdx = navigatePrefix.indexOf('?');
+        const baseNav = sepIdx >= 0 ? navigatePrefix.slice(0, sepIdx) : navigatePrefix;
+        const querySuffix = sepIdx >= 0 ? navigatePrefix.slice(sepIdx) : '';
+        window.location.href = `${baseNav.replace(/\/$/, '')}/${encodeURIComponent(val)}${querySuffix}`;
+        return;
+      }
+
+      if (submitOnChange) {
+        const parentForm = wrapper.closest('form');
+        if (parentForm) {
+          parentForm.requestSubmit ? parentForm.requestSubmit() : parentForm.submit();
+        }
+      }
+    }
+
+    function selectOption(opt) {
+      const val = opt.dataset.value ?? '';
+      const label = opt.dataset.label ?? '';
+
+      optionsList.querySelectorAll('[data-select-option]').forEach(o => {
         const isCurrent = o === opt;
         o.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
-        o.className = isCurrent 
+        o.className = isCurrent
           ? 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors bg-emerald-50 text-emerald-900 font-bold'
           : 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors text-slate-700 hover:bg-slate-100';
       });
 
+      commitValue(val, label);
       closeDropdown();
       trigger.focus();
     }
 
+    bindOptionTabIndexes();
+    syncClearVisibility(hiddenInput?.value ?? '');
+
+    if (clearBtn) {
+      const handleClear = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        optionsList.querySelectorAll('[data-select-option]').forEach(o => {
+          o.setAttribute('aria-selected', 'false');
+          o.className = 'px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors text-slate-700 hover:bg-slate-100';
+        });
+        commitValue(clearValue, '');
+        closeDropdown();
+        trigger.focus();
+      };
+      clearBtn.addEventListener('click', handleClear);
+      clearBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') handleClear(e);
+      });
+    }
+
     trigger.addEventListener('click', (e) => {
+      if (e.target.closest('[data-select-clear]')) return;
       e.stopPropagation();
       toggleDropdown();
     });
 
     searchInput?.addEventListener('input', (e) => {
-      filterOptions(e.target.value);
+      const val = e.target.value;
+      clearTimeout(debounceTimer);
+      if (asyncUrl && val.trim().length > 0) {
+        if (loadingEl) loadingEl.classList.remove('hidden');
+        if (noResultsEl) noResultsEl.classList.add('hidden');
+        debounceTimer = setTimeout(() => fetchAsyncOptions(val.trim()), 300);
+      } else if (asyncUrl && val.trim().length === 0) {
+        restoreInitialOptions();
+      } else {
+        filterLocalOptions(val);
+      }
     });
 
     searchInput?.addEventListener('keydown', (e) => {
@@ -664,49 +916,54 @@ function initSearchableSelects() {
         trigger.focus();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        const firstVisible = wrapper.querySelector('[data-select-option]:not(.hidden)');
+        const firstVisible = optionsList.querySelector('[data-select-option]:not(.hidden)');
         firstVisible?.focus();
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const visibleOptions = wrapper.querySelectorAll('[data-select-option]:not(.hidden)');
+        const visibleOptions = optionsList.querySelectorAll('[data-select-option]:not(.hidden)');
         if (visibleOptions.length > 0) {
           selectOption(visibleOptions[0]);
         }
       }
     });
 
-    wrapper.querySelectorAll('[data-select-option]').forEach(opt => {
-      opt.setAttribute('tabindex', '0');
-      opt.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectOption(opt);
-      });
-      opt.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectOption(opt);
-        } else if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          let next = opt.nextElementSibling;
-          while (next && next.classList.contains('hidden')) next = next.nextElementSibling;
-          next?.focus();
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          let prev = opt.previousElementSibling;
-          while (prev && prev.classList.contains('hidden')) prev = prev.previousElementSibling;
-          if (prev) {
-            prev.focus();
-          } else {
-            searchInput?.focus();
-          }
-        } else if (e.key === 'Escape') {
-          closeDropdown();
-          trigger.focus();
-        }
-      });
+    optionsList.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-select-option]');
+      if (!opt) return;
+      e.stopPropagation();
+      selectOption(opt);
     });
 
-    // Tutup jika klik di luar dropdown
+    optionsList.addEventListener('keydown', (e) => {
+      const opt = e.target.closest('[data-select-option]');
+      if (!opt) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectOption(opt);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        let next = opt.nextElementSibling;
+        while (next && (next.classList.contains('hidden') || !next.hasAttribute('data-select-option'))) {
+          next = next.nextElementSibling;
+        }
+        next?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        let prev = opt.previousElementSibling;
+        while (prev && (prev.classList.contains('hidden') || !prev.hasAttribute('data-select-option'))) {
+          prev = prev.previousElementSibling;
+        }
+        if (prev) {
+          prev.focus();
+        } else {
+          searchInput?.focus();
+        }
+      } else if (e.key === 'Escape') {
+        closeDropdown();
+        trigger.focus();
+      }
+    });
+
     document.addEventListener('click', (e) => {
       if (!wrapper.contains(e.target)) {
         closeDropdown();
@@ -745,20 +1002,145 @@ function initDeviceTokenPersistence() {
   } catch (e) {}
 }
 
+function initDebouncedTableSearch() {
+  document.querySelectorAll('input[data-table-search]').forEach(input => {
+    if (input.dataset.debounceInitialized) return;
+    input.dataset.debounceInitialized = 'true';
+    const form = input.closest('form');
+    if (!form) return;
+
+    let timerId = null;
+    let lastSubmitted = input.value;
+    input.addEventListener('input', () => {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        if (input.value !== lastSubmitted) {
+          lastSubmitted = input.value;
+          form.requestSubmit ? form.requestSubmit() : form.submit();
+        }
+      }, 400);
+    });
+  });
+}
+
+function initDataActionHandlers() {
+  document.addEventListener('click', (e) => {
+    const printBtn = e.target.closest('[data-print-page]');
+    if (printBtn) {
+      e.preventDefault();
+      window.print();
+      return;
+    }
+
+    const backBtn = e.target.closest('[data-history-back]');
+    if (backBtn) {
+      e.preventDefault();
+      window.history.back();
+      return;
+    }
+
+    const reloadBtn = e.target.closest('[data-reload-page]');
+    if (reloadBtn) {
+      e.preventDefault();
+      window.location.reload();
+      return;
+    }
+
+    const copyBtn = e.target.closest('[data-copy-text], [data-copy-url]');
+    if (copyBtn) {
+      e.preventDefault();
+      const value = copyBtn.dataset.copyText ?? copyBtn.dataset.copyUrl ?? copyBtn.dataset.url ?? '';
+      if (!value || !navigator.clipboard?.writeText) return;
+      navigator.clipboard.writeText(value).then(() => {
+        if (copyBtn.dataset.copyToast) {
+          window.showToast?.({ type: 'success', message: copyBtn.dataset.copyToast });
+          return;
+        }
+        const labelNode = copyBtn.dataset.copyLabelSelector
+          ? copyBtn.querySelector(copyBtn.dataset.copyLabelSelector)
+          : copyBtn;
+        if (labelNode) {
+          const prev = labelNode.textContent;
+          labelNode.textContent = 'Tersalin!';
+          setTimeout(() => { labelNode.textContent = prev; }, 2000);
+        }
+      }).catch(() => {});
+      return;
+    }
+
+    const pwBtn = e.target.closest('[data-toggle-input-password]');
+    if (pwBtn) {
+      e.preventDefault();
+      const targetId = pwBtn.dataset.toggleInputPassword;
+      const inp = targetId ? document.getElementById(targetId) : null;
+      if (inp) {
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        pwBtn.textContent = inp.type === 'password' ? 'Lihat' : 'Tutup';
+      }
+      return;
+    }
+
+    const ipBtn = e.target.closest('[data-append-ip]');
+    if (ipBtn) {
+      e.preventDefault();
+      const target = document.getElementById(ipBtn.dataset.ipTarget || 'network_ips');
+      const ip = ipBtn.dataset.appendIp || '';
+      if (target && ip) {
+        const list = target.value.split(/[\s,;]+/).filter(Boolean);
+        if (!list.includes(ip)) {
+          target.value = (target.value.trim() ? target.value.trim() + ', ' : '') + ip;
+        }
+      }
+      return;
+    }
+
+    const toggleEl = e.target.closest('[data-toggle-hidden], [data-show-target], [data-hide-target]');
+    if (toggleEl) {
+      if (toggleEl.dataset.toggleHidden) {
+        const el = document.getElementById(toggleEl.dataset.toggleHidden);
+        el?.classList.toggle('hidden');
+      }
+      if (toggleEl.dataset.showTarget) {
+        const el = document.getElementById(toggleEl.dataset.showTarget);
+        el?.classList.remove('hidden');
+      }
+      if (toggleEl.dataset.hideTarget) {
+        const el = document.getElementById(toggleEl.dataset.hideTarget);
+        el?.classList.add('hidden');
+      }
+      if (toggleEl.dataset.focusTarget) {
+        document.getElementById(toggleEl.dataset.focusTarget)?.focus();
+      }
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const fileInput = e.target.closest('[data-file-name-target]');
+    if (fileInput) {
+      const target = document.getElementById(fileInput.dataset.fileNameTarget);
+      if (target) target.textContent = fileInput.files?.[0]?.name || '';
+    }
+  });
+}
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     initToastNotifications();
     initKeyboardShortcuts();
     initConfirmModal();
     initSearchableSelects();
+    initDebouncedTableSearch();
     initDeviceTokenPersistence();
+    initDataActionHandlers();
   });
 } else {
   initToastNotifications();
   initKeyboardShortcuts();
   initConfirmModal();
   initSearchableSelects();
+  initDebouncedTableSearch();
   initDeviceTokenPersistence();
+  initDataActionHandlers();
 }
 
 // Selfie check-in: hanya dari kamera langsung (getUserMedia), tidak ada unggah dari galeri.

@@ -244,6 +244,7 @@
                             label="Pilih Karyawan"
                             required
                             :options="collect($allBranchEmployees ?? [])->map(fn($emp) => ['value' => $emp->id, 'label' => $emp->name, 'sublabel' => ($emp->username ? '@'.$emp->username.' • ' : '') . ($emp->position?->name ?? 'Staf')])"
+                            :asyncUrl="route('lookups.employees', ['branch_id' => $branchId])"
                             placeholder="Pilih Karyawan..."
                             searchPlaceholder="Cari nama karyawan..."
                         />
@@ -259,13 +260,16 @@
                     </div>
 
                     <div>
-                        <label for="adj-branch" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Cabang tujuan <span class="normal-case font-medium text-slate-400">(untuk backup)</span></label>
-                        <select id="adj-branch" name="branch_id" class="w-full h-11 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
-                            <option value="">-</option>
-                            @foreach($branches as $b)
-                                @if($b->id !== $branchId)<option value="{{ $b->id }}" @selected((int) old('branch_id') === $b->id)>{{ $b->name }}</option>@endif
-                            @endforeach
-                        </select>
+                        <x-searchable-select
+                            name="branch_id"
+                            id="adj-branch"
+                            label="Cabang tujuan (untuk backup)"
+                            :value="old('branch_id')"
+                            :options="$branches->filter(fn($b) => $b->id !== $branchId)->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                            :asyncUrl="route('lookups.branches')"
+                            placeholder="Pilih cabang tujuan (opsional)..."
+                            searchPlaceholder="Cari cabang..."
+                        />
                     </div>
 
                     <div>

@@ -15,14 +15,18 @@
     </div>
 
     <form method="get" action="{{ route('warning-letters.index') }}" class="flex flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
-        <div>
-            <label for="wl-branch" class="{{ $label }}">Cabang</label>
-            <select id="wl-branch" name="branch_id" class="{{ $input }}">
-                <option value="">Semua cabang</option>
-                @foreach($branches as $b)
-                    <option value="{{ $b->id }}" @selected($b->id === $branchId)>{{ $b->name }}</option>
-                @endforeach
-            </select>
+        <div class="min-w-[210px]">
+            <x-searchable-select
+                name="branch_id"
+                id="wl-branch"
+                label="Cabang"
+                size="sm"
+                :value="$branchId"
+                :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                :asyncUrl="route('lookups.branches')"
+                placeholder="Semua cabang"
+                searchPlaceholder="Cari cabang..."
+            />
         </div>
         <div>
             <label for="wl-type" class="{{ $label }}">Jenis</label>

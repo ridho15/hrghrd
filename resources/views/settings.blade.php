@@ -222,7 +222,7 @@
                         </label>
                         <div class="space-y-2">
                             <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition-colors {{ $settings['overtime_calculation_basis'] === 'per_hour' ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600' : '' }}">
-                                <input type="radio" name="overtime_calculation_basis" value="per_hour" @checked($settings['overtime_calculation_basis'] === 'per_hour') class="mt-0.5 text-emerald-600 focus:ring-emerald-500" onchange="syncOvertimeUI()">
+                                <input type="radio" name="overtime_calculation_basis" value="per_hour" @checked($settings['overtime_calculation_basis'] === 'per_hour') class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
                                 <div>
                                     <span class="text-xs font-bold text-slate-900 block">Per Jam (Hourly)</span>
                                     <span class="text-[11px] text-slate-500 block">Dihitung berdasarkan satuan jam kerja (atau kelipatan 60 menit).</span>
@@ -230,7 +230,7 @@
                             </label>
 
                             <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition-colors {{ $settings['overtime_calculation_basis'] === 'per_minute' ? 'border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600' : '' }}">
-                                <input type="radio" name="overtime_calculation_basis" value="per_minute" @checked($settings['overtime_calculation_basis'] === 'per_minute') class="mt-0.5 text-emerald-600 focus:ring-emerald-500" onchange="syncOvertimeUI()">
+                                <input type="radio" name="overtime_calculation_basis" value="per_minute" @checked($settings['overtime_calculation_basis'] === 'per_minute') class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
                                 <div>
                                     <span class="text-xs font-bold text-slate-900 block">Per Menit (Minute Units)</span>
                                     <span class="text-[11px] text-slate-500 block">Dihitung dalam kelipatan menit khusus (misal per 15, 30 menit).</span>
@@ -244,7 +244,7 @@
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                             2. Skema Tarif Pembayaran *
                         </label>
-                        <select name="overtime_rate_scheme" id="overtime_rate_scheme" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer" onchange="syncOvertimeUI()">
+                        <select name="overtime_rate_scheme" id="overtime_rate_scheme" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
                             <option value="fixed_amount" @selected($settings['overtime_rate_scheme'] === 'fixed_amount')>Nominal Tetap per Unit (Fixed Rate)</option>
                             <option value="hourly_prorata" @selected($settings['overtime_rate_scheme'] === 'hourly_prorata')>Proporsional Upah per Jam (Salary Pro-rata)</option>
                             <option value="statutory_pp35" @selected($settings['overtime_rate_scheme'] === 'statutory_pp35')>Standar Regulasi PP 35/2021 (1.5x / 2.0x)</option>
@@ -267,7 +267,7 @@
                                 Setiap Berapa Menit (Unit Durasi)
                             </label>
                             <div class="relative">
-                                <input type="number" min="1" max="480" name="overtime_unit_minutes" id="overtime_unit_minutes" value="{{ $settings['overtime_unit_minutes'] }}" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold tabular-nums text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500" oninput="runOvertimeSimulator()">
+                                <input type="number" min="1" max="480" name="overtime_unit_minutes" id="overtime_unit_minutes" value="{{ $settings['overtime_unit_minutes'] }}" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold tabular-nums text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500">
                                 <span class="absolute right-3 top-2 text-xs font-semibold text-slate-400">Menit</span>
                             </div>
                             <span class="text-[11px] text-slate-500 mt-0.5 block">Contoh: Diisi 15 untuk hitungan per 15 menit, atau 60 untuk per jam.</span>
@@ -279,7 +279,7 @@
                             </label>
                             <div class="relative">
                                 <span class="absolute left-3 top-2 text-xs font-bold text-slate-500">Rp</span>
-                                <input type="number" min="0" step="1000" name="overtime_rate_per_unit" id="overtime_rate_per_unit" value="{{ $settings['overtime_rate_per_unit'] }}" required class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold tabular-nums text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500" oninput="runOvertimeSimulator()">
+                                <input type="number" min="0" step="1000" name="overtime_rate_per_unit" id="overtime_rate_per_unit" value="{{ $settings['overtime_rate_per_unit'] }}" required class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold tabular-nums text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500">
                             </div>
                             <span class="text-[11px] text-slate-500 mt-0.5 block">Nominal rupiah pasti yang dibayarkan untuk setiap 1 unit durasi lembur.</span>
                         </div>
@@ -292,7 +292,7 @@
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                             Ambang Batas Mulai Lembur (Menit)
                         </label>
-                        <input type="number" min="0" max="480" name="overtime_threshold_minutes" id="overtime_threshold_minutes" value="{{ $settings['overtime_threshold_minutes'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600" oninput="runOvertimeSimulator()">
+                        <input type="number" min="0" max="480" name="overtime_threshold_minutes" id="overtime_threshold_minutes" value="{{ $settings['overtime_threshold_minutes'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
                         <span class="text-[11px] text-slate-400 mt-0.5 block">Kelebihan waktu kerja minimal sebelum diakui lembur resmi.</span>
                     </div>
 
@@ -300,7 +300,7 @@
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                             Batas Maksimal Lembur Harian (Menit)
                         </label>
-                        <input type="number" min="15" max="720" name="overtime_max_daily_minutes" id="overtime_max_daily_minutes" value="{{ $settings['overtime_max_daily_minutes'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600" oninput="runOvertimeSimulator()">
+                        <input type="number" min="15" max="720" name="overtime_max_daily_minutes" id="overtime_max_daily_minutes" value="{{ $settings['overtime_max_daily_minutes'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
                         <span class="text-[11px] text-slate-400 mt-0.5 block">Batas maksimal lembur legal per hari yang dapat dibayar (default 240 mnt / 4 jam).</span>
                     </div>
 
@@ -308,7 +308,7 @@
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                             Mode Pembulatan Menit Lembur
                         </label>
-                        <select name="overtime_rounding_mode" id="overtime_rounding_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer" onchange="runOvertimeSimulator()">
+                        <select name="overtime_rounding_mode" id="overtime_rounding_mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 cursor-pointer">
                             <option value="floor" @selected($settings['overtime_rounding_mode'] === 'floor')>Dibulatkan ke Bawah (Floor - Default)</option>
                             <option value="round" @selected($settings['overtime_rounding_mode'] === 'round')>Dibulatkan ke Terdekat (Round)</option>
                             <option value="ceil" @selected($settings['overtime_rounding_mode'] === 'ceil')>Dibulatkan ke Atas (Ceil)</option>
@@ -332,7 +332,7 @@
                             <label class="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
                                 Contoh Durasi Lembur (Menit)
                             </label>
-                            <input type="number" id="sim_minutes" value="75" min="0" step="5" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-bold text-white focus:outline-hidden focus:border-emerald-400 tabular-nums" oninput="runOvertimeSimulator()">
+                            <input type="number" id="sim_minutes" value="75" min="0" step="5" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-bold text-white focus:outline-hidden focus:border-emerald-400 tabular-nums">
                             <span class="text-[10px] text-slate-400 mt-0.5 block">Ubah menit untuk melihat perubahan nominal.</span>
                         </div>
 
@@ -340,7 +340,7 @@
                             <label class="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
                                 Contoh Gaji Pokok (Rp)
                             </label>
-                            <input type="number" id="sim_salary" value="3000000" min="0" step="500000" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-bold text-white focus:outline-hidden focus:border-emerald-400 tabular-nums" oninput="runOvertimeSimulator()">
+                            <input type="number" id="sim_salary" value="3000000" min="0" step="500000" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-bold text-white focus:outline-hidden focus:border-emerald-400 tabular-nums">
                             <span class="text-[10px] text-slate-400 mt-0.5 block">Digunakan jika memilih skema proporsional/PP 35.</span>
                         </div>
 
@@ -395,7 +395,7 @@
     </section>
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
 function syncOvertimeUI() {
     const basis = document.querySelector('input[name="overtime_calculation_basis"]:checked')?.value || 'per_hour';
     const scheme = document.getElementById('overtime_rate_scheme')?.value || 'fixed_amount';
@@ -480,6 +480,14 @@ function runOvertimeSimulator() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('input[name="overtime_calculation_basis"]').forEach(function (radio) {
+        radio.addEventListener('change', syncOvertimeUI);
+    });
+    document.getElementById('overtime_rate_scheme')?.addEventListener('change', syncOvertimeUI);
+    document.getElementById('overtime_rounding_mode')?.addEventListener('change', runOvertimeSimulator);
+    ['overtime_unit_minutes', 'overtime_rate_per_unit', 'overtime_threshold_minutes', 'overtime_max_daily_minutes', 'sim_minutes', 'sim_salary'].forEach(function (id) {
+        document.getElementById(id)?.addEventListener('input', runOvertimeSimulator);
+    });
     syncOvertimeUI();
 });
 </script>

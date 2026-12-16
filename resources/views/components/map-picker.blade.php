@@ -157,8 +157,8 @@
 </div>
 
 @pushOnce('scripts')
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-    <script>
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
         document.addEventListener('DOMContentLoaded', () => {
             initLeafletMapPickers();
         });
@@ -345,7 +345,13 @@
                     if (locateBtn) {
                         locateBtn.addEventListener('click', () => {
                             if (!navigator.geolocation) {
-                                alert('Peramban web Anda tidak mendukung deteksi lokasi Geolocation.');
+                                if (typeof window.showToast === 'function') {
+                                    window.showToast({
+                                        type: 'warning',
+                                        title: 'Lokasi Tidak Didukung',
+                                        message: 'Peramban Anda belum mendukung deteksi GPS otomatis. Silakan geser pin langsung di peta.',
+                                    });
+                                }
                                 return;
                             }
 
@@ -364,8 +370,14 @@
                                         locateBtn.disabled = false;
                                     }, 2000);
                                 },
-                                (err) => {
-                                    alert('Gagal mengambil lokasi GPS: ' + (err.message || 'Izin akses lokasi ditolak oleh browser.'));
+                                () => {
+                                    if (typeof window.showToast === 'function') {
+                                        window.showToast({
+                                            type: 'error',
+                                            title: 'Lokasi Tidak Dapat Diambil',
+                                            message: 'Izin lokasi belum diaktifkan atau sinyal GPS lemah. Aktifkan izin lokasi lalu coba lagi.',
+                                        });
+                                    }
                                     if (locateText) locateText.textContent = 'Lokasi Saya';
                                     locateBtn.disabled = false;
                                 },
@@ -400,11 +412,23 @@
                                 updateCoordinates(foundLat, foundLng, true);
                                 map.setView([foundLat, foundLng], 16);
                             } else {
-                                alert(`Lokasi "${query}" tidak ditemukan. Coba gunakan nama kota atau jalan yang lebih spesifik.`);
+                                if (typeof window.showToast === 'function') {
+                                    window.showToast({
+                                        type: 'warning',
+                                        title: 'Lokasi Tidak Ditemukan',
+                                        message: `Lokasi "${query}" tidak ditemukan. Coba nama kota atau jalan yang lebih spesifik.`,
+                                    });
+                                }
                             }
                         } catch (err) {
                             console.error('Gagal mencari alamat via Nominatim:', err);
-                            alert('Gagal menghubungi layanan pencarian peta. Periksa koneksi internet Anda.');
+                            if (typeof window.showToast === 'function') {
+                                window.showToast({
+                                    type: 'error',
+                                    title: 'Pencarian Peta Terganggu',
+                                    message: 'Tidak bisa menghubungi layanan pencarian peta. Periksa koneksi internet Anda lalu coba lagi.',
+                                });
+                            }
                         } finally {
                             searchInput.placeholder = originalPlaceholder;
                             searchInput.disabled = false;

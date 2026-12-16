@@ -17,13 +17,18 @@
 
     <form method="get" action="{{ route('overtime.index') }}" class="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
         @if($isManager)
-            <div>
-                <label for="ot-branch" class="{{ $label }}">Cabang</label>
-                <select id="ot-branch" name="branch_id" class="{{ $input }}">
-                    @foreach($branches as $b)
-                        <option value="{{ $b->id }}" @selected($b->id === $branchId)>{{ $b->name }}</option>
-                    @endforeach
-                </select>
+            <div class="min-w-[200px]">
+                <x-searchable-select
+                    name="branch_id"
+                    id="ot-branch"
+                    label="Cabang"
+                    :value="$branchId"
+                    :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                    :asyncUrl="route('lookups.branches')"
+                    :clearable="false"
+                    placeholder="Pilih cabang..."
+                    searchPlaceholder="Cari cabang..."
+                />
             </div>
         @endif
         <div>
@@ -52,22 +57,29 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             @if($isManager)
                 <div>
-                    <label for="ot-user" class="{{ $label }}">Karyawan</label>
-                    <select id="ot-user" name="user_id" required class="{{ $input }}">
-                        <option value="">Pilih karyawan</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}" @selected((int) old('user_id') === $e->id)>{{ $e->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="user_id"
+                        id="ot-user"
+                        label="Karyawan"
+                        required
+                        :value="old('user_id')"
+                        :options="$employees->map(fn($e) => ['value' => (string)$e->id, 'label' => $e->name, 'sublabel' => $e->position?->name ?? ''])"
+                        :asyncUrl="route('lookups.employees')"
+                        placeholder="Pilih karyawan..."
+                        searchPlaceholder="Cari nama karyawan..."
+                    />
                 </div>
                 <div>
-                    <label for="ot-loc" class="{{ $label }}">Lokasi lembur <span class="normal-case font-medium text-slate-500">(opsional, untuk backup)</span></label>
-                    <select id="ot-loc" name="branch_id" class="{{ $input }}">
-                        <option value="">Cabang asal karyawan</option>
-                        @foreach(\App\Models\Branch::orderBy('name')->get(['id', 'name']) as $b)
-                            <option value="{{ $b->id }}" @selected((int) old('branch_id') === $b->id)>{{ $b->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="branch_id"
+                        id="ot-loc"
+                        label="Lokasi lembur (opsional, untuk backup)"
+                        :value="old('branch_id')"
+                        :options="\App\Models\Branch::orderBy('name')->get(['id', 'name', 'code'])->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                        :asyncUrl="route('lookups.branches')"
+                        placeholder="Cabang asal karyawan"
+                        searchPlaceholder="Cari cabang..."
+                    />
                 </div>
             @else
                 <input type="hidden" name="user_id" value="{{ auth()->id() }}">
@@ -214,22 +226,26 @@
             <form method="post" action="{{ route('overtime.rules.store') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                 @csrf
                 <div>
-                    <label for="r-branch" class="{{ $label }}">Cabang</label>
-                    <select id="r-branch" name="branch_id" class="{{ $input }}">
-                        <option value="">Semua cabang</option>
-                        @foreach(\App\Models\Branch::orderBy('name')->get(['id', 'name']) as $b)
-                            <option value="{{ $b->id }}">{{ $b->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="branch_id"
+                        id="r-branch"
+                        label="Cabang"
+                        :options="\App\Models\Branch::orderBy('name')->get(['id', 'name', 'code'])->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                        :asyncUrl="route('lookups.branches')"
+                        placeholder="Semua cabang"
+                        searchPlaceholder="Cari cabang..."
+                    />
                 </div>
                 <div>
-                    <label for="r-pos" class="{{ $label }}">Jabatan</label>
-                    <select id="r-pos" name="position_id" class="{{ $input }}">
-                        <option value="">Semua jabatan</option>
-                        @foreach($positions as $p)
-                            <option value="{{ $p->id }}">{{ $p->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="position_id"
+                        id="r-pos"
+                        label="Jabatan"
+                        :options="$positions->map(fn($p) => ['value' => (string)$p->id, 'label' => $p->name])"
+                        :asyncUrl="route('lookups.positions')"
+                        placeholder="Semua jabatan"
+                        searchPlaceholder="Cari jabatan..."
+                    />
                 </div>
                 <div>
                     <label for="r-rate" class="{{ $label }}">Tarif per jam (Rp)</label>

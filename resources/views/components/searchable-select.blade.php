@@ -10,6 +10,12 @@
     'required' => false,
     'disabled' => false,
     'size' => 'md',
+    'asyncUrl' => null,
+    'clearable' => true,
+    'clearValue' => '',
+    'submitOnChange' => false,
+    'navigatePrefix' => null,
+    'noResultsText' => 'Data tidak ditemukan',
 ])
 
 @php
@@ -48,7 +54,16 @@
     };
 @endphp
 
-<div class="searchable-select-wrapper space-y-1 relative" data-searchable-select id="{{ $inputId }}-wrapper">
+<div
+    class="searchable-select-wrapper space-y-1 relative"
+    data-searchable-select
+    id="{{ $inputId }}-wrapper"
+    @if($asyncUrl) data-async-url="{{ $asyncUrl }}" @endif
+    data-placeholder="{{ $placeholder }}"
+    data-clear-value="{{ $clearValue }}"
+    @if($submitOnChange) data-submit-on-change="true" @endif
+    @if($navigatePrefix) data-navigate-prefix="{{ $navigatePrefix }}" @endif
+>
     @if($label)
         <label for="{{ $inputId }}-trigger" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
             {{ $label }}
@@ -82,8 +97,22 @@
             {{ $displayLabel }}
         </span>
 
-        <span class="flex items-center gap-1 shrink-0 text-slate-400 pointer-events-none">
-            <svg class="w-4 h-4 transition-transform duration-200 chevron-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <span class="flex items-center gap-1 shrink-0 text-slate-400">
+            @if($clearable && !$disabled && !$required)
+                <span
+                    role="button"
+                    tabindex="0"
+                    data-select-clear
+                    aria-label="Hapus pilihan"
+                    title="Hapus pilihan"
+                    class="{{ ($selectedValue !== null && (string)$selectedValue !== '' && (string)$selectedValue !== (string)$clearValue) ? 'inline-flex' : 'hidden' }} items-center justify-center w-5 h-5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </span>
+            @endif
+            <svg class="w-4 h-4 transition-transform duration-200 chevron-icon pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
             </svg>
         </span>
@@ -152,9 +181,14 @@
             @endforelse
         </ul>
 
+        {{-- Indikator Loading Async --}}
+        <div data-select-loading class="hidden p-4 text-center text-xs text-slate-500 font-medium">
+            Mencari data...
+        </div>
+
         {{-- State Pencarian Tidak Ditemukan --}}
         <div data-select-no-results class="hidden p-4 text-center text-xs text-slate-400 italic">
-            Tidak ada data yang sesuai pencarian
+            {{ $noResultsText }}
         </div>
     </div>
 </div>

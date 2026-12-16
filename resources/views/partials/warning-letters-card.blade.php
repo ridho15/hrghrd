@@ -15,7 +15,7 @@
         </div>
         @if($spCanManage)
             <button type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
-                onclick="document.getElementById('sp-upload-form').classList.toggle('hidden'); document.getElementById('sp-type').focus();"
+                data-toggle-hidden="sp-upload-form" data-focus-target="sp-type"
                 aria-controls="sp-upload-form">Upload SP</button>
         @endif
     </div>

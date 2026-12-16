@@ -84,7 +84,7 @@
         @endif
 
         {{-- Flash Notifikasi Error / Validasi Form --}}
-        @if($errors->any())
+        @if(isset($errors) && $errors->any())
             <div id="flash-errors" role="alert" class="toast-item pointer-events-auto relative overflow-hidden rounded-2xl bg-white/95 backdrop-blur-md border border-rose-200/90 p-4 text-rose-950 shadow-xl shadow-slate-950/5 flex items-start justify-between gap-3 transform transition-all duration-300 translate-x-0 opacity-100" data-toast-type="error" data-duration="7000">
                 <div class="flex items-start gap-3">
                     <span class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">

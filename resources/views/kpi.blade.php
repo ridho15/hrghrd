@@ -21,25 +21,33 @@
 
     <form method="get" action="{{ route('kpi.index') }}" class="{{ $staff ? '' : 'order-last' }} grid grid-cols-1 sm:flex sm:flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
         @if($headOffice)
-            <div>
-                <label for="kpi-brand" class="{{ $label }}">Brand</label>
-                <select id="kpi-brand" name="brand_id" class="{{ $input }}">
-                    <option value="0">Semua brand</option>
-                    @foreach($brands as $b)
-                        <option value="{{ $b->id }}" @selected($b->id === $brandId)>{{ $b->name }}</option>
-                    @endforeach
-                </select>
+            <div class="min-w-[180px]">
+                <x-searchable-select
+                    name="brand_id"
+                    id="kpi-brand"
+                    label="Brand"
+                    :value="$brandId ?: ''"
+                    :options="$brands->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                    :asyncUrl="route('lookups.brands')"
+                    clearValue="0"
+                    placeholder="Semua brand"
+                    searchPlaceholder="Cari brand..."
+                />
             </div>
         @endif
         @if($staff && $branches->count() > 1)
-            <div>
-                <label for="kpi-branch" class="{{ $label }}">Cabang</label>
-                <select id="kpi-branch" name="branch_id" class="{{ $input }}">
-                    <option value="0">Semua cabang</option>
-                    @foreach($branches as $b)
-                        <option value="{{ $b->id }}" @selected($b->id === $branchId)>{{ $b->name }}{{ $b->brand ? ' · ' . $b->brand->name : '' }}</option>
-                    @endforeach
-                </select>
+            <div class="min-w-[220px]">
+                <x-searchable-select
+                    name="branch_id"
+                    id="kpi-branch"
+                    label="Cabang"
+                    :value="$branchId ?: ''"
+                    :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->brand?->name ?? ($b->code ?? '')])"
+                    :asyncUrl="route('lookups.branches', ['exclude_test' => 1])"
+                    clearValue="0"
+                    placeholder="Semua cabang"
+                    searchPlaceholder="Cari cabang..."
+                />
             </div>
         @endif
         <div>

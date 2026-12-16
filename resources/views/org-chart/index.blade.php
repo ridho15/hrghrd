@@ -43,7 +43,7 @@
         </div>
 
         <div class="flex items-center gap-2.5 flex-wrap">
-            <button type="button" onclick="openKeyboardReassignModal();" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors inline-flex items-center gap-2">
+            <button type="button" data-open-keyboard-reassign class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors inline-flex items-center gap-2">
                 <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                 <span>Pindahkan Atasan (Keyboard/Form)</span>
             </button>
@@ -64,12 +64,16 @@
                 </div>
 
                 <div class="w-full sm:w-56">
-                    <select name="branch_id" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                        <option value="">Semua Cabang Organisasi</option>
-                        @foreach($branches as $b)
-                            <option value="{{ $b->id }}" {{ request('branch_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="branch_id"
+                        id="org-chart-filter-branch"
+                        size="sm"
+                        :value="request('branch_id')"
+                        :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                        :asyncUrl="route('lookups.branches')"
+                        placeholder="Semua Cabang Organisasi"
+                        searchPlaceholder="Cari cabang..."
+                    />
                 </div>
 
                 <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer">
@@ -150,7 +154,7 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeReassignModal();" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    <button type="button" data-close-reassign-modal class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50">
                         Batal
                     </button>
                     <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs">
@@ -166,29 +170,34 @@
         <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                 <h3 class="text-base font-extrabold text-slate-900 m-0">Mutasi Atasan (Mode Formulir / Keyboard)</h3>
-                <button type="button" onclick="closeKeyboardReassignModal();" class="text-slate-400 hover:text-slate-600">✕</button>
+                <button type="button" data-close-keyboard-reassign class="text-slate-400 hover:text-slate-600">✕</button>
             </div>
 
             <form method="POST" action="{{ route('org-chart.reassign') }}" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Karyawan yang Dipindahkan <span class="text-rose-500">*</span></label>
-                    <select name="user_id" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                        <option value="">Pilih Karyawan</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}">{{ $e->name }} ({{ $e->position?->name }} · {{ $e->branch?->name }})</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="user_id"
+                        id="org-reassign-user"
+                        label="Karyawan yang Dipindahkan *"
+                        required
+                        :options="$employees->map(fn($e) => ['value' => (string)$e->id, 'label' => $e->name, 'sublabel' => trim(($e->position?->name ?? '') . ' · ' . ($e->branch?->name ?? ''), ' ·')])"
+                        :asyncUrl="route('lookups.employees', ['exclude_candidate' => 1])"
+                        placeholder="Pilih Karyawan"
+                        searchPlaceholder="Cari karyawan..."
+                    />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Atasan Langsung Baru</label>
-                    <select name="supervisor_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                        <option value="">Jadikan Pimpinan Puncak (Akar / Tanpa Atasan)</option>
-                        @foreach($employees as $e)
-                            <option value="{{ $e->id }}">{{ $e->name }} ({{ $e->position?->name }} · {{ $e->branch?->name }})</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="supervisor_id"
+                        id="org-reassign-supervisor"
+                        label="Atasan Langsung Baru"
+                        :options="$employees->map(fn($e) => ['value' => (string)$e->id, 'label' => $e->name, 'sublabel' => trim(($e->position?->name ?? '') . ' · ' . ($e->branch?->name ?? ''), ' ·')])"
+                        :asyncUrl="route('lookups.employees', ['exclude_candidate' => 1])"
+                        placeholder="Jadikan Pimpinan Puncak (Akar / Tanpa Atasan)"
+                        searchPlaceholder="Cari atasan baru..."
+                    />
                 </div>
 
                 <div>
@@ -202,7 +211,7 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeKeyboardReassignModal();" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Batal</button>
+                    <button type="button" data-close-keyboard-reassign class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Batal</button>
                     <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">Simpan</button>
                 </div>
             </form>
@@ -211,7 +220,7 @@
 
 </div>
 
-<script>
+<script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
     let draggedUserId = null;
     let draggedUserName = null;
 
@@ -243,7 +252,13 @@
 
         // Prevent dropping on self
         if (draggedUserId == targetSupervisorId) {
-            alert('Peringatan: Karyawan tidak dapat menjadi atasan untuk dirinya sendiri.');
+            if (typeof window.showToast === 'function') {
+                window.showToast({
+                    type: 'warning',
+                    title: 'Pilihan Atasan Tidak Sesuai',
+                    message: 'Karyawan tidak dapat menjadi atasan untuk dirinya sendiri. Pilih atasan lain.',
+                });
+            }
             return;
         }
 
@@ -266,5 +281,27 @@
     function closeKeyboardReassignModal() {
         document.getElementById('keyboard-reassign-modal').classList.add('hidden');
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.tree-node[data-org-node-id]').forEach((nodeEl) => {
+            const nodeId = nodeEl.getAttribute('data-org-node-id');
+            const nodeName = nodeEl.getAttribute('data-org-node-name') || '';
+
+            nodeEl.addEventListener('dragstart', (e) => handleDragStart(e, nodeId, nodeName));
+            nodeEl.addEventListener('dragover', (e) => handleDragOver(e));
+            nodeEl.addEventListener('dragleave', (e) => handleDragLeave(e));
+            nodeEl.addEventListener('drop', (e) => handleDrop(e, nodeId, nodeName));
+        });
+
+        document.querySelectorAll('[data-open-keyboard-reassign]').forEach((btn) => {
+            btn.addEventListener('click', openKeyboardReassignModal);
+        });
+        document.querySelectorAll('[data-close-reassign-modal]').forEach((btn) => {
+            btn.addEventListener('click', closeReassignModal);
+        });
+        document.querySelectorAll('[data-close-keyboard-reassign]').forEach((btn) => {
+            btn.addEventListener('click', closeKeyboardReassignModal);
+        });
+    });
 </script>
 @endsection

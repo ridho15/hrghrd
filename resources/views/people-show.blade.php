@@ -605,7 +605,7 @@
                         <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Alamat Server</div>
                         <div class="flex items-center gap-2">
                             <input type="text" readonly value="{{ $trackerServerUrl }}" class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800">
-                            <button type="button" data-copy-text="{{ $trackerServerUrl }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer shrink-0">Salin Server</button>
+                            <button type="button" data-copy-text="{{ $trackerServerUrl }}" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer shrink-0">Salin Server</button>
                         </div>
                     </div>
 
@@ -613,8 +613,8 @@
                         <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Token Karyawan (PC Pribadi)</div>
                         <div class="flex items-center gap-2">
                             <input id="tt-emp-token" type="password" readonly value="{{ $trackerEmployee['agent_token'] }}" class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800">
-                            <button type="button" onclick="const inp = document.getElementById('tt-emp-token'); inp.type = inp.type === 'password' ? 'text' : 'password'; this.textContent = inp.type === 'password' ? 'Lihat' : 'Tutup';" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer shrink-0">Lihat</button>
-                            <button type="button" data-copy-text="{{ $trackerEmployee['agent_token'] }}" onclick="navigator.clipboard.writeText(this.dataset.copyText).then(() => { const o = this.textContent; this.textContent = 'Tersalin!'; setTimeout(() => this.textContent = o, 2000); })" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0">Salin Token</button>
+                            <button type="button" data-toggle-input-password="tt-emp-token" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer shrink-0">Lihat</button>
+                            <button type="button" data-copy-text="{{ $trackerEmployee['agent_token'] }}" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0">Salin Token</button>
                         </div>
                     </div>
                 </div>

@@ -5,17 +5,17 @@ Peta struktur modul `time-tracking/` sebagai rujukan efisien untuk penerapan `/s
 > Peta adalah **petunjuk, bukan bukti**. Sebelum mengedit, buka file aslinya dan pastikan simbol serta barisnya ada (*Focused Change Protocol*).
 
 ## Header
-- **Dibuat / diperbarui pada:** 2026-12-15
-- **Hash commit saat dipetakan:** `6c5c5e2`
-- **Cakupan:** Modul web, API, skema DB, dan suite tes di `time-tracking/` (tidak termasuk `agent/` desktop C#)
+- **Dibuat / diperbarui pada:** 2026-12-16
+- **Hash commit saat dipetakan:** `4829735`
+- **Cakupan:** Modul web, API, skema DB, dan suite tes di `time-tracking/` (companion desktop C# `time-tracking/agent/` dicatat sebagai batas terpisah; disarankan HTTPS wajib di instalasi produksi)
 - **Dibuat dengan:** Pembacaan langsung kode + `graphify-out/`
-- **Perintah tes:** `npm test` (di `d:\Website\hrghrd\time-tracking`)
+- **Perintah tes:** `npm test` (`27` tes API/shared-PC) & `npm run test:e2e` (`5` tes Playwright) di `d:\Website\hrghrd\time-tracking`
 - **Versi kunci:** Node `>= 22.13` (`node:sqlite` built-in, runtime lokal `v24.9.0`, container `node:22-alpine`); zero npm runtime dependencies
 
 ## Cara Memeriksa Keusangan
 ```bash
 git rev-parse --short HEAD
-git diff --name-only 6c5c5e2..HEAD -- time-tracking/
+git diff --name-only 4829735..HEAD -- time-tracking/
 ```
 
 ## Modul

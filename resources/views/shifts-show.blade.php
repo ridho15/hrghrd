@@ -490,13 +490,16 @@
                     <form method="post" action="{{ route('shifts.reassign', $shift->id) }}" class="space-y-4">
                         @csrf
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Karyawan Pengganti</label>
-                            <select name="replacement_id" required class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                                <option value="">-- Pilih Staf Pengganti --</option>
-                                @foreach($people as $p)
-                                    <option value="{{ $p->id }}">{{ $p->name }} ({{ $p->position?->name ?? 'Staf' }}{{ $p->branch ? ' • ' . $p->branch->name : '' }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select
+                                name="replacement_id"
+                                id="shift-show-replacement"
+                                label="Karyawan Pengganti"
+                                required
+                                :options="$people->map(fn($p) => ['value' => (string)$p->id, 'label' => $p->name, 'sublabel' => ($p->position?->name ?? 'Staf') . ($p->branch ? ' • ' . $p->branch->name : '')])"
+                                :asyncUrl="route('lookups.employees')"
+                                placeholder="-- Pilih Staf Pengganti --"
+                                searchPlaceholder="Cari staf pengganti..."
+                            />
                         </div>
 
                         <div>

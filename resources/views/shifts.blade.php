@@ -75,6 +75,7 @@
                         size="sm"
                         :value="request('branch_id')"
                         :options="$shiftBranchOpts"
+                        :asyncUrl="route('lookups.branches')"
                         placeholder="Semua Cabang"
                         searchPlaceholder="Cari cabang..."
                     />

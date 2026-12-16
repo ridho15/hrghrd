@@ -213,6 +213,16 @@ test('E2E: Pagination, debounced search, URL sync & DB/CSV/HTML reconciliation (
   await page.waitForSelector('#sum-list-wrap .list');
   assert.match(await page.textContent('#sum-list-wrap'), /Ayu Pratiwi/);
   const scoreUi = Number(await page.textContent('#sum-list-wrap .score'));
+  const toDateUi = await page.inputValue('#day');
+  const fromDateUi = new Date(Date.parse(`${toDateUi}T00:00:00Z`) - 6 * 86400e3).toISOString().slice(0, 10);
+  const uiApiRes = await page.evaluate(async ({ from, to }) => {
+    const r = await fetch(`/api/admin/kpi?fromDate=${encodeURIComponent(from)}&toDate=${encodeURIComponent(to)}&q=Ayu%20Pratiwi`, { credentials: 'same-origin' });
+    return { status: r.status, json: await r.json() };
+  }, { from: fromDateUi, to: toDateUi });
+  assert.equal(uiApiRes.status, 200);
+  const ayuSummaryApi = uiApiRes.json.employees.find(e => e.employee.name === 'Ayu Pratiwi');
+  assert.ok(ayuSummaryApi, 'Ayu Pratiwi must appear in summary API');
+  assert.equal(scoreUi, Math.round(ayuSummaryApi.kpi.score), 'Summary UI score must match API score');
 
   // Reconcile against CSV and Print HTML report + SQLite direct count
   const db = new DatabaseSync(DB);
@@ -220,20 +230,41 @@ test('E2E: Pagination, debounced search, URL sync & DB/CSV/HTML reconciliation (
   db.close();
   assert.equal(dbCount, seededEmpCount);
 
+  const rangeApiRes = await page.evaluate(async () => {
+    const r = await fetch('/api/admin/kpi?fromDate=2026-01-01&toDate=2026-12-31&q=Ayu%20Pratiwi', { credentials: 'same-origin' });
+    return { status: r.status, json: await r.json() };
+  });
+  assert.equal(rangeApiRes.status, 200);
+  const ayuRangeApi = rangeApiRes.json.employees.find(e => e.employee.name === 'Ayu Pratiwi');
+  assert.equal(ayuRangeApi.working_seconds, 600);
+  assert.equal(ayuRangeApi.keystrokes, 220);
+  assert.equal(ayuRangeApi.mouse_moves, 450);
+
   const csvRes = await page.evaluate(async () => {
     const r = await fetch('/api/admin/export/kpi.csv?fromDate=2026-01-01&toDate=2026-12-31', { credentials: 'same-origin' });
     return { status: r.status, text: await r.text() };
   });
   assert.equal(csvRes.status, 200);
-  assert.ok(csvRes.text.includes('Ayu Pratiwi'));
   assert.ok(csvRes.text.includes("'=alert") || csvRes.text.includes('<img'), 'CSV loaded cleanly');
+  const csvAyuLine = csvRes.text.split(/\r?\n/).find(l => l.startsWith('Ayu Pratiwi,'));
+  assert.ok(csvAyuLine, 'CSV must contain Ayu Pratiwi row');
+  const csvCols = csvAyuLine.split(',');
+  assert.equal(csvCols[4], '00:10:00');
+  assert.equal(Number(csvCols[10]), ayuRangeApi.keystrokes);
+  assert.equal(Number(csvCols[11]), ayuRangeApi.mouse_moves);
+  assert.equal(Number(csvCols[15]), ayuRangeApi.kpi.score);
 
   const repRes = await page.evaluate(async () => {
     const r = await fetch('/api/admin/report?fromDate=2026-01-01&toDate=2026-12-31', { credentials: 'same-origin' });
     return { status: r.status, text: await r.text() };
   });
   assert.equal(repRes.status, 200);
-  assert.ok(repRes.text.includes('Ayu Pratiwi'));
+  const ayuRowMatch = repRes.text.match(/<tr>[\s\S]*?Ayu Pratiwi[\s\S]*?<\/tr>/);
+  assert.ok(ayuRowMatch, 'HTML report must contain Ayu Pratiwi table row');
+  assert.ok(ayuRowMatch[0].includes('0:10'), 'HTML report working time must match');
+  assert.ok(ayuRowMatch[0].includes('220'), 'HTML report keystrokes must match');
+  assert.ok(ayuRowMatch[0].includes('450'), 'HTML report mouse moves must match');
+  assert.ok(ayuRowMatch[0].includes(`>${Math.round(ayuRangeApi.kpi.score)}<`), 'HTML report score must match API/CSV');
   assert.ok(scoreUi >= 0 && scoreUi <= 100);
 
   await shot(page, '02_summary_search_pagination.png');

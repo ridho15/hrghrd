@@ -24,16 +24,16 @@
         {{-- Action Buttons --}}
         <div class="flex items-center gap-2.5 flex-wrap">
             {{-- Copy Portal Link --}}
-            <button type="button" onclick="navigator.clipboard.writeText('{{ route('onboarding.portal', $case->token) }}'); alert('Tautan portal onboarding berhasil disalin ke clipboard!');"
+            <button type="button" data-copy-text="{{ route('onboarding.portal', $case->token) }}" data-copy-toast="Tautan portal onboarding berhasil disalin ke clipboard!"
                 class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-2">
                 <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
                 <span>Salin Tautan Portal Kandidat</span>
             </button>
 
             @if(in_array($case->status, ['draft', 'menunggu_persetujuan_hr']))
-                <form method="POST" action="{{ route('onboarding.approve_offer', $case->id) }}" onsubmit="return confirm('Setujui Offering Letter dan buka tautan penandatanganan elektronik untuk kandidat?');">
+                <form method="POST" action="{{ route('onboarding.approve_offer', $case->id) }}">
                     @csrf
-                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2">
+                    <button type="submit" data-confirm="Setujui Offering Letter dan buka tautan penandatanganan elektronik untuk kandidat?" data-confirm-title="Setujui Offering Letter" data-confirm-btn="Ya, setujui" data-confirm-variant="primary" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
                         <span>Setujui & Kirim Offering Letter</span>
                     </button>
@@ -41,14 +41,14 @@
             @endif
 
             @if($case->status === 'perlu_verifikasi')
-                <button type="button" onclick="document.getElementById('revision-modal').classList.remove('hidden');"
+                <button type="button" data-show-target="revision-modal"
                     class="px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold shadow-2xs transition-colors cursor-pointer">
                     Minta Perbaikan Berkas
                 </button>
 
-                <form method="POST" action="{{ route('onboarding.verify_final', $case->id) }}" onsubmit="return confirm('Verifikasi akhir dan aktifkan akun karyawan resmi?');">
+                <form method="POST" action="{{ route('onboarding.verify_final', $case->id) }}">
                     @csrf
-                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2">
+                    <button type="submit" data-confirm="Verifikasi akhir dan aktifkan akun karyawan resmi?" data-confirm-title="Aktifkan Karyawan" data-confirm-btn="Ya, aktifkan" data-confirm-variant="primary" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-2">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         <span>Verifikasi & Selesaikan Onboarding</span>
                     </button>
@@ -56,10 +56,10 @@
             @endif
 
             @if(!in_array($case->status, ['selesai', 'dibatalkan']))
-                <form method="POST" action="{{ route('onboarding.cancel', $case->id) }}" onsubmit="return confirm('Batalkan kasus onboarding ini? Dokumen yang belum ditandatangani akan dibatalkan.');">
+                <form method="POST" action="{{ route('onboarding.cancel', $case->id) }}">
                     @csrf
                     <input type="hidden" name="reason" value="Dibatalkan oleh HR melalui konsol kasus.">
-                    <button type="submit" class="px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer">
+                    <button type="submit" data-confirm="Batalkan kasus onboarding ini? Dokumen yang belum ditandatangani akan dibatalkan." data-confirm-title="Batalkan Onboarding" data-confirm-btn="Ya, batalkan" data-confirm-variant="danger" class="px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer">
                         Batalkan
                     </button>
                 </form>
@@ -178,7 +178,7 @@
                     </div>
 
                     <div class="flex items-center gap-2 pt-1">
-                        <button type="button" onclick="document.getElementById('doc-preview-offer').classList.toggle('hidden');" class="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline cursor-pointer">
+                        <button type="button" data-toggle-hidden="doc-preview-offer" class="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline cursor-pointer">
                             Tampilkan / Sembunyikan Redaksi Dokumen
                         </button>
                         @if($offeringDoc->isSigned())
@@ -243,7 +243,7 @@
                     </div>
 
                     <div class="flex items-center gap-2 pt-1">
-                        <button type="button" onclick="document.getElementById('doc-preview-nda').classList.toggle('hidden');" class="text-xs font-bold text-blue-700 hover:text-blue-800 underline cursor-pointer">
+                        <button type="button" data-toggle-hidden="doc-preview-nda" class="text-xs font-bold text-blue-700 hover:text-blue-800 underline cursor-pointer">
                             Tampilkan / Sembunyikan Naskah NDA
                         </button>
                         @if($ndaDoc->isSigned())
@@ -446,7 +446,7 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onclick="document.getElementById('revision-modal').classList.add('hidden');" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold">
+                    <button type="button" data-hide-target="revision-modal" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold">
                         Batal
                     </button>
                     <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">

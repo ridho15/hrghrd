@@ -89,41 +89,46 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Cabang Penempatan <span class="text-rose-500">*</span>
-                        </label>
-                        <select name="branch_id" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all">
-                            <option value="">Pilih Cabang</option>
-                            @foreach($branches as $b)
-                                <option value="{{ $b->id }}" {{ old('branch_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-searchable-select
+                            name="branch_id"
+                            id="onboarding-branch-id"
+                            label="Cabang Penempatan"
+                            required
+                            :value="old('branch_id')"
+                            :options="$branches->map(fn($b) => ['value' => (string)$b->id, 'label' => $b->name, 'sublabel' => $b->code ?? ''])"
+                            :asyncUrl="route('lookups.branches')"
+                            placeholder="Pilih Cabang"
+                            searchPlaceholder="Cari cabang..."
+                        />
                         @error('branch_id') <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Jabatan / Posisi <span class="text-rose-500">*</span>
-                        </label>
-                        <select name="position_id" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all">
-                            <option value="">Pilih Jabatan</option>
-                            @foreach($positions as $p)
-                                <option value="{{ $p->id }}" {{ old('position_id') == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
-                            @endforeach
-                        </select>
+                        <x-searchable-select
+                            name="position_id"
+                            id="onboarding-position-id"
+                            label="Jabatan / Posisi"
+                            required
+                            :value="old('position_id')"
+                            :options="$positions->map(fn($p) => ['value' => (string)$p->id, 'label' => $p->name])"
+                            :asyncUrl="route('lookups.positions')"
+                            placeholder="Pilih Jabatan"
+                            searchPlaceholder="Cari jabatan..."
+                        />
                         @error('position_id') <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Atasan Langsung (Direct Supervisor)
-                        </label>
-                        <select name="supervisor_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all">
-                            <option value="">Tidak ada atasan langsung (Pimpinan Puncak)</option>
-                            @foreach($supervisors as $s)
-                                <option value="{{ $s->id }}" {{ old('supervisor_id') == $s->id ? 'selected' : '' }}>{{ $s->name }} ({{ $s->position?->name }} · {{ $s->branch?->name }})</option>
-                            @endforeach
-                        </select>
+                        <x-searchable-select
+                            name="supervisor_id"
+                            id="onboarding-supervisor-id"
+                            label="Atasan Langsung (Direct Supervisor)"
+                            :value="old('supervisor_id')"
+                            :options="$supervisors->map(fn($s) => ['value' => (string)$s->id, 'label' => $s->name, 'sublabel' => trim(($s->position?->name ?? '') . ' · ' . ($s->branch?->name ?? ''), ' ·')])"
+                            :asyncUrl="route('lookups.employees', ['exclude_candidate' => 1])"
+                            placeholder="Tidak ada atasan langsung (Pimpinan Puncak)"
+                            searchPlaceholder="Cari atasan langsung..."
+                        />
                     </div>
 
                     <div>

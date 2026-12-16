@@ -86,9 +86,9 @@
                                         <div class="text-[10px] text-slate-500 truncate max-w-[150px]">{{ $v->change_summary }}</div>
                                     </div>
                                     @if($activeVer && $activeVer->id !== $v->id && in_array($v->status, ['published', 'archived']))
-                                        <form method="POST" action="{{ route('master-settings.documents.rollback', $v->id) }}" onsubmit="return confirm('Alihkan versi aktif baru ke v{{ $v->version_number }}?');">
+                                        <form method="POST" action="{{ route('master-settings.documents.rollback', $v->id) }}">
                                             @csrf
-                                            <button type="submit" class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] font-bold cursor-pointer">
+                                            <button type="submit" data-confirm="Alihkan versi aktif baru ke v{{ $v->version_number }}?" data-confirm-title="Rollback Versi Dokumen" data-confirm-btn="Ya, alihkan" data-confirm-variant="warning" class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] font-bold cursor-pointer">
                                                 Rollback
                                             </button>
                                         </form>
