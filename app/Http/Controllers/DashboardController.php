@@ -10,6 +10,7 @@ use App\Models\PayrollRun;
 use App\Models\Shift;
 use App\Models\User;
 use App\Support\Access;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -71,15 +72,20 @@ class DashboardController extends Controller
             $totalEmployees = User::where('active', true)->where('role', '!=', 'admin')->count();
             $totalBranches = Branch::count();
 
-            // Shift seluruh perusahaan hari ini
-            $companyShiftsToday = Shift::with(['user', 'branch', 'attendance'])
-                ->whereDate('start_at', $todayDate)
-                ->get();
+            // Agregasi shift seluruh perusahaan hari ini langsung di SQL (tanpa memuat seluruh koleksi model ke memori)
+            $shiftAgg = DB::table('shifts')
+                ->leftJoin('attendances', 'attendances.shift_id', '=', 'shifts.id')
+                ->whereDate('shifts.start_at', $todayDate)
+                ->selectRaw('COUNT(DISTINCT shifts.id) as total_shifts')
+                ->selectRaw('COUNT(DISTINCT CASE WHEN attendances.checkin_at IS NOT NULL THEN shifts.id END) as attended_today')
+                ->selectRaw('COUNT(DISTINCT CASE WHEN attendances.late_minutes > 0 THEN shifts.id END) as late_today')
+                ->selectRaw("COUNT(DISTINCT CASE WHEN attendances.status = 'absent' THEN shifts.id END) as absent_today")
+                ->first();
 
-            $totalShiftsToday = $companyShiftsToday->count();
-            $attendedToday = $companyShiftsToday->filter(fn ($s) => $s->attendance && $s->attendance->checkin_at)->count();
-            $lateToday = $companyShiftsToday->filter(fn ($s) => $s->attendance && $s->attendance->late_minutes > 0)->count();
-            $absentToday = $companyShiftsToday->filter(fn ($s) => $s->attendance && $s->attendance->status === 'absent')->count();
+            $totalShiftsToday = (int) ($shiftAgg->total_shifts ?? 0);
+            $attendedToday = (int) ($shiftAgg->attended_today ?? 0);
+            $lateToday = (int) ($shiftAgg->late_today ?? 0);
+            $absentToday = (int) ($shiftAgg->absent_today ?? 0);
             $notYetPresent = max(0, $totalShiftsToday - $attendedToday - $absentToday);
 
             $pendingLeaves = LeaveRequest::pending()->count();
