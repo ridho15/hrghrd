@@ -316,11 +316,32 @@ window.showToast = function(arg = {}, legacyType = 'success') {
       ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>'
       : '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>');
 
+  const titleText = String(title || (isSuccess ? 'Operasi Berhasil' : (isError ? 'Permintaan Tidak Dapat Diproses' : 'Pemberitahuan')));
+  const msgText = String(message || '');
+  const dedupKey = `${type}|${titleText}|${msgText}`;
+
+  const existing = Array.from(container.querySelectorAll('.toast-item')).find(el => el.dataset.toastKey === dedupKey);
+  if (existing) {
+    const nextCount = (parseInt(existing.dataset.toastCount || '1', 10) || 1) + 1;
+    existing.dataset.toastCount = String(nextCount);
+    let badge = existing.querySelector('[data-toast-count-badge]');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.setAttribute('data-toast-count-badge', '');
+      badge.className = 'ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200';
+      existing.querySelector('h4')?.appendChild(badge);
+    }
+    badge.textContent = `${nextCount}×`;
+    return existing;
+  }
+
   const toast = document.createElement('div');
   toast.className = `toast-item pointer-events-auto relative overflow-hidden rounded-2xl bg-white/95 backdrop-blur-md border ${borderColor} p-4 shadow-xl ${shadowColor} flex items-start justify-between gap-3 transform transition-all duration-300 translate-x-0 opacity-100`;
   toast.setAttribute('role', isError ? 'alert' : 'status');
   toast.setAttribute('data-toast-type', String(type));
   toast.setAttribute('data-duration', String(duration));
+  toast.dataset.toastKey = dedupKey;
+  toast.dataset.toastCount = '1';
 
   const bodyWrap = document.createElement('div');
   bodyWrap.className = 'flex items-start gap-3';
@@ -334,11 +355,11 @@ window.showToast = function(arg = {}, legacyType = 'success') {
 
   const titleEl = document.createElement('h4');
   titleEl.className = `text-xs font-bold ${titleColor} uppercase tracking-wider m-0`;
-  titleEl.textContent = String(title || (isSuccess ? 'Operasi Berhasil' : (isError ? 'Permintaan Tidak Dapat Diproses' : 'Pemberitahuan')));
+  titleEl.textContent = titleText;
 
   const msgEl = document.createElement('p');
   msgEl.className = 'text-xs font-medium text-slate-700 m-0 leading-relaxed';
-  msgEl.textContent = String(message || '');
+  msgEl.textContent = msgText;
 
   textWrap.appendChild(titleEl);
   textWrap.appendChild(msgEl);
@@ -413,8 +434,12 @@ function initKeyboardShortcuts() {
       // 2. Tutup confirm modal jika terbuka
       const confirmModal = document.querySelector('[data-confirm-modal]:not(.hidden)');
       if (confirmModal) {
-        confirmModal.classList.add('hidden');
-        document.body.classList.remove('overflow-hidden');
+        if (typeof confirmModal.__closeConfirmModal === 'function') {
+          confirmModal.__closeConfirmModal();
+        } else {
+          confirmModal.classList.add('hidden');
+          document.body.classList.remove('overflow-hidden');
+        }
         return;
       }
 
@@ -442,6 +467,7 @@ function initConfirmModal() {
 
   const titleEl = modal.querySelector('[data-confirm-title]');
   const messageEl = modal.querySelector('[data-confirm-message]');
+  const cancelBtn = modal.querySelector('button[data-close-confirm]');
   const submitBtn = modal.querySelector('[data-confirm-submit]');
   const btnTextEl = modal.querySelector('[data-confirm-btn-text]');
   const iconDanger = modal.querySelector('[data-icon-danger]');
@@ -450,6 +476,7 @@ function initConfirmModal() {
 
   let pendingAction = null;
   let isSubmitting = false;
+  let lastFocusedEl = null;
 
   function closeModal() {
     modal.classList.add('hidden');
@@ -460,7 +487,28 @@ function initConfirmModal() {
       submitBtn.disabled = false;
       submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
     }
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+      lastFocusedEl.focus();
+    }
+    lastFocusedEl = null;
   }
+
+  modal.__closeConfirmModal = closeModal;
+
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || modal.classList.contains('hidden')) return;
+    const focusables = [cancelBtn, submitBtn].filter(el => el && !el.disabled);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
 
   modal.querySelectorAll('[data-close-confirm]').forEach(btn => {
     btn.addEventListener('click', closeModal);
@@ -559,8 +607,10 @@ function initConfirmModal() {
       };
     }
 
+    lastFocusedEl = trigger;
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden');
+    setTimeout(() => cancelBtn?.focus(), 0);
   });
 
   submitBtn?.addEventListener('click', () => {
@@ -772,12 +822,34 @@ function initDeviceTokenPersistence() {
   } catch (e) {}
 }
 
+function initDebouncedTableSearch() {
+  document.querySelectorAll('input[data-table-search]').forEach(input => {
+    if (input.dataset.debounceInitialized) return;
+    input.dataset.debounceInitialized = 'true';
+    const form = input.closest('form');
+    if (!form) return;
+
+    let timerId = null;
+    let lastSubmitted = input.value;
+    input.addEventListener('input', () => {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        if (input.value !== lastSubmitted) {
+          lastSubmitted = input.value;
+          form.requestSubmit ? form.requestSubmit() : form.submit();
+        }
+      }, 400);
+    });
+  });
+}
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
     initToastNotifications();
     initKeyboardShortcuts();
     initConfirmModal();
     initSearchableSelects();
+    initDebouncedTableSearch();
     initDeviceTokenPersistence();
   });
 } else {
@@ -785,6 +857,7 @@ if (document.readyState === 'loading') {
   initKeyboardShortcuts();
   initConfirmModal();
   initSearchableSelects();
+  initDebouncedTableSearch();
   initDeviceTokenPersistence();
 }
 

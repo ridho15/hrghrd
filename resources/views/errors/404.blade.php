@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', '404 · Halaman Tidak Ditemukan')
+@section('title', 'Halaman Tidak Ditemukan')
 
 @section('content')
 <div class="max-w-xl mx-auto py-12 px-4 sm:px-6 text-center">
@@ -10,7 +10,7 @@
     </div>
 
     <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase bg-slate-200 text-slate-800 border border-slate-300 mb-3">
-        Kode Status 404 &middot; Tidak Ditemukan
+        Data Tidak Ditemukan
     </div>
 
     <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mb-3">
@@ -18,7 +18,7 @@
     </h1>
 
     <p class="text-sm text-slate-600 leading-relaxed max-w-md mx-auto mb-8 font-medium">
-        {{ $exception?->getMessage() ?: 'Halaman, berkas, atau rekaman data yang Anda cari tidak tersedia, telah dihapus, atau alamat URL yang dituju salah ketik.' }}
+        {{ $exception?->getMessage() ?: 'Halaman atau data yang Anda buka sudah dipindahkan, dihapus, atau alamat tautannya keliru. Silakan kembali ke Beranda.' }}
     </p>
 
     <div class="flex flex-col sm:flex-row items-center justify-center gap-3">

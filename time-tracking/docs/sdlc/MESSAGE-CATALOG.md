@@ -106,4 +106,4 @@ Katalog resmi seluruh pesan untuk pengguna aplikasi web Time Tracking. Seluruh p
 ## G. Catatan Tinjauan Non-Developer (`UAT-05`)
 | Tanggal | Peninjau | Hasil | Perbaikan |
 | :--- | :--- | :--- | :--- |
-| *(Diisi saat Tahap 4 UAT)* | | | |
+| `2026-12-15` | User / Product Owner & Antigravity QA | Disetujui (`UAT-05` PASS; `0` kode HTTP & `0` istilah teknis pada UI) | Penyesuaian sticky alert di `styles.css` |

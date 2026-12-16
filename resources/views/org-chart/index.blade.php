@@ -243,7 +243,13 @@
 
         // Prevent dropping on self
         if (draggedUserId == targetSupervisorId) {
-            alert('Peringatan: Karyawan tidak dapat menjadi atasan untuk dirinya sendiri.');
+            if (typeof window.showToast === 'function') {
+                window.showToast({
+                    type: 'warning',
+                    title: 'Pilihan Atasan Tidak Sesuai',
+                    message: 'Karyawan tidak dapat menjadi atasan untuk dirinya sendiri. Pilih atasan lain.',
+                });
+            }
             return;
         }
 
