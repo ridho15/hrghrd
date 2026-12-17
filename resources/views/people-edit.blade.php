@@ -255,6 +255,33 @@
                     </div>
                 </label>
             </div>
+
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                @php
+                    $pcEditVal = session()->hasOldInput() ? old('pc_tracking_override') : ($person->pc_tracking_override === null ? 'inherit' : ($person->pc_tracking_override ? '1' : '0'));
+                    if ($pcEditVal === null || $pcEditVal === '') {
+                        $pcEditVal = 'inherit';
+                    } elseif ($pcEditVal !== 'inherit') {
+                        $pcEditVal = filter_var($pcEditVal, FILTER_VALIDATE_BOOLEAN) ? '1' : '0';
+                    }
+                    $posUsesPcLabel = ($person->position?->uses_pc ?? true) ? 'Pakai PC' : 'Non-PC';
+                @endphp
+                <label for="pc_tracking_override" class="block text-xs font-bold text-slate-800 mb-1.5">
+                    Pelacakan Komputer (Time Tracking &amp; Komputer Bersama)
+                </label>
+                <select
+                    id="pc_tracking_override"
+                    name="pc_tracking_override"
+                    class="w-full sm:w-80 h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                >
+                    <option value="inherit" @selected($pcEditVal === 'inherit')>Ikut pengaturan jabatan ({{ $posUsesPcLabel }})</option>
+                    <option value="1" @selected($pcEditVal === '1')>Ya, karyawan ini memakai PC</option>
+                    <option value="0" @selected($pcEditVal === '0')>Tidak, karyawan ini Non-PC</option>
+                </select>
+                <p class="text-[11px] text-slate-500 m-0 mt-1.5 leading-relaxed">
+                    Saat ini status efektif karyawan: <strong>{{ $person->tracksPc() ? 'Pemegang PC' : 'Non-PC' }}</strong>. Karyawan Non-PC tetap bisa absen QR tanpa menimpa sesi komputer bersama.
+                </p>
+            </div>
         </section>
 
         {{-- Kartu 3: Kompensasi, Masa Kerja & Perangkat --}}

@@ -271,4 +271,81 @@ class TimeTrackingIntegrationTest extends TestCase
 
         $this->assertSame(1, $attendanceCount());
     }
+
+    public function test_open_checkin_exception_and_manual_open_checkin_notify_time_tracking(): void
+    {
+        $branch = $this->createBranch(['code' => 'SUNRISE']);
+        $emp1 = $this->createUser(['email' => 'siang1@sunrise.test', 'branch_id' => $branch->id]);
+        $emp2 = $this->createUser(['email' => 'siang2@sunrise.test', 'branch_id' => $branch->id]);
+        $admin = $this->actingAsAdmin();
+
+        $shift1 = $this->createShift($emp1, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->subHour()->format('Y-m-d H:i:s'),
+            'end_at' => now('Asia/Jakarta')->addHours(7)->format('Y-m-d H:i:s'),
+        ]);
+        $ex = \App\Models\AttendanceException::create([
+            'user_id' => $emp1->id,
+            'shift_id' => $shift1->id,
+            'action' => 'in',
+            'claimed_time' => now('Asia/Jakarta')->subMinutes(30)->format('H:i'),
+            'reason' => 'Kamera HP bermasalah saat masuk shift siang',
+            'status' => 'pending',
+        ]);
+
+        $service = app(AttendanceService::class);
+        $service->reviewException($ex, $admin, 'approved', 'Disetujui');
+
+        Http::assertSent(fn (ClientRequest $r): bool => str_contains($r->url(), '/api/integration/hris/attendance')
+            && ($data = json_decode($r->body(), true))
+            && ($data['event'] ?? null) === 'check_in'
+            && ($data['branch_code'] ?? null) === 'SUNRISE'
+            && ($data['user']['id'] ?? null) === $emp1->id);
+
+        $shift2 = $this->createShift($emp2, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->subMinutes(20)->format('Y-m-d H:i:s'),
+            'end_at' => now('Asia/Jakarta')->addHours(8)->format('Y-m-d H:i:s'),
+        ]);
+        $service->createManual($shift2, [
+            'status' => 'present',
+            'checkin_at' => now('Asia/Jakarta')->subMinutes(15)->format('Y-m-d H:i:s'),
+            'reason' => 'Check-in manual shift berjalan',
+        ], $admin);
+
+        Http::assertSent(fn (ClientRequest $r): bool => str_contains($r->url(), '/api/integration/hris/attendance')
+            && ($data = json_decode($r->body(), true))
+            && ($data['event'] ?? null) === 'check_in'
+            && ($data['branch_code'] ?? null) === 'SUNRISE'
+            && ($data['user']['id'] ?? null) === $emp2->id);
+
+        // Kontrol negatif: entri manual historis (> 6 hari lalu) tidak boleh mengirim notifikasi check_in
+        $oldShift = $this->createShift($emp2, $branch, [
+            'status' => 'approved',
+            'start_at' => now('Asia/Jakarta')->subDays(8)->format('Y-m-d 13:00:00'),
+            'end_at' => now('Asia/Jakarta')->subDays(8)->format('Y-m-d 21:00:00'),
+        ]);
+        $beforeCount = count(Http::recorded());
+        $service->createManual($oldShift, [
+            'status' => 'present',
+            'checkin_at' => now('Asia/Jakarta')->subDays(8)->format('Y-m-d 13:00:00'),
+            'reason' => 'Rekap historis',
+        ], $admin);
+        $this->assertSame($beforeCount, count(Http::recorded()));
+    }
+
+    public function test_transient_tracker_failure_retries_and_succeeds(): void
+    {
+        Http::fake([
+            'tracker.example.test/*' => Http::sequence()
+                ->push('temporary error', 503)
+                ->push(['ok' => true], 200),
+        ]);
+
+        [$branch, $employee, $shift] = $this->employeeWithShift();
+        $this->actingAs($employee);
+
+        $this->act($shift->id, 'in', 'JKT01:' . AttendanceService::qr($branch) . ':DEV-ABCD2345')->assertSessionHasNoErrors();
+        $this->assertSame(2, count(Http::recorded()));
+    }
 }

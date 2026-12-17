@@ -49,6 +49,7 @@
                     <tr class="border-b border-slate-100 bg-slate-50/75 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                         <th class="py-3.5 px-4 sm:px-6 w-16 text-center">No</th>
                         <th class="py-3.5 px-4">Nama Jabatan</th>
+                        <th class="py-3.5 px-4 text-center">Pelacakan PC</th>
                         <th class="py-3.5 px-4 text-center">Total Karyawan</th>
                         <th class="py-3.5 px-4">Tanggal Dibuat</th>
                         <th class="py-3.5 px-4 sm:px-6 text-right">Aksi</th>
@@ -74,6 +75,19 @@
                                         {{ $p->name }}
                                     </a>
                                 </div>
+                            </td>
+
+                            {{-- Pelacakan PC --}}
+                            <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                @if($p->uses_pc ?? true)
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                        Pakai PC
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                        Non-PC
+                                    </span>
+                                @endif
                             </td>
 
                             {{-- Total Karyawan --}}
@@ -134,7 +148,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="py-12 text-center text-slate-400">
+                            <td colspan="6" class="py-12 text-center text-slate-400">
                                 <svg class="w-10 h-10 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                                 <p class="text-xs font-semibold m-0">Tidak ada data jabatan yang cocok dengan pencarian.</p>
                             </td>

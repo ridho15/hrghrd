@@ -255,6 +255,9 @@
                                 </span>
                                 <span class="text-[11px] text-slate-400 block">
                                     {{ $p->position?->name ?? 'Staf' }}
+                                    @if(! $p->tracksPc())
+                                        <span class="inline-flex items-center ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-bold">Non-PC</span>
+                                    @endif
                                 </span>
                             </td>
 

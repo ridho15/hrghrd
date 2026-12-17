@@ -265,6 +265,7 @@ class AdminController extends Controller
     public function position(PositionStoreRequest $request)
     {
         $data = $request->validated();
+        $data['uses_pc'] = $request->has('uses_pc') ? $request->boolean('uses_pc') : true;
         $position = Position::create($data);
         Audit::record('position', $position->id, 'create');
 
@@ -275,12 +276,14 @@ class AdminController extends Controller
     {
         $this->admin();
         $position = Position::findOrFail($id);
-        $oldName = $position->name;
+        $before = $position->only(['name', 'uses_pc']);
         $data = $request->validated();
+        $data['uses_pc'] = $request->has('uses_pc') ? $request->boolean('uses_pc') : (bool) $position->uses_pc;
         $position->update($data);
-        Audit::record('position', $position->id, 'update', "Nama jabatan diubah dari {$oldName} menjadi {$position->name}.", ['name' => $oldName], $data);
+        $after = $position->fresh()->only(['name', 'uses_pc']);
+        Audit::record('position', $position->id, 'update', "Jabatan {$position->name} diperbarui.", $before, $after);
 
-        return redirect()->route('positions.show', $position->id)->with('ok', "Nama jabatan berhasil diperbarui.");
+        return redirect()->route('positions.show', $position->id)->with('ok', 'Data jabatan berhasil diperbarui.');
     }
 
     public function positionDestroy(int $id)
@@ -334,8 +337,9 @@ class AdminController extends Controller
 
         $trackerConfigured = $sync->configured();
         $trackerServerUrl = $sync->publicUrl();
+        $tracksPc = $person->tracksPc();
         $canViewTrackerToken = $trackerConfigured
-            && $sync->shouldSyncUser($person)
+            && $sync->shouldTrackPc($person)
             && (Access::admin() || $person->id === auth()->id());
         $trackerEmployee = $canViewTrackerToken ? $sync->employeeTracker($person) : null;
 
@@ -343,6 +347,7 @@ class AdminController extends Controller
             'person',
             'trackerConfigured',
             'trackerServerUrl',
+            'tracksPc',
             'canViewTrackerToken',
             'trackerEmployee'
         ));
@@ -370,6 +375,9 @@ class AdminController extends Controller
         if (! $sync->shouldSyncUser($person)) {
             return back()->withErrors(['tracker' => 'Hanya akun Karyawan dan Manager yang memakai token Time Tracking.']);
         }
+        if (! $person->tracksPc()) {
+            return back()->withErrors(['tracker' => 'Karyawan ini berstatus Non-PC sehingga tidak memakai token Time Tracking.']);
+        }
 
         $emp = $sync->regenerateEmployeeToken($person);
         if ($emp === null) {
@@ -395,6 +403,9 @@ class AdminController extends Controller
         $data['password'] = Hash::make($data['password']);
         $data['active'] = true;
         $data['allow_all_branches'] = Access::brandAdmin() ? false : $request->boolean('allow_all_branches');
+        $data['pc_tracking_override'] = array_key_exists('pc_tracking_override', $data) && $data['pc_tracking_override'] !== null
+            ? (bool) $data['pc_tracking_override']
+            : null;
         $data['brand_id'] = ($data['role'] ?? null) === 'brand_admin' ? ($data['brand_id'] ?? null) : null;
         $user = User::create($data);
         Audit::record('user', $user->id, 'create');
@@ -420,8 +431,15 @@ class AdminController extends Controller
         unset($data['reset_device']);
 
         $data['allow_all_branches'] = Access::brandAdmin() ? (bool) $person->allow_all_branches : $request->boolean('allow_all_branches');
+        if ($request->has('pc_tracking_override')) {
+            $data['pc_tracking_override'] = array_key_exists('pc_tracking_override', $data) && $data['pc_tracking_override'] !== null
+                ? (bool) $data['pc_tracking_override']
+                : null;
+        } else {
+            unset($data['pc_tracking_override']);
+        }
 
-        $trackedFields = ['name', 'email', 'branch_id', 'allow_all_branches', 'position_id', 'role', 'schedule_type', 'base_salary', 'bank_name', 'bank_account_number', 'bank_account_name', 'active', 'is_test', 'employment_status', 'training_allowance'];
+        $trackedFields = ['name', 'email', 'branch_id', 'allow_all_branches', 'pc_tracking_override', 'position_id', 'role', 'schedule_type', 'base_salary', 'bank_name', 'bank_account_number', 'bank_account_name', 'active', 'is_test', 'employment_status', 'training_allowance'];
         $before = $person->only($trackedFields);
         $person->update($data);
         $after = $person->fresh()->only($trackedFields);

@@ -29,6 +29,15 @@
                         <span class="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">
                             {{ $position->users_count }} Karyawan Terdaftar
                         </span>
+                        @if($position->uses_pc ?? true)
+                            <span class="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">
+                                Pemegang PC (Time Tracking Aktif)
+                            </span>
+                        @else
+                            <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs">
+                                Non-PC (Tidak Klaim Komputer Bersama)
+                            </span>
+                        @endif
                     </div>
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                         {{ $position->name }}

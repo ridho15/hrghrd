@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\Position;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -38,6 +39,11 @@ final class TimeTrackingSyncService
         return in_array((string) $user->role, self::SYNCED_ROLES, true);
     }
 
+    public function shouldTrackPc(User $user): bool
+    {
+        return $this->shouldSyncUser($user) && $user->tracksPc();
+    }
+
     public function syncUser(User $user): bool
     {
         if (! $this->configured()) {
@@ -49,9 +55,28 @@ final class TimeTrackingSyncService
         }
 
         $user->loadMissing(['branch', 'position']);
-        $payload = $this->userPayload($user, $this->shouldSyncUser($user) && (bool) $user->active);
+        $payload = $this->userPayload($user, $this->shouldTrackPc($user) && (bool) $user->active);
 
         return $this->postSync([], [$payload]) !== null;
+    }
+
+    public function syncPositionUsers(Position $position): void
+    {
+        if (! $this->configured()) {
+            return;
+        }
+
+        $users = User::with(['branch', 'position'])
+            ->where('position_id', $position->id)
+            ->whereIn('role', self::SYNCED_ROLES)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (User $u): array => $this->userPayload($u, (bool) $u->active && $u->tracksPc()))
+            ->all();
+
+        if ($users !== []) {
+            $this->postSync([], $users);
+        }
     }
 
     public function deactivateDeletedUser(User $user): bool
@@ -89,7 +114,7 @@ final class TimeTrackingSyncService
             ->whereIn('role', self::SYNCED_ROLES)
             ->orderBy('id')
             ->get()
-            ->map(fn (User $u): array => $this->userPayload($u, (bool) $u->active))
+            ->map(fn (User $u): array => $this->userPayload($u, (bool) $u->active && $u->tracksPc()))
             ->all();
 
         $res = $this->postSync($branches, $users);
@@ -109,12 +134,12 @@ final class TimeTrackingSyncService
      */
     public function employeeTracker(User $user): ?array
     {
-        if (! $this->configured()) {
+        if (! $this->configured() || ! $this->shouldTrackPc($user)) {
             return null;
         }
 
         $data = $this->getSigned('/api/integration/hris/employees/' . (int) $user->id);
-        if ($data === null && $this->shouldSyncUser($user)) {
+        if ($data === null) {
             $this->syncUser($user);
             $data = $this->getSigned('/api/integration/hris/employees/' . (int) $user->id);
         }
@@ -127,7 +152,7 @@ final class TimeTrackingSyncService
      */
     public function regenerateEmployeeToken(User $user): ?array
     {
-        if (! $this->configured() || ! $this->shouldSyncUser($user)) {
+        if (! $this->configured() || ! $this->shouldTrackPc($user)) {
             return null;
         }
 

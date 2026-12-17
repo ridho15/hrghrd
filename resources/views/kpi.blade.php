@@ -277,9 +277,15 @@
                                         <span class="block text-xs font-medium text-slate-600">{{ $r['position'] }} &middot; {{ $r['branch_name'] }}</span>
                                     @endif
                                     @if($result['tracker'])
-                                        <span class="inline-flex items-center mt-1 px-1.5 py-0.5 rounded border text-[10px] font-bold {{ $agentClass }}">
-                                            {{ $agentText }}
-                                        </span>
+                                        @if(! ($r['tracks_pc'] ?? true) && ($r['agent_state'] ?? 'none') === 'none')
+                                            <span class="inline-flex items-center mt-1 px-1.5 py-0.5 rounded border text-[10px] font-bold bg-slate-100 text-slate-600 border-slate-200">
+                                                Non-PC
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center mt-1 px-1.5 py-0.5 rounded border text-[10px] font-bold {{ $agentClass }}">
+                                                {{ $agentText }}
+                                            </span>
+                                        @endif
                                     @endif
                                     <span class="sm:hidden block text-xs font-medium text-slate-700 tabular-nums mt-0.5">{{ $r['present'] }} masuk &middot; <span class="{{ $r['alfa'] ? 'text-rose-700 font-bold' : '' }}">{{ $r['alfa'] }} alfa</span> &middot; {{ $r['late'] }} telat @if($r['active_hours'] !== null)&middot; {{ $fmt($r['active_hours']) }} jam komputer @if($r['productive_pct'] !== null)<span>({{ $fmt($r['productive_pct']) }}% produktif)</span>@endif @endif</span>
                                     <a href="{{ route('kpi.show', ['userId' => $r['user_id'], 'month' => $month]) }}" class="sm:hidden inline-block mt-1 text-xs font-bold text-emerald-700 hover:underline">Detail KPI &amp; Log &rarr;</a>
