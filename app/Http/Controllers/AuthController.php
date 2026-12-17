@@ -6,10 +6,14 @@ use App\Http\Requests\Auth\ForcePasswordUpdateRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\PasswordUpdateRequest;
 use App\Models\User;
+use App\Services\HrGroup\AccountResolver;
+use App\Services\HrGroup\HrGroupClient;
 use App\Support\Audit;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
@@ -19,21 +23,32 @@ class AuthController extends Controller
         return view('login');
     }
 
-    public function login(LoginRequest $request)
+    public function login(LoginRequest $request, AccountResolver $resolver)
     {
         $data = $request->validated();
         $input = trim((string) ($data['login'] ?? $data['email'] ?? ''));
-        $loginField = filter_var($input, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+        $password = (string) $data['password'];
 
-        if (!Auth::attempt([$loginField => $input, 'password' => $data['password'], 'active' => 1])) {
-            $altField = $loginField === 'email' ? 'username' : 'email';
-            if (!Auth::attempt([$altField => $input, 'password' => $data['password'], 'active' => 1])) {
+        if (!$this->attemptLocalLogin($input, $password)) {
+            try {
+                $user = $this->attemptSilentKeycloakLogin($input, $password, $resolver);
+            } catch (Exception $e) {
+                return back()->withInput($request->only('login', 'email'))
+                    ->withErrors([
+                        'login' => $e->getMessage(),
+                        'email' => $e->getMessage(),
+                    ]);
+            }
+
+            if (!$user) {
                 return back()->withInput($request->only('login', 'email'))
                     ->withErrors([
                         'login' => 'Username/email atau kata sandi salah, atau akun tidak aktif.',
                         'email' => 'Username/email atau kata sandi salah, atau akun tidak aktif.',
                     ]);
             }
+
+            Auth::login($user);
         }
 
         $request->session()->regenerate();
@@ -54,6 +69,53 @@ class AuthController extends Controller
         }
 
         return redirect($redirectUrl);
+    }
+
+    private function attemptLocalLogin(string $input, string $password): bool
+    {
+        $loginField = filter_var($input, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+        if (Auth::attempt([$loginField => $input, 'password' => $password, 'active' => 1])) {
+            return true;
+        }
+
+        $altField = $loginField === 'email' ? 'username' : 'email';
+
+        return Auth::attempt([$altField => $input, 'password' => $password, 'active' => 1]);
+    }
+
+    /**
+     * Option B Silent Sync: bila login lokal tidak cocok, verifikasi kredensial ke Keycloak
+     * lalu tautkan/buat akun lokal secara otomatis tanpa menampilkan tombol SSO.
+     */
+    private function attemptSilentKeycloakLogin(string $input, string $password, AccountResolver $resolver): ?User
+    {
+        $client = HrGroupClient::fromConfig();
+        if (!$client) {
+            return null;
+        }
+
+        if (app()->isProduction() && $client->pointsToLocalhost(false)) {
+            Log::warning('HR Group Silent Sync dilewati: HRG_ISSUER masih mengarah ke localhost di produksi.');
+
+            return null;
+        }
+
+        $claims = $client->authenticateWithPassword($input, $password);
+        if (!$claims) {
+            return null;
+        }
+
+        $user = $resolver->resolve($claims);
+
+        // Sinkronkan hash kata sandi lokal agar login berikutnya cepat dan tetap tahan gangguan jaringan
+        if (!Hash::check($password, $user->password)) {
+            $user->forceFill([
+                'password' => Hash::make($password),
+                'must_change_password' => false,
+            ])->save();
+        }
+
+        return $user;
     }
 
     public function logout(Request $request)

@@ -36,7 +36,7 @@ class AccountResolver
         if (!$user) {
             $email = trim((string) ($claims['email'] ?? ''));
             if ($email !== '') {
-                $user = User::where('email', $email)->first();
+                $user = User::whereRaw('LOWER(email) = ?', [Str::lower($email)])->first();
                 if ($user) {
                     $this->linkSub($user, $sub);
                 }
@@ -47,7 +47,7 @@ class AccountResolver
         if (!$user) {
             $username = trim((string) ($claims['preferred_username'] ?? ''));
             if ($username !== '') {
-                $user = User::where('username', $username)->first();
+                $user = User::whereRaw('LOWER(username) = ?', [Str::lower($username)])->first();
                 if ($user) {
                     $this->linkSub($user, $sub);
                 }
@@ -139,13 +139,17 @@ class AccountResolver
             $email = ($username ?: Str::random(8)) . '@hrgroup.local';
         }
 
+        $cleanUsername = $username !== '' && !User::whereRaw('LOWER(username) = ?', [Str::lower($username)])->exists()
+            ? $username
+            : null;
+
         $capabilities = array_values(array_filter($clientRoles, function ($r) {
             return is_string($r) && str_contains($r, ':');
         }));
 
         return User::create([
             'name' => $name,
-            'username' => $username ?: null,
+            'username' => $cleanUsername,
             'email' => $email,
             'password' => bcrypt(Str::random(32)),
             'role' => $appRole,

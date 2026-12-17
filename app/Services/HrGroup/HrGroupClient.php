@@ -4,7 +4,10 @@ namespace App\Services\HrGroup;
 
 use Exception;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 class HrGroupClient
 {
@@ -23,12 +26,32 @@ class HrGroupClient
             return null;
         }
 
-        $issuer = rtrim(config('services.hrgroup.issuer', env('HRG_ISSUER', 'http://localhost:8080/realms/hrgroup')), '/');
-        $clientId = config('services.hrgroup.client_id', env('HRG_CLIENT_ID', 'hrg-hrd'));
-        $clientSecret = config('services.hrgroup.client_secret', env('HRG_CLIENT_SECRET', 'hrd_secret_local_2026'));
-        $redirectUri = config('services.hrgroup.redirect_uri', env('HRG_REDIRECT_URI', 'http://localhost:8000/auth/hr-group/callback'));
+        $issuer = rtrim((string) config('services.hrgroup.issuer', env('HRG_ISSUER', 'http://localhost:8080/realms/hrgroup')), '/');
+        if ($issuer === '') {
+            return null;
+        }
+
+        $clientId = (string) config('services.hrgroup.client_id', env('HRG_CLIENT_ID', 'hrg-hrd'));
+        $clientSecret = (string) config('services.hrgroup.client_secret', env('HRG_CLIENT_SECRET', 'hrd_secret_local_2026'));
+        $redirectUri = (string) config('services.hrgroup.redirect_uri', env('HRG_REDIRECT_URI', 'http://localhost:8000/auth/hr-group/callback'));
 
         return new self($issuer, $clientId, $clientSecret, $redirectUri, true);
+    }
+
+    public function pointsToLocalhost(bool $includeRedirectUri = true): bool
+    {
+        if (self::isLocalhostUrl($this->issuer)) {
+            return true;
+        }
+
+        return $includeRedirectUri && self::isLocalhostUrl($this->redirectUri);
+    }
+
+    private static function isLocalhostUrl(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return $host === '' || in_array($host, ['localhost', '127.0.0.1', '::1'], true);
     }
 
     public static function generateCodeVerifier(): string
@@ -79,6 +102,76 @@ class HrGroupClient
         }
 
         return $response->json();
+    }
+
+    /**
+     * Verifikasi kredensial langsung ke Keycloak (OIDC Direct Grant) untuk Silent Sync.
+     *
+     * @throws RuntimeException jika akun valid namun belum siap / dinonaktifkan di Keycloak
+     */
+    public function authenticateWithPassword(string $usernameOrEmail, string $password): ?array
+    {
+        $tokenUrl = "{$this->issuer}/protocol/openid-connect/token";
+        $payload = [
+            'grant_type' => 'password',
+            'client_id' => $this->clientId,
+            'username' => $usernameOrEmail,
+            'password' => $password,
+            'scope' => 'openid profile email roles',
+        ];
+
+        if ($this->clientSecret !== '') {
+            $payload['client_secret'] = $this->clientSecret;
+        }
+
+        try {
+            $response = Http::asForm()->connectTimeout(3)->timeout(8)->post($tokenUrl, $payload);
+        } catch (Throwable $e) {
+            Log::warning('HR Group Silent Sync: gagal menghubungi server identitas Keycloak.', [
+                'issuer' => $this->issuer,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+
+        if (!$response->successful()) {
+            $errorData = $response->json();
+            $description = is_array($errorData) ? (string) ($errorData['error_description'] ?? '') : '';
+
+            if ($response->status() === 400 && str_contains(strtolower($description), 'not fully set up')) {
+                throw new RuntimeException('Akun HR Group Anda belum menyelesaikan pengaturan kata sandi awal. Silakan login lewat portal Akun HR Group terlebih dahulu.');
+            }
+
+            if ($response->status() === 400 && str_contains(strtolower($description), 'account disabled')) {
+                throw new RuntimeException('Akun HR Group Anda sedang dinonaktifkan oleh administrator.');
+            }
+
+            if ($response->status() >= 500) {
+                Log::warning('HR Group Silent Sync: server identitas mengembalikan error.', [
+                    'status' => $response->status(),
+                ]);
+            }
+
+            return null;
+        }
+
+        $tokens = $response->json();
+        if (!is_array($tokens)) {
+            return null;
+        }
+
+        $claims = $this->extractClaimsFromTokens($tokens);
+
+        return ($claims['sub'] ?? '') !== '' ? $claims : null;
+    }
+
+    public function extractClaimsFromTokens(array $tokens): array
+    {
+        $accessPayload = $this->parseJwtPayload((string) ($tokens['access_token'] ?? ''));
+        $idPayload = $this->parseJwtPayload((string) ($tokens['id_token'] ?? ''));
+
+        return array_merge($idPayload, $accessPayload);
     }
 
     public function parseJwtPayload(string $jwt): array

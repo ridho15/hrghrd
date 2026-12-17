@@ -34,5 +34,6 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="TIME_TRACKING_URL" value=""/>
         <env name="TIME_TRACKING_SECRET" value=""/>
+        <env name="HRG_ENABLED" value="false"/>
     </php>
 </phpunit>
