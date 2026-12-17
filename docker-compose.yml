@@ -31,6 +31,12 @@ services:
       TIME_TRACKING_URL: "${TIME_TRACKING_URL:-http://time_tracking:3000}"
       TIME_TRACKING_PUBLIC_URL: "${TIME_TRACKING_PUBLIC_URL:-http://localhost:3017}"
       TIME_TRACKING_SECRET: "${TIME_TRACKING_SECRET:-}"
+      HRG_ENABLED: "${HRG_ENABLED:-false}"
+      HRG_SHOW_SSO_BUTTON: "${HRG_SHOW_SSO_BUTTON:-false}"
+      HRG_ISSUER: "${HRG_ISSUER:-}"
+      HRG_CLIENT_ID: "${HRG_CLIENT_ID:-hrg-hrd}"
+      HRG_CLIENT_SECRET: "${HRG_CLIENT_SECRET:-}"
+      HRG_REDIRECT_URI: "${HRG_REDIRECT_URI:-}"
     depends_on:
       - mysql
     volumes:
