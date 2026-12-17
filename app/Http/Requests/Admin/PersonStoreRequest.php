@@ -12,6 +12,16 @@ class PersonStoreRequest extends FormRequest
         return Access::canManageEmployees();
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('pc_tracking_override')) {
+            $raw = $this->input('pc_tracking_override');
+            if ($raw === '' || $raw === 'inherit' || $raw === null) {
+                $this->merge(['pc_tracking_override' => null]);
+            }
+        }
+    }
+
     public function rules(): array
     {
         return [
@@ -24,6 +34,7 @@ class PersonStoreRequest extends FormRequest
             'schedule_type' => 'nullable|in:shift,office_hours,flexible',
             'branch_id' => 'nullable|required_unless:role,admin,brand_admin|exists:branches,id',
             'allow_all_branches' => 'nullable|boolean',
+            'pc_tracking_override' => 'nullable|boolean',
             'position_id' => 'nullable|exists:positions,id',
             'bank_name' => 'nullable|string|max:60',
             'bank_account_number' => 'nullable|string|max:60',

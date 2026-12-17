@@ -74,6 +74,29 @@
                     <p class="text-[11px] text-rose-600 font-semibold mt-1">{{ $message }}</p>
                 @enderror
             </div>
+
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                <input type="hidden" name="uses_pc" value="0">
+                <label for="uses_pc" class="flex items-start gap-3 cursor-pointer">
+                    <input
+                        type="checkbox"
+                        name="uses_pc"
+                        id="uses_pc"
+                        value="1"
+                        @checked((string) old('uses_pc', ($position->uses_pc ?? true) ? '1' : '0') === '1')
+                        class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    >
+                    <div>
+                        <span class="text-xs font-bold text-slate-800">Jabatan ini menggunakan komputer (PC)</span>
+                        <p class="text-[11px] text-slate-500 m-0 mt-0.5 leading-relaxed">
+                            Aktifkan untuk staf yang bekerja memakai komputer/kasir kantor. Matikan untuk jabatan non-PC seperti OB atau petugas lapangan agar absen QR mereka tidak mengklaim sesi komputer bersama.
+                        </p>
+                    </div>
+                </label>
+                @error('uses_pc')
+                    <p class="text-[11px] text-rose-600 font-semibold mt-1">{{ $message }}</p>
+                @enderror
+            </div>
         </div>
 
         {{-- Footer Tombol Aksi --}}

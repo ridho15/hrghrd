@@ -24,10 +24,11 @@
     $r = $detail['row'];
     $agent = $detail['agent'];
     $agentState = $agent['state'] ?? 'none';
-    [$agentText, $agentClass] = match ($agentState) {
-        'online' => ['Agent Online', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-        'paused' => ['Pelacakan Dijeda', 'bg-amber-50 text-amber-800 border-amber-200'],
-        'offline' => ['Agent Offline', 'bg-rose-50 text-rose-700 border-rose-200'],
+    [$agentText, $agentClass] = match (true) {
+        $agentState === 'online' => ['Agent Online', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+        $agentState === 'paused' => ['Pelacakan Dijeda', 'bg-amber-50 text-amber-800 border-amber-200'],
+        $agentState === 'offline' => ['Agent Offline', 'bg-rose-50 text-rose-700 border-rose-200'],
+        ! ($r['tracks_pc'] ?? true) => ['Non-PC (Tanpa Komputer)', 'bg-slate-100 text-slate-600 border-slate-200'],
         default => ['Agent Belum Terpasang', 'bg-slate-100 text-slate-600 border-slate-200'],
     };
 @endphp

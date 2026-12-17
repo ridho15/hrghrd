@@ -31,6 +31,7 @@ class User extends Authenticatable
         'schedule_type',
         'branch_id',
         'allow_all_branches',
+        'pc_tracking_override',
         'position_id',
         'hired_at',
         'ended_at',
@@ -65,6 +66,7 @@ class User extends Authenticatable
             'annual_leave_quota' => 'integer',
             'active' => 'boolean',
             'allow_all_branches' => 'boolean',
+            'pc_tracking_override' => 'boolean',
             'must_change_password' => 'boolean',
             'capabilities' => 'array',
         ];
@@ -294,6 +296,29 @@ class User extends Authenticatable
     public function canRoamBranches(): bool
     {
         return (bool) ($this->allow_all_branches ?? false);
+    }
+
+    /**
+     * Menentukan apakah karyawan memakai/tercatat di pelacakan PC (Time Tracking).
+     * Override per karyawan diprioritaskan; jika null, mengikuti aturan jabatan.
+     */
+    public function tracksPc(): bool
+    {
+        if ($this->pc_tracking_override !== null) {
+            return (bool) $this->pc_tracking_override;
+        }
+
+        if ($this->position_id) {
+            $position = $this->relationLoaded('position')
+                ? $this->position
+                : $this->position()->first(['id', 'uses_pc']);
+
+            if ($position !== null) {
+                return (bool) ($position->uses_pc ?? true);
+            }
+        }
+
+        return true;
     }
 
     public function isShiftSchedule(): bool

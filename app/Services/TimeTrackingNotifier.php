@@ -44,6 +44,11 @@ final class TimeTrackingNotifier
             return;
         }
 
+        // Karyawan non-PC (mis. OB) tetap absen normal di HRD, tetapi tidak mengklaim sesi komputer bersama.
+        if ($action === 'in' && method_exists($user, 'tracksPc') && ! $user->tracksPc()) {
+            return;
+        }
+
         $normalizedBranch = $branchCode !== null && trim($branchCode) !== '' ? strtoupper(trim($branchCode)) : null;
 
         // Absen masuk tanpa kode komputer maupun kode cabang tidak mengubah apa pun di Time Tracking.
@@ -51,8 +56,8 @@ final class TimeTrackingNotifier
             return;
         }
 
-        // Koreksi presensi historis (> 6 hari lalu) tidak boleh menutup sesi aktif hari ini.
-        if ($action === 'out' && $at !== null && $at->lt(now()->subDays(6))) {
+        // Koreksi presensi historis (> 6 hari lalu) tidak boleh mengganggu sesi aktif hari ini.
+        if ($at !== null && $at->lt(now()->subDays(6))) {
             return;
         }
 
@@ -74,8 +79,9 @@ final class TimeTrackingNotifier
         $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
 
         try {
-            $response = Http::connectTimeout(2)
-                ->timeout(3)
+            $response = Http::connectTimeout(3)
+                ->timeout(5)
+                ->retry(2, 50, null, false)
                 ->withHeaders([
                     'X-HRG-Timestamp' => $timestamp,
                     'X-HRG-Signature' => $signature,

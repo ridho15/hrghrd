@@ -639,6 +639,24 @@
                 </p>
             @endif
         </section>
+    @elseif(isset($tracksPc) && ! $tracksPc && in_array($person->role, ['employee', 'manager'], true) && (\App\Support\Access::admin() || $person->id === auth()->id()))
+        <section class="bg-slate-50 rounded-2xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 m-0">Status Pelacakan Komputer: Non-PC</h3>
+                <p class="text-xs text-slate-600 m-0 mt-1">
+                    @if($person->pc_tracking_override === false)
+                        Karyawan ini diatur khusus sebagai Non-PC pada profil karyawan. Absensi QR tetap berjalan normal tanpa mengambil alih komputer bersama cabang.
+                    @else
+                        Karyawan ini tidak memegang komputer (mengikuti jabatan {{ $person->position?->name ?? 'terkait' }}). Absensi QR tetap berjalan normal tanpa mengambil alih komputer bersama cabang.
+                    @endif
+                </p>
+            </div>
+            @if(\App\Support\Access::canManageEmployees())
+                <a href="{{ route('people.edit', $person->id) }}" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 shrink-0 self-start sm:self-auto">
+                    Ubah Pengaturan PC
+                </a>
+            @endif
+        </section>
     @endif
 
     @if(auth()->id() === $person->id || \App\Support\Access::admin())

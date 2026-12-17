@@ -448,8 +448,9 @@ final class AttendanceService
         abort_if($ex->user_id === $reviewer->id && ! Access::admin(), 403, 'Manajer tidak dapat menyetujui pengajuan pengecualian sendiri.');
         Period::writable($shift->branch_id, $shift->start_at->toDateString());
 
+        $checkinAt = null;
         $checkoutAt = null;
-        DB::transaction(function () use ($ex, $shift, $reviewer, $decision, $reviewNote, $actualTime, &$checkoutAt) {
+        DB::transaction(function () use ($ex, $shift, $reviewer, $decision, $reviewNote, $actualTime, &$checkinAt, &$checkoutAt) {
             if ($decision === 'approved') {
                 $attendance = Attendance::where('shift_id', $shift->id)->first();
                 $shiftDate = Carbon::parse($shift->start_at, 'Asia/Jakarta')->toDateString();
@@ -478,6 +479,10 @@ final class AttendanceService
                         $attendance->update($values);
                     } else {
                         Attendance::create($values + ['shift_id' => $shift->id, 'user_id' => $ex->user_id]);
+                    }
+
+                    if (! $attendance?->checkout_at) {
+                        $checkinAt = $claimed;
                     }
                 } else {
                     abort_unless($attendance && $attendance->checkin_at && ! $attendance->checkout_at, 409, 'Check-in belum ada atau sudah check-out.');
@@ -550,8 +555,12 @@ final class AttendanceService
             Audit::record('attendance_exception', $ex->id, $decision, $reviewNote);
         });
 
-        if ($decision === 'approved' && $ex->action === 'out') {
-            $this->notifyCheckout((int) $ex->user_id, $checkoutAt);
+        if ($decision === 'approved') {
+            if ($ex->action === 'in' && $checkinAt !== null) {
+                $this->notifyCheckin((int) $ex->user_id, $shift->branch?->code, $checkinAt);
+            } elseif ($ex->action === 'out') {
+                $this->notifyCheckout((int) $ex->user_id, $checkoutAt);
+            }
         }
     }
 
@@ -590,6 +599,10 @@ final class AttendanceService
         $before = $attendance->toArray();
         $attendance->update($values);
         Audit::record('attendance', $attendance->id, 'correction', $data['reason'], $before, $values);
+
+        if (($before['checkin_at'] ?? null) === null && $checkin !== null && $checkout === null && $data['status'] !== 'absent') {
+            $this->notifyCheckin((int) $attendance->user_id, $shift->branch?->code, Carbon::parse($checkin, 'Asia/Jakarta'));
+        }
 
         if (($before['checkout_at'] ?? null) === null && ($checkout !== null || $data['status'] === 'absent')) {
             $this->notifyCheckout((int) $attendance->user_id, $checkout ? Carbon::parse($checkout, 'Asia/Jakarta') : null);
@@ -665,11 +678,23 @@ final class AttendanceService
             Audit::record('attendance', $attendance->id, 'manual_admin_create', $data['reason'], null, $values);
         }
 
+        if ($checkin !== null && $checkout === null && $data['status'] !== 'absent') {
+            $this->notifyCheckin((int) $shift->user_id, $shift->branch?->code, Carbon::parse($checkin, 'Asia/Jakarta'));
+        }
+
         if ($checkout !== null || $data['status'] === 'absent') {
             $this->notifyCheckout((int) $shift->user_id, $checkout ? Carbon::parse($checkout, 'Asia/Jakarta') : null);
         }
 
         return $attendance;
+    }
+
+    private function notifyCheckin(int $userId, ?string $branchCode, ?Carbon $at = null): void
+    {
+        $user = User::find($userId);
+        if ($user) {
+            app(TimeTrackingNotifier::class)->attendance($user, 'in', null, $at, $branchCode);
+        }
     }
 
     private function notifyCheckout(int $userId, ?Carbon $at = null): void

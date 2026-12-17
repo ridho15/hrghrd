@@ -194,6 +194,25 @@
                     </div>
                 </label>
             </div>
+
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                <label for="pc_tracking_override" class="block text-xs font-bold text-slate-800 mb-1.5">
+                    Pelacakan Komputer (Time Tracking &amp; Komputer Bersama)
+                </label>
+                @php $pcCreateVal = old('pc_tracking_override', 'inherit'); @endphp
+                <select
+                    id="pc_tracking_override"
+                    name="pc_tracking_override"
+                    class="w-full sm:w-80 h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                >
+                    <option value="inherit" @selected($pcCreateVal === 'inherit' || $pcCreateVal === null || $pcCreateVal === '')>Ikut pengaturan jabatan (disarankan)</option>
+                    <option value="1" @selected((string) $pcCreateVal === '1')>Ya, karyawan ini memakai PC</option>
+                    <option value="0" @selected((string) $pcCreateVal === '0')>Tidak, karyawan ini Non-PC</option>
+                </select>
+                <p class="text-[11px] text-slate-500 m-0 mt-1.5 leading-relaxed">
+                    Biarkan mengikuti jabatan kecuali untuk pengecualian khusus. Karyawan Non-PC tetap absen QR seperti biasa tanpa mengambil alih komputer kasir/admin.
+                </p>
+            </div>
         </section>
 
         {{-- Kartu 3: Kompensasi & Tanggal Kontrak Kerja --}}

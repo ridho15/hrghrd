@@ -12,7 +12,15 @@ class Position extends Model
 
     protected $fillable = [
         'name',
+        'uses_pc',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'uses_pc' => 'boolean',
+        ];
+    }
 
     public function users(): HasMany
     {

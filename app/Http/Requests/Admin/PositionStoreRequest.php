@@ -16,6 +16,7 @@ class PositionStoreRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:100|unique:positions,name',
+            'uses_pc' => 'nullable|boolean',
         ];
     }
 
@@ -25,6 +26,7 @@ class PositionStoreRequest extends FormRequest
             'name.required' => 'Nama jabatan wajib diisi.',
             'name.unique' => 'Nama jabatan sudah terdaftar.',
             'name.max' => 'Nama jabatan maksimal 100 karakter.',
+            'uses_pc.boolean' => 'Pilihan pemakaian PC harus bernilai ya atau tidak.',
         ];
     }
 }

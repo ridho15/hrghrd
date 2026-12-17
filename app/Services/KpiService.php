@@ -309,6 +309,7 @@ class KpiService
             'user_id' => (int) $r['employee']->id,
             'name' => (string) $r['employee']->name,
             'position' => $r['employee']->position->name ?? null,
+            'tracks_pc' => method_exists($r['employee'], 'tracksPc') ? $r['employee']->tracksPc() : true,
             'branch_id' => (int) $branch->id,
             'branch_name' => (string) $branch->name,
             'brand_id' => $branch->brand_id ? (int) $branch->brand_id : 0,

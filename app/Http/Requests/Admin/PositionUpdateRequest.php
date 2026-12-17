@@ -24,6 +24,7 @@ class PositionUpdateRequest extends FormRequest
                 'max:100',
                 Rule::unique('positions', 'name')->ignore($id),
             ],
+            'uses_pc' => 'nullable|boolean',
         ];
     }
 
@@ -33,6 +34,7 @@ class PositionUpdateRequest extends FormRequest
             'name.required' => 'Nama jabatan wajib diisi.',
             'name.unique' => 'Nama jabatan sudah terdaftar.',
             'name.max' => 'Nama jabatan maksimal 100 karakter.',
+            'uses_pc.boolean' => 'Pilihan pemakaian PC harus bernilai ya atau tidak.',
         ];
     }
 }

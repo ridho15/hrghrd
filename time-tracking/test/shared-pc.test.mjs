@@ -379,3 +379,65 @@ test('HRIS employee detail, timeline, website tracking, and category sync respec
   assert.equal(detailAfter.json.summary.productivity.productive, 600);
   assert.equal(detailAfter.json.summary.productivity.unproductive, 0);
 });
+
+test('admin-added shared PC infers branch_code from kiosk_url and supports shift-change fallback', async () => {
+  const sunriseRes = await call('POST', '/api/admin/devices', {
+    token: admin,
+    body: { label: 'PC Kasir Sunrise Padel', kiosk_url: 'https://hrd.hrgroup.id/kiosk/qr/SUNRISE' },
+  });
+  assert.equal(sunriseRes.status, 201);
+  const sunrisePc = sunriseRes.json.device;
+  assert.equal(sunrisePc.branch_code, 'SUNRISE');
+  assert.equal(sunrisePc.is_default, 1);
+
+  const pagi = { id: 601, email: 'pagi@sunrise.test', name: 'Staf Pagi' };
+  const siang = { id: 602, email: 'siang@sunrise.test', name: 'Staf Siang' };
+
+  const ciPagi = await hris('check_in', { user: pagi, branch_code: 'SUNRISE', at: minutesAgo(120) });
+  assert.equal(ciPagi.json.device_code, sunrisePc.code);
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: sunrisePc.device_token, body: {} })).json.employee, 'Staf Pagi');
+
+  // Pergantian shift siang: absen masuk (baik lewat QR atau fallback cabang) langsung memindahkan PC ke Staf Siang
+  const ciSiang = await hris('check_in', { user: siang, branch_code: 'SUNRISE', at: minutesAgo(2) });
+  assert.equal(ciSiang.json.device_code, sunrisePc.code);
+  assert.equal(ciSiang.json.changed, true);
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: sunrisePc.device_token, body: {} })).json.employee, 'Staf Siang');
+});
+
+test('marking non-PC employee inactive via HRIS sync closes stray shared-PC session and ignores non-PC check-in', async () => {
+  const sunriseRes = await call('POST', '/api/admin/devices', {
+    token: admin,
+    body: { label: 'PC Kasir 2 Sunrise', kiosk_url: 'https://hrd.hrgroup.id/kiosk/qr/SR2' },
+  });
+  const pc2 = sunriseRes.json.device;
+  const ob = { id: 701, email: 'ob.sr2@sunrise.test', name: 'Andi OB' };
+  const kasir = { id: 702, email: 'kasir.sr2@sunrise.test', name: 'Sari Kasir' };
+
+  const signedSync = (users) => {
+    const ts = Math.floor(Date.now() / 1000);
+    const raw = JSON.stringify({ branches: [], users });
+    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw}`).digest('hex');
+    return call('POST', '/api/integration/hris/sync', {
+      raw,
+      headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
+    });
+  };
+
+  // Sebelumnya OB sempat tercatat di PC bersama
+  await hris('check_in', { user: ob, device_code: pc2.code, at: minutesAgo(30) });
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: pc2.device_token, body: {} })).json.employee, 'Andi OB');
+
+  // Admin menandai jabatan OB = Non-PC -> sync mengirim active: false -> sesi OB di PC langsung tertutup
+  const syncRes = await signedSync([{ id: ob.id, name: ob.name, email: ob.email, position: 'OB', active: false }]);
+  assert.equal(syncRes.status, 200);
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: pc2.device_token, body: {} })).json.employee, null);
+
+  // Kasir check-in di PC2
+  await hris('check_in', { user: kasir, device_code: pc2.code, at: minutesAgo(5) });
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: pc2.device_token, body: {} })).json.employee, 'Sari Kasir');
+
+  // Bila OB check-in lagi, diabaikan (employee_inactive) dan sesi Sari Kasir tetap utuh
+  const obRetry = await hris('check_in', { user: ob, device_code: pc2.code, at: minutesAgo(1) });
+  assert.equal(obRetry.json.ignored, 'employee_inactive');
+  assert.equal((await call('POST', '/api/agent/heartbeat', { token: pc2.device_token, body: {} })).json.employee, 'Sari Kasir');
+});

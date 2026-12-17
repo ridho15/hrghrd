@@ -525,12 +525,24 @@ const DEVICE_COLS = `d.id, d.code, d.label, d.kiosk_url, d.branch_code, d.is_def
   strftime('%Y-%m-%dT%H:%M:%SZ', d.last_seen) AS last_seen,
   strftime('%Y-%m-%dT%H:%M:%SZ', d.created_at) AS created_at`;
 
-export function createDevice({ label, kiosk_url = null, branch_code = null, is_default = false }) {
-  const bc = branch_code ? String(branch_code).trim().toUpperCase() : null;
+export function branchCodeFromKioskUrl(kioskUrl) {
+  if (!kioskUrl) return null;
+  try {
+    const pathname = new URL(kioskUrl).pathname.replace(/\/+$/, '');
+    const m = /\/kiosk\/qr\/([A-Za-z0-9_-]{1,24})$/i.exec(pathname);
+    return m ? m[1].toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createDevice({ label, kiosk_url = null, branch_code = null, is_default = null }) {
+  const bc = (branch_code ? String(branch_code).trim().toUpperCase() : null) || branchCodeFromKioskUrl(kiosk_url);
+  const makeDefault = is_default === true || (is_default === null && bc !== null && !getDefaultDeviceByBranch(bc));
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const info = db.prepare('INSERT INTO devices (code, label, device_token, kiosk_url, branch_code, is_default) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url, bc, is_default ? 1 : 0);
+        .run(newDeviceCode(), label, 'dev_' + newToken(), kiosk_url, bc, makeDefault ? 1 : 0);
       return getDevice(Number(info.lastInsertRowid), { includeToken: true });
     } catch (e) {
       if (!/UNIQUE/.test(String(e))) throw e;
@@ -565,13 +577,7 @@ export function syncHrisBranch({ code, name, active = true, kiosk_url = null }) 
   if (!existing) {
     // Adopt an unlinked branch device whose kiosk_url already targets this branch code.
     const candidates = db.prepare('SELECT * FROM devices WHERE branch_code IS NULL ORDER BY id').all();
-    const match = candidates.find(d => {
-      if (!d.kiosk_url) return false;
-      try {
-        const parts = new URL(d.kiosk_url).pathname.replace(/\/+$/, '').split('/');
-        return String(parts.at(-1) || '').toUpperCase() === bc;
-      } catch { return false; }
-    });
+    const match = candidates.find(d => branchCodeFromKioskUrl(d.kiosk_url) === bc);
     if (match) {
       db.prepare('UPDATE devices SET branch_code = ?, is_default = 1, kiosk_url = COALESCE(?, kiosk_url) WHERE id = ?')
         .run(bc, kiosk_url, match.id);
@@ -617,8 +623,12 @@ export function listDevices({ includeToken = false } = {}) {
 }
 
 export function updateDevice(id, { label, kiosk_url }) {
-  const info = db.prepare('UPDATE devices SET label = ?, kiosk_url = ? WHERE id = ?').run(label, kiosk_url, id);
-  if (info.changes === 0) throw new Error('device not found');
+  const existing = db.prepare('SELECT id, branch_code, is_default FROM devices WHERE id = ?').get(id);
+  if (!existing) throw new Error('device not found');
+  const nextBranch = existing.branch_code || branchCodeFromKioskUrl(kiosk_url);
+  const nextDefault = existing.is_default ? 1 : (nextBranch && !getDefaultDeviceByBranch(nextBranch) ? 1 : 0);
+  db.prepare('UPDATE devices SET label = ?, kiosk_url = ?, branch_code = ?, is_default = ? WHERE id = ?')
+    .run(label, kiosk_url, nextBranch, nextDefault, id);
   return getDevice(id, { includeToken: true });
 }
 
