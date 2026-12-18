@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\LeaveApiController;
 use App\Http\Controllers\Api\PayrollApiController;
 use App\Http\Controllers\Api\ProfileApiController;
 use App\Http\Controllers\Api\ShiftApiController;
+use App\Services\HrGroup\KeycloakSyncService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -20,6 +22,27 @@ use Illuminate\Support\Facades\Route;
 // --- Public Auth Route ---
 Route::post('/auth/login', [AuthApiController::class, 'login'])
     ->middleware('throttle:10,1');
+
+// --- Signed Server-to-Server Sync Trigger dari Admin Portal HR Group ---
+Route::post('/integration/hrgroup/trigger-sync', function (Request $request, KeycloakSyncService $sync) {
+    if (! $sync->verifyIncomingHmac($request)) {
+        return response()->json(['success' => false, 'message' => 'Tanda tangan sinkronisasi tidak valid.'], 401);
+    }
+
+    if (! $sync->configured()) {
+        return response()->json([
+            'success' => false,
+            'message' => 'HRG_PORTAL_URL atau HRG_SYNC_SECRET belum diatur di server HRD.',
+        ], 400);
+    }
+
+    $result = $sync->syncAll();
+
+    return response()->json([
+        'success' => $result['ok'],
+        'data' => $result,
+    ], $result['ok'] ? 200 : 502);
+})->middleware('throttle:10,1');
 
 // --- Protected Routes (Sanctum + Active User) ---
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
