@@ -144,6 +144,11 @@
                                 @else
                                     {{ $detail['overtime_minutes'] }} Menit lembur terverifikasi
                                 @endif
+                                @if(($detail['overtime_deposit_in'] ?? 0) > 0 || ($detail['overtime_deposit_out'] ?? 0) > 0)
+                                    <span class="block text-[10px] text-slate-400">
+                                        Deposit masuk: {{ $detail['overtime_deposit_in'] ?? 0 }} mnt &middot; Sisa deposit ke bulan depan: {{ $detail['overtime_deposit_out'] ?? 0 }} mnt
+                                    </span>
+                                @endif
                             </span>
                         </div>
                         <strong class="text-emerald-800 tabular-nums font-bold">+ Rp{{ number_format($detail['overtime_pay'], 0, ',', '.') }}</strong>

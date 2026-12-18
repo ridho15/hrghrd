@@ -11,6 +11,7 @@ final class Rules
         'late_penalty_per_unit' => '10000', 'late_reject_minutes' => '60',
         'checkin_early_minutes' => '60', 'checkout_late_hours' => '6',
         'overtime_threshold_minutes' => '90', 'overtime_max_daily_minutes' => '240',
+        'overtime_deposit_min_minutes' => '30', // Minimal sisa menit per kejadian untuk didepositkan lintas bulan (0 = nonaktif)
         'overtime_calculation_basis' => 'per_hour', // 'per_hour' atau 'per_minute'
         'overtime_rate_scheme' => 'fixed_amount', // 'fixed_amount', 'hourly_prorata', 'statutory_pp35'
         'overtime_unit_minutes' => '60', // Durasi per 1 unit lembur (15, 30, 60 menit)
@@ -52,7 +53,9 @@ final class Rules
             return 0;
         }
 
-        return min(max(0, self::int('overtime_max_daily_minutes')), $extraMinutes);
+        $maxDaily = max(0, self::int('overtime_max_daily_minutes'));
+
+        return $maxDaily > 0 ? min($maxDaily, $extraMinutes) : $extraMinutes;
     }
 
     public static function overtimeUnits(int $minutes): int
