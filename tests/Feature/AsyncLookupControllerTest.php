@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Brand;
 use App\Models\Position;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AsyncLookupControllerTest extends TestCase
@@ -17,6 +18,7 @@ class AsyncLookupControllerTest extends TestCase
         $this->getJson('/lookups/branches')->assertUnauthorized();
         $this->getJson('/lookups/positions')->assertUnauthorized();
         $this->getJson('/lookups/brands')->assertUnauthorized();
+        $this->getJson('/lookups/geocode?q=Jakarta')->assertUnauthorized();
     }
 
     public function test_admin_can_search_employees_branches_positions_and_brands_with_limit(): void
@@ -107,5 +109,53 @@ class AsyncLookupControllerTest extends TestCase
         $branchRes->assertOk()
             ->assertJsonCount(1, 'results')
             ->assertJsonPath('results.0.label', 'Cabang B1');
+    }
+
+    public function test_geocode_lookup_returns_recommendations_caches_results_and_handles_upstream_failure(): void
+    {
+        $this->actingAsAdmin();
+
+        Http::fake([
+            'https://nominatim.openstreetmap.org/search*Sudirman*' => Http::response([
+                [
+                    'name' => 'Jalan Jenderal Sudirman',
+                    'display_name' => 'Jalan Jenderal Sudirman, Karet Semanggi, Setiabudi, Jakarta Selatan, DKI Jakarta, Indonesia',
+                    'lat' => '-6.2215432',
+                    'lon' => '106.8132109',
+                ],
+                [
+                    'name' => 'Stasiun Sudirman',
+                    'display_name' => 'Stasiun Sudirman, Dukuh Atas, Jakarta Pusat, DKI Jakarta, Indonesia',
+                    'lat' => '-6.2023456',
+                    'lon' => '106.8234567',
+                ],
+            ], 200),
+            'https://nominatim.openstreetmap.org/search*LokasiErrorTest*' => Http::response('Upstream Error', 500),
+        ]);
+
+        // Query terlalu pendek (<2 karakter) -> hasil kosong tanpa panggil upstream
+        $this->getJson('/lookups/geocode?q=a')
+            ->assertOk()
+            ->assertExactJson(['results' => []]);
+        Http::assertNothingSent();
+
+        // Happy path: Nominatim mengembalikan daftar rekomendasi lokasi
+        $res = $this->getJson('/lookups/geocode?q=Sudirman+Jakarta');
+        $res->assertOk()
+            ->assertJsonCount(2, 'results')
+            ->assertJsonPath('results.0.label', 'Jalan Jenderal Sudirman')
+            ->assertJsonPath('results.0.lat', -6.221543)
+            ->assertJsonPath('results.0.lng', 106.813211)
+            ->assertJsonPath('results.1.label', 'Stasiun Sudirman');
+
+        // Permintaan kedua dengan query sama dilayani dari cache (tidak hit upstream lagi)
+        $this->getJson('/lookups/geocode?q=Sudirman+Jakarta')->assertOk()->assertJsonCount(2, 'results');
+        Http::assertSentCount(1);
+
+        // Negative path: upstream error 500 -> respons ramah 502 tanpa stack trace
+        $errRes = $this->getJson('/lookups/geocode?q=LokasiErrorTest');
+        $errRes->assertStatus(502)
+            ->assertJsonPath('results', [])
+            ->assertJsonStructure(['results', 'message']);
     }
 }
