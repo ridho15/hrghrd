@@ -158,4 +158,60 @@ class AsyncLookupControllerTest extends TestCase
             ->assertJsonPath('results', [])
             ->assertJsonStructure(['results', 'message']);
     }
+
+    public function test_geocode_lookup_decodes_plus_code_normalizes_indonesian_abbreviations_and_direct_coords(): void
+    {
+        $this->actingAsAdmin();
+
+        // 1. Direct coordinate paste -> langsung tanpa HTTP request
+        $direct = $this->getJson('/lookups/geocode?q=' . urlencode('-6.178688, 106.763813'));
+        $direct->assertOk()
+            ->assertJsonCount(1, 'results')
+            ->assertJsonPath('results.0.label', 'Koordinat Langsung')
+            ->assertJsonPath('results.0.lat', -6.178688)
+            ->assertJsonPath('results.0.lng', 106.763813);
+        Http::assertNothingSent();
+
+        // 2. Full Plus Code -> decode langsung tanpa HTTP request
+        $fullPlus = $this->getJson('/lookups/geocode?q=' . urlencode('6P58RQC7+GGC'));
+        $fullPlus->assertOk()
+            ->assertJsonCount(1, 'results')
+            ->assertJsonPath('results.0.label', 'Plus Code 6P58RQC7+GGC');
+        $fullLat = (float) $fullPlus->json('results.0.lat');
+        $fullLng = (float) $fullPlus->json('results.0.lng');
+        $this->assertEqualsWithDelta(-6.178688, $fullLat, 0.0005);
+        $this->assertEqualsWithDelta(106.763813, $fullLng, 0.0005);
+        Http::assertNothingSent();
+
+        // 3. Short Plus Code + singkatan Google Maps Indonesia ("Kedoya Sel., Kota Jakarta Barat...")
+        Http::fake([
+            'https://nominatim.openstreetmap.org/search*' => function ($request) {
+                $q = (string) ($request->data()['q'] ?? '');
+                if (str_contains($q, 'Kedoya Sel.')) {
+                    return Http::response([], 200);
+                }
+                if (str_contains($q, 'Kedoya Selatan')) {
+                    return Http::response([
+                        [
+                            'name' => 'Kedoya Selatan',
+                            'display_name' => 'Kedoya Selatan, Kebon Jeruk, Jakarta Barat, Daerah Khusus Ibukota Jakarta, Indonesia',
+                            'lat' => '-6.1806380',
+                            'lon' => '106.7603535',
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([], 200);
+            },
+        ]);
+
+        $shortPlus = $this->getJson('/lookups/geocode?q=' . urlencode('RQC7+GGC Kedoya Sel., Kota Jakarta Barat, Daerah Khusus Ibukota Jakarta'));
+        $shortPlus->assertOk()
+            ->assertJsonPath('results.0.label', 'Plus Code RQC7+GGC');
+
+        $shortLat = (float) $shortPlus->json('results.0.lat');
+        $shortLng = (float) $shortPlus->json('results.0.lng');
+        $this->assertEqualsWithDelta($fullLat, $shortLat, 0.00001);
+        $this->assertEqualsWithDelta($fullLng, $shortLng, 0.00001);
+    }
 }

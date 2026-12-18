@@ -415,8 +415,8 @@
 
                     const selectSuggestion = (item) => {
                         if (!item) return;
-                        updateCoordinates(item.lat, item.lng, true);
-                        map.setView([item.lat, item.lng], 16);
+                        updateCoordinates(item.lat, item.lng, false);
+                        map.setView([item.lat, item.lng], 16, { animate: false });
                         if (searchInput) searchInput.value = item.label || item.display_name || '';
                         hideResults();
                     };
