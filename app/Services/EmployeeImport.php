@@ -102,7 +102,7 @@ final class EmployeeImport
                 ]);
             }
 
-            DB::table('users')->insert([
+            $insertedId = DB::table('users')->insertGetId([
                 'name' => $v['name'],
                 'email' => $v['email'],
                 'password' => Hash::make('Demo12345!'),
@@ -115,6 +115,9 @@ final class EmployeeImport
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            if ($importedUser = \App\Models\User::find($insertedId)) {
+                app(\App\Services\HrGroup\KeycloakSyncService::class)->syncUser($importedUser);
+            }
             $ok++;
         }
 

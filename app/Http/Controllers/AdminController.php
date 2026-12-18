@@ -28,6 +28,7 @@ use App\Models\ShiftExchange;
 use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\EmployeeImport;
+use App\Services\HrGroup\KeycloakSyncService;
 use App\Services\ShiftExchangeService;
 use App\Services\ShiftService;
 use App\Services\TimeTrackingSyncService;
@@ -400,7 +401,8 @@ class AdminController extends Controller
     public function person(PersonStoreRequest $request)
     {
         $data = $request->validated();
-        $data['password'] = Hash::make($data['password']);
+        $plainPassword = (string) $data['password'];
+        $data['password'] = Hash::make($plainPassword);
         $data['active'] = true;
         $data['allow_all_branches'] = Access::brandAdmin() ? false : $request->boolean('allow_all_branches');
         $data['pc_tracking_override'] = array_key_exists('pc_tracking_override', $data) && $data['pc_tracking_override'] !== null
@@ -408,6 +410,7 @@ class AdminController extends Controller
             : null;
         $data['brand_id'] = ($data['role'] ?? null) === 'brand_admin' ? ($data['brand_id'] ?? null) : null;
         $user = User::create($data);
+        app(KeycloakSyncService::class)->syncCredentials($user, $plainPassword);
         Audit::record('user', $user->id, 'create');
 
         return redirect()->route('people.show', $user->id)->with('ok', "Karyawan {$user->name} berhasil didaftarkan.");
@@ -419,8 +422,9 @@ class AdminController extends Controller
         $data = $request->validated();
         $data['brand_id'] = ($data['role'] ?? $person->role) === 'brand_admin' ? ($data['brand_id'] ?? $person->brand_id) : null;
 
-        if (! empty($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
+        $plainPassword = ! empty($data['password']) ? (string) $data['password'] : null;
+        if ($plainPassword !== null) {
+            $data['password'] = Hash::make($plainPassword);
         } else {
             unset($data['password']);
         }
@@ -442,6 +446,9 @@ class AdminController extends Controller
         $trackedFields = ['name', 'email', 'branch_id', 'allow_all_branches', 'pc_tracking_override', 'position_id', 'role', 'schedule_type', 'base_salary', 'bank_name', 'bank_account_number', 'bank_account_name', 'active', 'is_test', 'employment_status', 'training_allowance'];
         $before = $person->only($trackedFields);
         $person->update($data);
+        if ($plainPassword !== null) {
+            app(KeycloakSyncService::class)->syncCredentials($person->fresh(), $plainPassword);
+        }
         $after = $person->fresh()->only($trackedFields);
 
         $hasSalaryChange = (int) ($before['base_salary'] ?? 0) !== (int) ($after['base_salary'] ?? 0);
@@ -485,6 +492,7 @@ class AdminController extends Controller
             'password' => Hash::make('12345678'),
             'must_change_password' => true,
         ]);
+        app(KeycloakSyncService::class)->syncCredentials($person, '12345678');
 
         Audit::record('user', $person->id, 'reset_password', "Password akun {$person->name} direset ke default (12345678) oleh Super Admin.");
 
@@ -521,6 +529,11 @@ class AdminController extends Controller
                 Audit::record('user', $user->id, 'reset_password', "Password akun {$user->name} direset massal ke default (12345678) oleh Super Admin.");
             }
         });
+
+        $syncService = app(KeycloakSyncService::class);
+        foreach ($users as $user) {
+            $syncService->syncCredentials($user, '12345678');
+        }
 
         $count = $users->count();
 

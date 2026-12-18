@@ -286,8 +286,8 @@
                     </div>
                 </div>
 
-                {{-- Baris Pengaturan Tambahan: Batas & Pembulatan --}}
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                {{-- Baris Pengaturan Tambahan: Batas, Deposit & Pembulatan --}}
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                             Ambang Batas Mulai Lembur (Menit)
@@ -300,8 +300,16 @@
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                             Batas Maksimal Lembur Harian (Menit)
                         </label>
-                        <input type="number" min="15" max="720" name="overtime_max_daily_minutes" id="overtime_max_daily_minutes" value="{{ $settings['overtime_max_daily_minutes'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
-                        <span class="text-[11px] text-slate-400 mt-0.5 block">Batas maksimal lembur legal per hari yang dapat dibayar (default 240 mnt / 4 jam).</span>
+                        <input type="number" min="0" max="1440" name="overtime_max_daily_minutes" id="overtime_max_daily_minutes" value="{{ $settings['overtime_max_daily_minutes'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Batas lembur harian (0 = tanpa batas, default 240 mnt / 4 jam).</span>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                            Minimal Deposit Sisa Lembur (Menit)
+                        </label>
+                        <input type="number" min="0" max="480" name="overtime_deposit_min_minutes" id="overtime_deposit_min_minutes" value="{{ $settings['overtime_deposit_min_minutes'] ?? '30' }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Sisa menit &ge; nilai ini ditabung lintas bulan hingga genap 1 unit (0 = nonaktif).</span>
                     </div>
 
                     <div>
@@ -313,7 +321,7 @@
                             <option value="round" @selected($settings['overtime_rounding_mode'] === 'round')>Dibulatkan ke Terdekat (Round)</option>
                             <option value="ceil" @selected($settings['overtime_rounding_mode'] === 'ceil')>Dibulatkan ke Atas (Ceil)</option>
                         </select>
-                        <span class="text-[11px] text-slate-400 mt-0.5 block">Contoh: 40 menit @ 15 mnt dihitung 2 unit (floor) atau 3 unit (ceil).</span>
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Contoh: sisa 30 mnt pada pembulatan ke bawah masuk deposit bila diaktifkan.</span>
                     </div>
                 </div>
 
@@ -434,10 +442,13 @@ function runOvertimeSimulator() {
     const unitMinutes = Math.max(1, parseInt(document.getElementById('overtime_unit_minutes')?.value || '60', 10));
     const ratePerUnit = Math.max(0, parseInt(document.getElementById('overtime_rate_per_unit')?.value || '0', 10));
     const roundMode = document.getElementById('overtime_rounding_mode')?.value || 'floor';
-    const maxDaily = Math.max(1, parseInt(document.getElementById('overtime_max_daily_minutes')?.value || '240', 10));
+    const maxDailyRaw = parseInt(document.getElementById('overtime_max_daily_minutes')?.value ?? '240', 10);
+    const maxDaily = isNaN(maxDailyRaw) ? 240 : Math.max(0, maxDailyRaw);
 
-    // Cap minutes
-    const effectiveMinutes = Math.min(maxDaily, Math.max(0, simMinutesInput));
+    // Cap minutes (0 = tanpa batas)
+    const effectiveMinutes = maxDaily > 0
+        ? Math.min(maxDaily, Math.max(0, simMinutesInput))
+        : Math.max(0, simMinutesInput);
 
     // Calculate units
     let units = 0;

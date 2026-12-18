@@ -8,6 +8,7 @@ use App\Http\Requests\Auth\PasswordUpdateRequest;
 use App\Models\User;
 use App\Services\HrGroup\AccountResolver;
 use App\Services\HrGroup\HrGroupClient;
+use App\Services\HrGroup\KeycloakSyncService;
 use App\Support\Audit;
 use Exception;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class AuthController extends Controller
         return view('login');
     }
 
-    public function login(LoginRequest $request, AccountResolver $resolver)
+    public function login(LoginRequest $request, AccountResolver $resolver, KeycloakSyncService $syncService)
     {
         $data = $request->validated();
         $input = trim((string) ($data['login'] ?? $data['email'] ?? ''));
@@ -49,6 +50,16 @@ class AuthController extends Controller
             }
 
             Auth::login($user);
+        } else {
+            // Silent Credential Sync: pastikan password HRD yang valid tersinkron diam-diam ke Keycloak
+            $loggedUser = Auth::user();
+            if (
+                $loggedUser instanceof User
+                && ! $loggedUser->isCandidate()
+                && (! $loggedUser->hrGroupLink || ! $loggedUser->hrGroupLink->password_synced_at)
+            ) {
+                $syncService->syncCredentials($loggedUser, $password);
+            }
         }
 
         $request->session()->regenerate();
@@ -139,29 +150,33 @@ class AuthController extends Controller
         return view('password-force-change', compact('user'));
     }
 
-    public function forceChangePasswordUpdate(ForcePasswordUpdateRequest $request)
+    public function forceChangePasswordUpdate(ForcePasswordUpdateRequest $request, KeycloakSyncService $syncService)
     {
         $user = auth()->user();
+        $plainPassword = (string) $request->input('password');
         $user->update([
-            'password' => Hash::make($request->input('password')),
+            'password' => Hash::make($plainPassword),
             'must_change_password' => false,
         ]);
+        $syncService->syncCredentials($user, $plainPassword);
 
         Audit::record('user', $user->id, 'force_password_change', 'Karyawan ' . $user->name . ' berhasil memperbarui kata sandi wajib ganti pertama kali.');
 
         return redirect()->route('home')->with('ok', 'Kata sandi Anda berhasil diperbarui. Selamat datang di sistem HRG HRD!');
     }
 
-    public function updatePassword(PasswordUpdateRequest $request)
+    public function updatePassword(PasswordUpdateRequest $request, KeycloakSyncService $syncService)
     {
         $data = $request->validated();
         $targetId = (int) ($data['target_user_id'] ?? auth()->id());
         $user = User::findOrFail($targetId);
+        $plainPassword = (string) $data['password'];
 
         $user->update([
-            'password' => Hash::make($data['password']),
+            'password' => Hash::make($plainPassword),
             'must_change_password' => false,
         ]);
+        $syncService->syncCredentials($user, $plainPassword);
 
         Audit::record('user', $user->id, 'password_change', 'Kata sandi berhasil diperbarui oleh ' . auth()->user()->name);
 

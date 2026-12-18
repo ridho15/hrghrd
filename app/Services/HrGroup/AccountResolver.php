@@ -60,12 +60,17 @@ class AccountResolver
             $this->linkSub($user, $sub);
         }
 
-        if (!$user->active) {
+        if ($user->isCandidate()) {
+            throw new Exception('Kandidat belum memiliki akses akun karyawan aktif.');
+        }
+
+        if (!$user->active || !$user->isEmployedOn(now('Asia/Jakarta')->toDateString())) {
             throw new Exception('Akun karyawan Anda telah dinonaktifkan oleh administrator.');
         }
 
         // 5. Sinkronisasi role dan capabilities dari Keycloak token claims ke model User lokal
         $this->syncRolesAndCapabilities($user, $claims);
+        $this->linkSub($user, $sub);
 
         return $user;
     }
@@ -74,7 +79,7 @@ class AccountResolver
     {
         HrGroupLink::updateOrCreate(
             ['user_id' => $user->id],
-            ['hrg_sub' => $sub]
+            ['hrg_sub' => $sub, 'password_synced_at' => now()]
         );
     }
 
@@ -86,7 +91,7 @@ class AccountResolver
         $roles = $claims['realm_access']['roles'] ?? [];
         $clientRoles = $claims['resource_access']['hrg-hrd']['roles'] ?? [];
 
-        // 1. Tentukan base app role (admin, manager, employee)
+        // 1. Tentukan base app role (admin, manager, employee) tanpa menurunkan peran lokal khusus
         $appRole = 'employee';
         if (in_array('hrd-admin', $clientRoles, true) || in_array('hrgroup-admin', $roles, true)) {
             $appRole = 'admin';
@@ -94,13 +99,16 @@ class AccountResolver
             $appRole = 'manager';
         }
 
+        $preserveSpecializedRole = in_array($user->role, ['brand_admin', 'hr', 'approver', 'auditor'], true)
+            && $appRole !== 'admin';
+
         // 2. Ekstrak granular capabilities (misal: 'payroll:manage', 'employee:manage', 'attendance:review')
         $capabilities = array_values(array_filter($clientRoles, function ($r) {
             return is_string($r) && str_contains($r, ':');
         }));
 
         $updated = false;
-        if ($user->role !== $appRole) {
+        if (!$preserveSpecializedRole && $user->role !== $appRole) {
             $user->role = $appRole;
             $updated = true;
         }

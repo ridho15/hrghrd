@@ -75,66 +75,64 @@ final class PayrollCalculator
         $totalOvertimeUnits = 0;
         $totalOvertimePay = 0;
 
-        // Lembur per hari yang diinput dan disetujui (overtime_entries).
-        $overtimeEntries = DB::table('overtime_entries')
-            ->where('user_id', $employee->id)->where('status', 'approved')
-            ->whereBetween('date', [$first->toDateString(), $last->toDateString()])
-            ->orderBy('start_at')->get();
-        $entryDates = $overtimeEntries->map(fn ($e) => substr((string) $e->date, 0, 10))->unique()->all();
+        $shiftById = $shifts->keyBy('id');
+        foreach ($attendances as $attendance) {
+            if (! in_array($attendance->status, ['absent', 'early_checkout', 'rejected'], true) && $attendance->late_units > 0) {
+                $lateSources[] = ['attendance_id' => $attendance->id, 'units' => $attendance->late_units];
+            }
+        }
+
+        // Lembur per hari yang diinput (overtime_entries) & lembur check-out (attendances),
+        // diproses kronologis agar deposit sisa menit mengalir lintas hari dan lintas bulan.
         $positionId = isset($employee->position_id) ? (int) $employee->position_id : null;
-        // Batas harian berlaku per HARI (jumlah semua input lembur di tanggal itu), bukan per input.
-        $usedPerDay = [];
-        foreach ($overtimeEntries as $entry) {
-            $policy = OvertimePolicy::for($entry->branch_id ? (int) $entry->branch_id : ($employee->branch_id ?? null), $positionId);
-            $day = substr((string) $entry->date, 0, 10);
-            $used = $usedPerDay[$day] ?? 0;
-            $allowed = $policy['max_daily_minutes'] > 0 ? max(0, $policy['max_daily_minutes'] - $used) : PHP_INT_MAX;
-            $minutes = min((int) $entry->minutes, $allowed);
-            $usedPerDay[$day] = $used + $minutes;
-            $calc = OvertimePolicy::pay($minutes, (float) $employee->base_salary, $policy);
-            $overtimeSources[] = [
-                'overtime_entry_id' => $entry->id,
-                'date'          => substr((string) $entry->date, 0, 10),
-                'minutes'       => $minutes,
-                'units'         => $calc['units'],
-                'pay'           => $calc['pay'],
-                'description'   => $calc['description'] . ' - ' . $entry->reason,
+        $depositMin = max(0, Rules::int('overtime_deposit_min_minutes'));
+        $roundingMode = Rules::get('overtime_rounding_mode');
+        $globalScheme = Rules::get('overtime_rate_scheme');
+        $globalUnitMinutes = max(1, Rules::int('overtime_unit_minutes'));
+
+        $depositIn = $depositMin > 0 && $roundingMode === 'floor'
+            ? $this->priorOvertimeDeposit($employee, $first, $positionId, $depositMin, $globalScheme, $globalUnitMinutes)
+            : 0;
+        $depositBalance = $depositIn;
+
+        $events = $this->collectOvertimeEvents($employee, $first, $last, $shifts, $attendances, $positionId);
+        $actualOvertimeMinutes = 0;
+        foreach ($events as $ev) {
+            $minutes = $ev['minutes'];
+            $actualOvertimeMinutes += $minutes;
+            $policy = $ev['policy'];
+            $unitMinutes = $policy['rate_per_hour'] !== null ? 60 : $globalUnitMinutes;
+            $usesDeposit = $depositMin > 0 && $roundingMode === 'floor'
+                && ($policy['rate_per_hour'] !== null || $globalScheme !== 'statutory_pp35');
+
+            $payableMinutes = $usesDeposit
+                ? $this->applyOvertimeDeposit($minutes, $unitMinutes, $depositMin, $depositBalance)
+                : $minutes;
+
+            $calc = OvertimePolicy::pay($payableMinutes, (float) $employee->base_salary, $policy);
+            $source = [
+                'date' => $ev['date'],
+                'minutes' => $minutes,
+                'payable_minutes' => $payableMinutes,
+                'units' => $calc['units'],
+                'pay' => $calc['pay'],
+                'description' => $ev['description_suffix'] !== null
+                    ? $calc['description'] . ' - ' . $ev['description_suffix']
+                    : $calc['description'],
             ];
+            if ($ev['overtime_entry_id'] !== null) {
+                $source['overtime_entry_id'] = $ev['overtime_entry_id'];
+            }
+            if ($ev['attendance_id'] !== null) {
+                $source['attendance_id'] = $ev['attendance_id'];
+            }
+            $overtimeSources[] = $source;
             $totalOvertimeUnits += $calc['units'];
             $totalOvertimePay += $calc['pay'];
             $totalWeightedHours += $calc['weighted_hours'];
         }
-
-        $shiftById = $shifts->keyBy('id');
-        foreach ($attendances as $attendance) {
-            if (! in_array($attendance->status, ['absent', 'early_checkout', 'rejected'], true) && $attendance->late_units > 0) {
-                $lateSources[] = ['attendance_id'=>$attendance->id,'units'=>$attendance->late_units];
-            }
-            $shift = $shiftById->get($attendance->shift_id);
-            $shiftDate = $shift ? substr($shift->start_at, 0, 10) : null;
-            // Hari yang sudah punya input lembur tidak dihitung lagi dari jam pulang.
-            if ($shiftDate !== null && in_array($shiftDate, $entryDates, true)) {
-                continue;
-            }
-            $policy = OvertimePolicy::for($shift?->branch_id ? (int) $shift->branch_id : ($employee->branch_id ?? null), $positionId);
-            $cappedOvertime = OvertimePolicy::cap((int) $attendance->overtime_minutes, $policy['max_daily_minutes']);
-            if ($attendance->overtime_approved_by && $cappedOvertime > 0) {
-                $calc = OvertimePolicy::pay($cappedOvertime, (float) $employee->base_salary, $policy);
-                $overtimeSources[] = [
-                    'attendance_id' => $attendance->id,
-                    'date'          => $shiftDate,
-                    'minutes'       => $cappedOvertime,
-                    'units'         => $calc['units'],
-                    'pay'           => $calc['pay'],
-                    'description'   => $calc['description'],
-                ];
-                $totalOvertimeUnits += $calc['units'];
-                $totalOvertimePay += $calc['pay'];
-                $totalWeightedHours += $calc['weighted_hours'];
-            }
-        }
         $lateUnits = array_sum(array_column($lateSources,'units'));
-        $overtimeMinutes = array_sum(array_column($overtimeSources,'minutes'));
+        $overtimeMinutes = $actualOvertimeMinutes;
         $adjustments = DB::table('payroll_adjustments')
             ->where('user_id', $employee->id)
             ->where('month', $month)
@@ -186,7 +184,9 @@ final class PayrollCalculator
             'late_units'=>$lateUnits, 'late_sources'=>$lateSources, 'late_deduction'=>$late,
             'overtime_minutes'=>$overtimeMinutes, 'overtime_sources'=>$overtimeSources,
             'overtime_units'=>$totalOvertimeUnits, 'overtime_pay'=>$overtime,
-            'overtime_scheme'=>Rules::get('overtime_rate_scheme'),
+            'overtime_deposit_in'=>$depositIn, 'overtime_deposit_out'=>$depositBalance,
+            'overtime_deposit_min_minutes'=>$depositMin,
+            'overtime_scheme'=>$globalScheme,
             'overtime_basis'=>Rules::get('overtime_calculation_basis'),
             'overtime_unit_minutes'=>Rules::int('overtime_unit_minutes'),
             'overtime_rate_per_unit'=>Rules::int('overtime_rate_per_unit'),
@@ -209,5 +209,169 @@ final class PayrollCalculator
         }
 
         return $breakdown;
+    }
+
+    /**
+     * Kumpulkan kejadian lembur yang disetujui dalam rentang periode secara kronologis,
+     * sekaligus mengekstrak sumber keterlambatan dari absensi.
+     *
+     * @param  \Illuminate\Support\Collection<int, object>  $shifts
+     * @param  \Illuminate\Support\Collection<int, object>  $attendances
+     * @return array<int, array<string, mixed>>
+     */
+    private function collectOvertimeEvents(
+        object $employee,
+        Carbon $first,
+        Carbon $last,
+        $shifts,
+        $attendances,
+        ?int $positionId,
+    ): array {
+        $overtimeEntries = DB::table('overtime_entries')
+            ->where('user_id', $employee->id)->where('status', 'approved')
+            ->whereBetween('date', [$first->toDateString(), $last->toDateString()])
+            ->orderBy('date')->orderBy('start_at')->orderBy('id')->get();
+        $entryDates = $overtimeEntries->map(fn ($e) => substr((string) $e->date, 0, 10))->unique()->all();
+
+        $events = [];
+        $usedPerDay = [];
+        foreach ($overtimeEntries as $entry) {
+            $policy = OvertimePolicy::for($entry->branch_id ? (int) $entry->branch_id : ($employee->branch_id ?? null), $positionId);
+            $day = substr((string) $entry->date, 0, 10);
+            $used = $usedPerDay[$day] ?? 0;
+            $allowed = $policy['max_daily_minutes'] > 0 ? max(0, $policy['max_daily_minutes'] - $used) : PHP_INT_MAX;
+            $minutes = min((int) $entry->minutes, $allowed);
+            $usedPerDay[$day] = $used + $minutes;
+            $events[] = [
+                'sort_key' => $day . ' ' . substr((string) $entry->start_at, 11, 8) . '#' . str_pad((string) $entry->id, 8, '0', STR_PAD_LEFT),
+                'date' => $day,
+                'minutes' => $minutes,
+                'policy' => $policy,
+                'overtime_entry_id' => $entry->id,
+                'attendance_id' => null,
+                'description_suffix' => $entry->reason,
+            ];
+        }
+
+        $shiftById = $shifts->keyBy('id');
+        foreach ($attendances as $attendance) {
+            $shift = $shiftById->get($attendance->shift_id);
+            $shiftDate = $shift ? substr($shift->start_at, 0, 10) : null;
+            if ($shiftDate !== null && in_array($shiftDate, $entryDates, true)) {
+                continue;
+            }
+            $policy = OvertimePolicy::for($shift?->branch_id ? (int) $shift->branch_id : ($employee->branch_id ?? null), $positionId);
+            $cappedOvertime = OvertimePolicy::cap((int) $attendance->overtime_minutes, $policy['max_daily_minutes']);
+            if ($attendance->overtime_approved_by && $cappedOvertime > 0) {
+                $events[] = [
+                    'sort_key' => ($shiftDate ?? '0000-00-00') . ' ' . ($shift ? substr($shift->start_at, 11, 8) : '00:00:00') . '#' . str_pad((string) $attendance->id, 8, '0', STR_PAD_LEFT),
+                    'date' => $shiftDate,
+                    'minutes' => $cappedOvertime,
+                    'policy' => $policy,
+                    'overtime_entry_id' => null,
+                    'attendance_id' => $attendance->id,
+                    'description_suffix' => null,
+                ];
+            }
+        }
+
+        usort($events, static fn (array $a, array $b): int => strcmp($a['sort_key'], $b['sort_key']));
+
+        return $events;
+    }
+
+    /**
+     * Hitung saldo deposit sisa menit lembur dari periode sebelum `$first`
+     * secara kronologis agar tidak hangus saat tutup buku payroll sebelumnya.
+     */
+    private function priorOvertimeDeposit(
+        object $employee,
+        Carbon $first,
+        ?int $positionId,
+        int $depositMin,
+        string $globalScheme,
+        int $globalUnitMinutes,
+    ): int {
+        $beforeDate = $first->toDateString();
+        $beforeDateTime = $first->copy()->startOfDay()->toDateTimeString();
+
+        $priorEntries = DB::table('overtime_entries')
+            ->where('user_id', $employee->id)
+            ->where('status', 'approved')
+            ->where('date', '<', $beforeDate)
+            ->orderBy('date')->orderBy('start_at')->orderBy('id')
+            ->get();
+
+        $entryDates = $priorEntries->map(fn ($e) => substr((string) $e->date, 0, 10))->unique()->all();
+
+        $priorAttendances = DB::table('attendances as a')
+            ->join('shifts as s', 's.id', '=', 'a.shift_id')
+            ->where('s.user_id', $employee->id)
+            ->where('s.status', 'approved')
+            ->where('s.start_at', '<', $beforeDateTime)
+            ->whereNotNull('a.overtime_approved_by')
+            ->where('a.overtime_minutes', '>', 0)
+            ->select('a.id', 'a.overtime_minutes', 's.branch_id', 's.start_at')
+            ->orderBy('s.start_at')
+            ->get();
+
+        $events = [];
+        $usedPerDay = [];
+        foreach ($priorEntries as $entry) {
+            $policy = OvertimePolicy::for($entry->branch_id ? (int) $entry->branch_id : ($employee->branch_id ?? null), $positionId);
+            $day = substr((string) $entry->date, 0, 10);
+            $used = $usedPerDay[$day] ?? 0;
+            $allowed = $policy['max_daily_minutes'] > 0 ? max(0, $policy['max_daily_minutes'] - $used) : PHP_INT_MAX;
+            $minutes = min((int) $entry->minutes, $allowed);
+            $usedPerDay[$day] = $used + $minutes;
+            $events[] = [
+                'sort_key' => $day . ' ' . substr((string) $entry->start_at, 11, 8) . '#' . str_pad((string) $entry->id, 8, '0', STR_PAD_LEFT),
+                'minutes' => $minutes,
+                'policy' => $policy,
+            ];
+        }
+
+        foreach ($priorAttendances as $att) {
+            $shiftDate = substr((string) $att->start_at, 0, 10);
+            if (in_array($shiftDate, $entryDates, true)) {
+                continue;
+            }
+            $policy = OvertimePolicy::for($att->branch_id ? (int) $att->branch_id : ($employee->branch_id ?? null), $positionId);
+            $capped = OvertimePolicy::cap((int) $att->overtime_minutes, $policy['max_daily_minutes']);
+            if ($capped > 0) {
+                $events[] = [
+                    'sort_key' => $shiftDate . ' ' . substr((string) $att->start_at, 11, 8) . '#' . str_pad((string) $att->id, 8, '0', STR_PAD_LEFT),
+                    'minutes' => $capped,
+                    'policy' => $policy,
+                ];
+            }
+        }
+
+        usort($events, static fn (array $a, array $b): int => strcmp($a['sort_key'], $b['sort_key']));
+
+        $depositBalance = 0;
+        foreach ($events as $ev) {
+            $policy = $ev['policy'];
+            $unitMinutes = $policy['rate_per_hour'] !== null ? 60 : $globalUnitMinutes;
+            $usesDeposit = $policy['rate_per_hour'] !== null || $globalScheme !== 'statutory_pp35';
+            if ($usesDeposit) {
+                $this->applyOvertimeDeposit($ev['minutes'], $unitMinutes, $depositMin, $depositBalance);
+            }
+        }
+
+        return $depositBalance;
+    }
+
+    private function applyOvertimeDeposit(int $minutes, int $unitMinutes, int $depositMin, int &$depositBalance): int
+    {
+        $wholeMinutes = intdiv($minutes, $unitMinutes) * $unitMinutes;
+        $remainder = $minutes % $unitMinutes;
+        if ($remainder >= $depositMin) {
+            $depositBalance += $remainder;
+        }
+        $bonusUnits = intdiv($depositBalance, $unitMinutes);
+        $depositBalance %= $unitMinutes;
+
+        return $wholeMinutes + ($bonusUnits * $unitMinutes);
     }
 }
