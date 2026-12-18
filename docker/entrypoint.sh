@@ -37,6 +37,9 @@ fi
 # Sinkronkan cabang dan akun karyawan/manajer ke Time Tracking jika aktif
 php artisan time-tracking:sync --if-configured || true
 
+# Sinkronkan Brand, Unit (cabang), dan staf aktif ke Keycloak Admin Portal jika aktif
+php artisan hrgroup:sync-sso --if-configured || true
+
 # Cache konfigurasi & rute untuk optimalisasi produksi
 if [ "$APP_ENV" = "production" ]; then
   echo "Melakukan caching konfigurasi dan view..."

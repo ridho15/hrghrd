@@ -37,6 +37,9 @@ services:
       HRG_CLIENT_ID: "${HRG_CLIENT_ID:-hrg-hrd}"
       HRG_CLIENT_SECRET: "${HRG_CLIENT_SECRET:-}"
       HRG_REDIRECT_URI: "${HRG_REDIRECT_URI:-}"
+      HRG_SYNC_ENABLED: "${HRG_SYNC_ENABLED:-true}"
+      HRG_PORTAL_URL: "${HRG_PORTAL_URL:-}"
+      HRG_SYNC_SECRET: "${HRG_SYNC_SECRET:-}"
     depends_on:
       - mysql
     volumes:
