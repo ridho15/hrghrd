@@ -9,6 +9,10 @@ use App\Models\User;
 use App\Support\Access;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class LookupController extends Controller
 {
@@ -136,5 +140,90 @@ class LookupController extends Controller
             ])->values();
 
         return response()->json(['results' => $results]);
+    }
+
+    /**
+     * Pencarian alamat/lokasi peta melalui proxy server-side ke Nominatim OpenStreetMap
+     * agar patuh CSP ('self'), membawa User-Agent resmi, dan menampilkan rekomendasi.
+     */
+    public function geocode(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 2) {
+            return response()->json(['results' => []]);
+        }
+
+        $q = mb_substr($q, 0, 150);
+        $cacheKey = 'hrg_geocode_' . sha1(mb_strtolower($q));
+
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return response()->json(['results' => $cached]);
+        }
+
+        try {
+            $response = Http::connectTimeout(3)
+                ->timeout(6)
+                ->withHeaders([
+                    'User-Agent' => 'HRGroup-HRIS/1.0 (https://hrd.hrgroup.id)',
+                    'Accept-Language' => 'id,en',
+                ])
+                ->get('https://nominatim.openstreetmap.org/search', [
+                    'format' => 'jsonv2',
+                    'addressdetails' => 1,
+                    'limit' => 5,
+                    'q' => $q,
+                ]);
+
+            if (! $response->successful()) {
+                Log::warning('Geocoding Nominatim gagal merespons.', ['status' => $response->status()]);
+
+                return response()->json([
+                    'results' => [],
+                    'message' => 'Layanan pencarian lokasi sedang sibuk. Silakan coba lagi atau geser pin langsung di peta.',
+                ], 502);
+            }
+
+            $raw = $response->json();
+            if (! is_array($raw)) {
+                return response()->json(['results' => []]);
+            }
+
+            $results = collect($raw)
+                ->filter(fn ($item) => is_array($item) && isset($item['lat'], $item['lon']))
+                ->take(5)
+                ->map(function (array $item): array {
+                    $displayName = trim((string) ($item['display_name'] ?? ''));
+                    $parts = array_values(array_filter(array_map('trim', explode(',', $displayName))));
+                    $shortLabel = trim((string) ($item['name'] ?? ''));
+                    if ($shortLabel === '') {
+                        $shortLabel = $parts[0] ?? $displayName;
+                    }
+                    $sublabel = count($parts) > 1 ? implode(', ', array_slice($parts, 1, 3)) : '';
+
+                    return [
+                        'label' => $shortLabel !== '' ? $shortLabel : $displayName,
+                        'sublabel' => $sublabel,
+                        'display_name' => $displayName,
+                        'lat' => round((float) $item['lat'], 6),
+                        'lng' => round((float) $item['lon'], 6),
+                    ];
+                })
+                ->values()
+                ->all();
+
+            if ($results !== []) {
+                Cache::put($cacheKey, $results, now()->addMinutes(5));
+            }
+
+            return response()->json(['results' => $results]);
+        } catch (Throwable $e) {
+            Log::warning('Gagal menghubungi layanan geocoding.', ['error' => $e->getMessage()]);
+
+            return response()->json([
+                'results' => [],
+                'message' => 'Layanan pencarian lokasi sedang tidak dapat dijangkau. Geser pin langsung di peta atau coba lagi sebentar lagi.',
+            ], 502);
+        }
     }
 }

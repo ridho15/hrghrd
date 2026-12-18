@@ -81,12 +81,15 @@
         @if(!$readonly)
             {{-- Toolbar Interaktif: Pencarian Lokasi & Tombol GPS --}}
             <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                {{-- Input Pencarian Alamat Cepat --}}
-                <div class="relative w-full sm:w-56">
+                {{-- Input Pencarian Alamat Cepat dengan Autocomplete Rekomendasi --}}
+                <div class="relative w-full sm:w-64">
                     <input 
                         type="text" 
                         id="{{ $id }}-search" 
-                        placeholder="Cari lokasi / kota..." 
+                        placeholder="Cari lokasi / alamat..." 
+                        autocomplete="off"
+                        aria-autocomplete="list"
+                        aria-controls="{{ $id }}-search-results"
                         class="w-full pl-7 pr-7 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 transition-all"
                     >
                     <span class="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none text-slate-400">
@@ -100,6 +103,11 @@
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
                     </button>
+                    <div 
+                        id="{{ $id }}-search-results" 
+                        role="listbox" 
+                        class="hidden absolute left-0 right-0 top-full mt-1 z-50 bg-white rounded-xl border border-slate-200 shadow-lg max-h-60 overflow-y-auto py-1"
+                    ></div>
                 </div>
 
                 {{-- Tombol Gunakan Lokasi GPS Saya --}}
@@ -386,60 +394,194 @@
                         });
                     }
 
-                    // Pencarian Lokasi via OpenStreetMap Nominatim
+                    // Pencarian Lokasi & Rekomendasi Autocomplete via /lookups/geocode (Internal Proxy)
                     const searchInput = document.getElementById(`${mapId}-search`);
                     const searchBtn = document.getElementById(`${mapId}-search-btn`);
+                    const resultsBox = document.getElementById(`${mapId}-search-results`);
+                    const geocodeUrl = @json(route('lookups.geocode'));
 
-                    const performSearch = async () => {
-                        const query = searchInput?.value.trim();
-                        if (!query) return;
+                    let currentSuggestions = [];
+                    let activeSuggestionIdx = -1;
+                    let debounceTimer = null;
+                    let activeAbort = null;
 
-                        const originalPlaceholder = searchInput.placeholder;
-                        searchInput.placeholder = 'Mencari lokasi...';
-                        searchInput.disabled = true;
+                    const hideResults = () => {
+                        if (!resultsBox) return;
+                        resultsBox.classList.add('hidden');
+                        resultsBox.replaceChildren();
+                        currentSuggestions = [];
+                        activeSuggestionIdx = -1;
+                    };
+
+                    const selectSuggestion = (item) => {
+                        if (!item) return;
+                        updateCoordinates(item.lat, item.lng, true);
+                        map.setView([item.lat, item.lng], 16);
+                        if (searchInput) searchInput.value = item.label || item.display_name || '';
+                        hideResults();
+                    };
+
+                    const renderResults = (items, emptyQuery = '') => {
+                        if (!resultsBox) return;
+                        resultsBox.replaceChildren();
+                        currentSuggestions = items || [];
+                        activeSuggestionIdx = -1;
+
+                        if (currentSuggestions.length === 0) {
+                            if (emptyQuery) {
+                                const emptyEl = document.createElement('div');
+                                emptyEl.className = 'px-3 py-2.5 text-[11px] text-slate-500 text-center';
+                                emptyEl.textContent = `Lokasi "${emptyQuery}" tidak ditemukan.`;
+                                resultsBox.appendChild(emptyEl);
+                                resultsBox.classList.remove('hidden');
+                            } else {
+                                resultsBox.classList.add('hidden');
+                            }
+                            return;
+                        }
+
+                        currentSuggestions.forEach((item, idx) => {
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.setAttribute('role', 'option');
+                            btn.dataset.suggestionIdx = String(idx);
+                            btn.className = 'w-full px-3 py-2 text-left hover:bg-emerald-50/80 focus:bg-emerald-50 focus:outline-hidden transition-colors border-b border-slate-100 last:border-b-0 cursor-pointer';
+
+                            const titleEl = document.createElement('div');
+                            titleEl.className = 'text-xs font-semibold text-slate-800 truncate';
+                            titleEl.textContent = item.label || item.display_name || '';
+                            btn.appendChild(titleEl);
+
+                            if (item.sublabel) {
+                                const subEl = document.createElement('div');
+                                subEl.className = 'text-[10px] text-slate-500 truncate mt-0.5';
+                                subEl.textContent = item.sublabel;
+                                btn.appendChild(subEl);
+                            }
+
+                            btn.addEventListener('mousedown', (ev) => {
+                                ev.preventDefault();
+                                selectSuggestion(item);
+                            });
+
+                            resultsBox.appendChild(btn);
+                        });
+                        resultsBox.classList.remove('hidden');
+                    };
+
+                    const highlightSuggestion = (nextIdx) => {
+                        if (!resultsBox || currentSuggestions.length === 0) return;
+                        activeSuggestionIdx = Math.max(0, Math.min(nextIdx, currentSuggestions.length - 1));
+                        resultsBox.querySelectorAll('[data-suggestion-idx]').forEach((el, idx) => {
+                            el.classList.toggle('bg-emerald-50', idx === activeSuggestionIdx);
+                        });
+                    };
+
+                    const fetchSuggestions = async (query, selectFirstOnMatch = false) => {
+                        if (!query || query.length < 2) {
+                            hideResults();
+                            return;
+                        }
+
+                        if (activeAbort) {
+                            activeAbort.abort();
+                        }
+                        activeAbort = new AbortController();
 
                         try {
-                            const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-                            const res = await fetch(url, {
-                                headers: {
-                                    'Accept-Language': 'id,en'
-                                }
+                            const res = await fetch(`${geocodeUrl}?q=${encodeURIComponent(query)}`, {
+                                headers: { 'Accept': 'application/json' },
+                                signal: activeAbort.signal,
                             });
-                            const data = await res.json();
-                            if (data && data.length > 0) {
-                                const foundLat = parseFloat(data[0].lat);
-                                const foundLng = parseFloat(data[0].lon);
-                                updateCoordinates(foundLat, foundLng, true);
-                                map.setView([foundLat, foundLng], 16);
-                            } else {
-                                if (typeof window.showToast === 'function') {
+                            const data = await res.json().catch(() => ({ results: [] }));
+                            if (!res.ok) {
+                                if (selectFirstOnMatch && typeof window.showToast === 'function') {
                                     window.showToast({
-                                        type: 'warning',
-                                        title: 'Lokasi Tidak Ditemukan',
-                                        message: `Lokasi "${query}" tidak ditemukan. Coba nama kota atau jalan yang lebih spesifik.`,
+                                        type: 'error',
+                                        title: 'Pencarian Lokasi Terganggu',
+                                        message: data.message || 'Layanan pencarian lokasi sedang sibuk. Silakan coba lagi atau geser pin langsung di peta.',
                                     });
                                 }
+                                hideResults();
+                                return;
+                            }
+
+                            const items = Array.isArray(data.results) ? data.results : [];
+                            if (selectFirstOnMatch) {
+                                if (items.length > 0) {
+                                    selectSuggestion(items[0]);
+                                } else {
+                                    renderResults([], query);
+                                    if (typeof window.showToast === 'function') {
+                                        window.showToast({
+                                            type: 'warning',
+                                            title: 'Lokasi Tidak Ditemukan',
+                                            message: `Lokasi "${query}" tidak ditemukan. Coba nama jalan, kawasan, atau kota yang lebih spesifik.`,
+                                        });
+                                    }
+                                }
+                            } else {
+                                renderResults(items, query);
                             }
                         } catch (err) {
-                            console.error('Gagal mencari alamat via Nominatim:', err);
-                            if (typeof window.showToast === 'function') {
+                            if (err && err.name === 'AbortError') return;
+                            console.error('Gagal mencari alamat:', err);
+                            if (selectFirstOnMatch && typeof window.showToast === 'function') {
                                 window.showToast({
                                     type: 'error',
-                                    title: 'Pencarian Peta Terganggu',
-                                    message: 'Tidak bisa menghubungi layanan pencarian peta. Periksa koneksi internet Anda lalu coba lagi.',
+                                    title: 'Pencarian Lokasi Terganggu',
+                                    message: 'Tidak bisa menghubungi layanan pencarian lokasi. Periksa koneksi Anda lalu coba lagi.',
                                 });
                             }
-                        } finally {
-                            searchInput.placeholder = originalPlaceholder;
-                            searchInput.disabled = false;
                         }
                     };
 
-                    searchBtn?.addEventListener('click', performSearch);
+                    searchInput?.addEventListener('input', () => {
+                        const query = searchInput.value.trim();
+                        clearTimeout(debounceTimer);
+                        if (query.length < 3) {
+                            hideResults();
+                            return;
+                        }
+                        debounceTimer = setTimeout(() => {
+                            fetchSuggestions(query, false);
+                        }, 350);
+                    });
+
+                    searchBtn?.addEventListener('click', () => {
+                        const query = searchInput?.value.trim() || '';
+                        if (query) fetchSuggestions(query, true);
+                    });
+
                     searchInput?.addEventListener('keydown', (e) => {
+                        if (e.key === 'ArrowDown' && currentSuggestions.length > 0) {
+                            e.preventDefault();
+                            highlightSuggestion(activeSuggestionIdx + 1);
+                            return;
+                        }
+                        if (e.key === 'ArrowUp' && currentSuggestions.length > 0) {
+                            e.preventDefault();
+                            highlightSuggestion(activeSuggestionIdx - 1);
+                            return;
+                        }
+                        if (e.key === 'Escape') {
+                            hideResults();
+                            return;
+                        }
                         if (e.key === 'Enter') {
                             e.preventDefault();
-                            performSearch();
+                            if (activeSuggestionIdx >= 0 && currentSuggestions[activeSuggestionIdx]) {
+                                selectSuggestion(currentSuggestions[activeSuggestionIdx]);
+                            } else {
+                                const query = searchInput.value.trim();
+                                if (query) fetchSuggestions(query, true);
+                            }
+                        }
+                    });
+
+                    document.addEventListener('click', (e) => {
+                        if (resultsBox && searchInput && !resultsBox.contains(e.target) && e.target !== searchInput && e.target !== searchBtn) {
+                            hideResults();
                         }
                     });
                 }

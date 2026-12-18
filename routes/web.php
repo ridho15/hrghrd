@@ -39,6 +39,7 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
         Route::get('/branches', [LookupController::class, 'branches'])->name('lookups.branches');
         Route::get('/positions', [LookupController::class, 'positions'])->name('lookups.positions');
         Route::get('/brands', [LookupController::class, 'brands'])->name('lookups.brands');
+        Route::get('/geocode', [LookupController::class, 'geocode'])->name('lookups.geocode');
     });
 
     Route::get('/',[DashboardController::class,'index'])->name('home');
