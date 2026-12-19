@@ -293,17 +293,25 @@
 
                             {{-- Status Keaktifan --}}
                             <td class="py-3.5 px-4">
-                                @if($p->active)
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                        Aktif
-                                    </span>
-                                @else
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                                        Nonaktif
-                                    </span>
-                                @endif
+                                <div class="flex flex-col items-start gap-1">
+                                    @if($p->active)
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                            Aktif
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                            Nonaktif
+                                        </span>
+                                    @endif
+                                    @if(\App\Support\LoginRateLimiter::isRateLimited($p))
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" title="Akun sedang terkena batas percobaan login">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                            Rate Limit Terkunci
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
 
                             {{-- Tombol Tindakan Mandiri --}}
@@ -342,6 +350,19 @@
                                             title="Reset Password ke 12345678 (Wajib ganti pasca-login)"
                                         >
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
+                                        </button>
+
+                                        <button 
+                                            type="button" 
+                                            data-confirm="Batas percobaan login (rate limit) akun '{{ $p->name }}' akan dibuka kembali sehingga karyawan dapat langsung mencoba login lagi."
+                                            data-confirm-title="Reset Rate Limit {{ $p->name }}?"
+                                            data-confirm-variant="primary"
+                                            data-confirm-btn="Ya, Reset Rate Limit"
+                                            data-confirm-action="{{ route('people.reset_rate_limit', $p->id) }}"
+                                            class="p-1.5 rounded-lg hover:bg-teal-50 text-slate-400 hover:text-teal-700 transition-colors cursor-pointer"
+                                            title="Reset Rate Limit Login"
+                                        >
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
                                         </button>
 
                                         <button 
@@ -425,7 +446,7 @@
     <form id="bulk-people-form" method="POST" action="{{ route('people.bulk_reset_password') }}">
         @csrf
         {{-- Floating Bulk Action Bar --}}
-        <div id="bulk-action-bar" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 transition-all duration-300 transform translate-y-28 opacity-0 pointer-events-none w-[94%] max-w-2xl">
+        <div id="bulk-action-bar" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 transition-all duration-300 transform translate-y-28 opacity-0 pointer-events-none w-[94%] max-w-3xl">
             <div class="bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-wrap items-center justify-between gap-4 backdrop-blur-md">
                 <div class="flex items-center gap-3">
                     <span class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs border border-emerald-500/30">
@@ -477,6 +498,21 @@
                         <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
                         <span>Reset Password</span>
                     </button>
+
+                    <button 
+                        type="button" 
+                        id="btn-trigger-bulk-reset-rate-limit"
+                        formaction="{{ route('people.bulk_reset_rate_limit') }}"
+                        data-confirm="Batas percobaan login (rate limit) untuk karyawan terpilih akan dibuka kembali."
+                        data-confirm-title="Reset Rate Limit Karyawan Terpilih?"
+                        data-confirm-variant="primary"
+                        data-confirm-btn="Ya, Reset Rate Limit"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5 shrink-0"
+                        title="Reset Rate Limit Login"
+                    >
+                        <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
+                        <span>Reset Rate Limit</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -493,6 +529,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const countEl = document.getElementById('bulk-selected-count');
     const cancelBtn = document.getElementById('btn-cancel-bulk');
     const triggerBulkResetBtn = document.getElementById('btn-trigger-bulk-reset');
+    const triggerBulkResetRateLimitBtn = document.getElementById('btn-trigger-bulk-reset-rate-limit');
     const triggerBulkUsernameBtn = document.getElementById('btn-trigger-bulk-generate-username');
     const bulkForm = document.getElementById('bulk-people-form');
 
@@ -507,6 +544,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (triggerBulkResetBtn) {
                 triggerBulkResetBtn.dataset.confirmTitle = `Reset Password ${count} Karyawan?`;
                 triggerBulkResetBtn.dataset.confirm = `Password untuk ${count} karyawan terpilih akan direset serentak menjadi default '12345678'. Karyawan wajib mengganti kata sandi saat pertama kali login.`;
+            }
+            if (triggerBulkResetRateLimitBtn) {
+                triggerBulkResetRateLimitBtn.dataset.confirmTitle = `Reset Rate Limit ${count} Karyawan?`;
+                triggerBulkResetRateLimitBtn.dataset.confirm = `Batas percobaan login (rate limit) untuk ${count} karyawan terpilih akan dibuka kembali.`;
             }
             if (triggerBulkUsernameBtn) {
                 triggerBulkUsernameBtn.dataset.confirmTitle = `Generate Username ${count} Karyawan?`;
@@ -554,6 +595,12 @@ document.addEventListener('DOMContentLoaded', function() {
     if (triggerBulkResetBtn && bulkForm) {
         triggerBulkResetBtn.addEventListener('click', function() {
             bulkForm.action = "{{ route('people.bulk_reset_password') }}";
+        });
+    }
+
+    if (triggerBulkResetRateLimitBtn && bulkForm) {
+        triggerBulkResetRateLimitBtn.addEventListener('click', function() {
+            bulkForm.action = "{{ route('people.bulk_reset_rate_limit') }}";
         });
     }
 });

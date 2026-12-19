@@ -10,6 +10,7 @@ use App\Services\HrGroup\AccountResolver;
 use App\Services\HrGroup\HrGroupClient;
 use App\Services\HrGroup\KeycloakSyncService;
 use App\Support\Audit;
+use App\Support\LoginRateLimiter;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,11 +30,14 @@ class AuthController extends Controller
         $data = $request->validated();
         $input = trim((string) ($data['login'] ?? $data['email'] ?? ''));
         $password = (string) $data['password'];
+        $rateLimitedUser = LoginRateLimiter::ensureWithinLimits($request, 'web', $input);
 
         if (!$this->attemptLocalLogin($input, $password)) {
             try {
                 $user = $this->attemptSilentKeycloakLogin($input, $password, $resolver);
             } catch (Exception $e) {
+                LoginRateLimiter::hit($request, 'web', $input, $rateLimitedUser);
+
                 return back()->withInput($request->only('login', 'email'))
                     ->withErrors([
                         'login' => $e->getMessage(),
@@ -42,6 +46,8 @@ class AuthController extends Controller
             }
 
             if (!$user) {
+                LoginRateLimiter::hit($request, 'web', $input, $rateLimitedUser);
+
                 return back()->withInput($request->only('login', 'email'))
                     ->withErrors([
                         'login' => 'Username/email atau kata sandi salah, atau akun tidak aktif.',
@@ -50,9 +56,13 @@ class AuthController extends Controller
             }
 
             Auth::login($user);
+            LoginRateLimiter::clearOnSuccess($request, 'web', $user, $input);
         } else {
             // Silent Credential Sync: pastikan password HRD yang valid tersinkron diam-diam ke Keycloak
             $loggedUser = Auth::user();
+            if ($loggedUser instanceof User) {
+                LoginRateLimiter::clearOnSuccess($request, 'web', $loggedUser, $input);
+            }
             if (
                 $loggedUser instanceof User
                 && ! $loggedUser->isCandidate()

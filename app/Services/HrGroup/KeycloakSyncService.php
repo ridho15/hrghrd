@@ -126,6 +126,99 @@ final class KeycloakSyncService
         return true;
     }
 
+    public function resetDailyDoseRateLimitConfigured(): bool
+    {
+        $baseUrl = rtrim((string) config('services.hrgroup.dailydose_url'), '/');
+        $secret = $this->dailyDoseSecret();
+
+        return $baseUrl !== '' && $secret !== '';
+    }
+
+    /**
+     * Mengirim permintaan bertanda tangan HMAC-SHA256 ke Daily Dose API untuk
+     * menghapus rate limit login milik akun pegawai terkait.
+     *
+     * @return array{configured: bool, ok: bool, status: ?int}
+     */
+    public function resetDailyDoseRateLimit(User $user): array
+    {
+        $baseUrl = rtrim((string) config('services.hrgroup.dailydose_url'), '/');
+        $secret = $this->dailyDoseSecret();
+        if ($baseUrl === '' || $secret === '') {
+            return ['configured' => false, 'ok' => false, 'status' => null];
+        }
+
+        $identifiers = array_values(array_filter([
+            is_string($user->email) ? trim($user->email) : '',
+            is_string($user->username) ? trim($user->username) : '',
+        ], static fn (string $v): bool => $v !== ''));
+
+        if ($identifiers === []) {
+            return ['configured' => true, 'ok' => false, 'status' => null];
+        }
+
+        $body = json_encode([
+            'identifiers' => $identifiers,
+            'email' => $user->email ?: null,
+            'username' => $user->username ?: null,
+            'clearOrigin' => true,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        if ($body === false) {
+            return ['configured' => true, 'ok' => false, 'status' => null];
+        }
+
+        // Endpoint verifyHrgSignature di Daily Dose memakai epoch detik (window +-300 detik).
+        $timestamp = (string) now()->timestamp;
+        $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+
+        try {
+            $response = Http::connectTimeout(3)
+                ->timeout(6)
+                ->withHeaders([
+                    'X-HRG-Timestamp' => $timestamp,
+                    'X-HRG-Signature' => $signature,
+                ])
+                ->withBody($body, 'application/json')
+                ->post($baseUrl . '/api/v1/integrations/hr-group/reset-rate-limit');
+
+            if (! $response->successful()) {
+                Log::warning('Reset rate limit ke Daily Dose ditolak.', [
+                    'user_id' => $user->id,
+                    'status' => $response->status(),
+                ]);
+
+                return ['configured' => true, 'ok' => false, 'status' => $response->status()];
+            }
+
+            return ['configured' => true, 'ok' => true, 'status' => $response->status()];
+        } catch (Throwable $e) {
+            Log::warning('Reset rate limit ke Daily Dose gagal dihubungi.', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['configured' => true, 'ok' => false, 'status' => null];
+        }
+    }
+
+    private function dailyDoseSecret(): string
+    {
+        $candidates = [
+            config('services.hrgroup.dailydose_secret'),
+            config('services.hrgroup.sync_secret'),
+            config('services.hrgroup.client_secret'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return trim($candidate);
+            }
+        }
+
+        return '';
+    }
+
     /**
      * @return array{ok: bool, brands: int, branches: int, created: int, updated: int, deactivated: int, skipped: int}
      */
