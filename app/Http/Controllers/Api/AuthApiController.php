@@ -7,6 +7,7 @@ use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Support\Access;
 use App\Support\Audit;
+use App\Support\LoginRateLimiter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -42,6 +43,7 @@ class AuthApiController extends Controller
         ]);
 
         $identifier = trim((string) ($data['login'] ?? $data['username'] ?? $data['email'] ?? ''));
+        $rateLimitedUser = LoginRateLimiter::ensureWithinLimits($request, 'api', $identifier);
         $loginField = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
 
         $user = User::where($loginField, $identifier)->first();
@@ -52,6 +54,8 @@ class AuthApiController extends Controller
         }
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
+            LoginRateLimiter::hit($request, 'api', $identifier, $user ?? $rateLimitedUser);
+
             throw ValidationException::withMessages([
                 'login' => ['Email/username atau password salah.'],
                 'email' => ['Email/username atau password salah.'],
@@ -59,11 +63,15 @@ class AuthApiController extends Controller
         }
 
         if (! $user->active) {
+            LoginRateLimiter::hit($request, 'api', $identifier, $user);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Akun Anda dinonaktifkan. Hubungi administrator.',
             ], 403);
         }
+
+        LoginRateLimiter::clearOnSuccess($request, 'api', $user, $identifier);
 
         // Tentukan abilities berdasarkan role
         $abilities = match ($user->role) {

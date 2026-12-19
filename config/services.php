@@ -53,6 +53,8 @@ return [
         'sync_enabled' => env('HRG_SYNC_ENABLED', true),
         'portal_url' => env('HRG_PORTAL_URL'),
         'sync_secret' => env('HRG_SYNC_SECRET'),
+        'dailydose_url' => env('HRG_DAILYDOSE_URL'),
+        'dailydose_secret' => env('HRG_DAILYDOSE_SECRET'),
     ],
 
 ];

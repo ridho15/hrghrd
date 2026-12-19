@@ -27,14 +27,30 @@
             </p>
         </div>
 
-        @if(\App\Support\Access::admin())
+        @if(\App\Support\Access::admin() || \App\Support\Access::canManageEmployees())
             <div class="flex items-center gap-2.5 flex-wrap">
-                <a href="{{ route('people.edit', $person->id) }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                    <span>Ubah Data Karyawan</span>
-                </a>
+                @if(\App\Support\Access::admin())
+                    <a href="{{ route('people.edit', $person->id) }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                        <span>Ubah Data Karyawan</span>
+                    </a>
+                @endif
 
-                @if($person->id !== auth()->id())
+                <button 
+                    type="button" 
+                    data-confirm="Batas percobaan login (rate limit) akun '{{ $person->name }}' akan dibuka kembali sehingga karyawan dapat langsung mencoba login lagi."
+                    data-confirm-title="Reset Rate Limit {{ $person->name }}?"
+                    data-confirm-variant="primary"
+                    data-confirm-btn="Ya, Reset Rate Limit"
+                    data-confirm-action="{{ route('people.reset_rate_limit', $person->id) }}"
+                    class="px-3.5 py-2.5 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                    title="Reset Rate Limit Login Karyawan"
+                >
+                    <svg class="w-4 h-4 text-teal-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
+                    <span>Reset Rate Limit</span>
+                </button>
+
+                @if(\App\Support\Access::admin() && $person->id !== auth()->id())
                     <button 
                         type="button" 
                         data-confirm="Password akun karyawan '{{ $person->name }}' akan direset ke default '12345678'. Karyawan akan diwajibkan membuat kata sandi baru saat pertama kali login demi keamanan akun."
@@ -95,6 +111,12 @@
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                 <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
                                 Nonaktif
+                            </span>
+                        @endif
+                        @if(\App\Support\LoginRateLimiter::isRateLimited($person))
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                Rate Limit Terkunci
                             </span>
                         @endif
                     </div>

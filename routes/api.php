@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 
 // --- Public Auth Route ---
 Route::post('/auth/login', [AuthApiController::class, 'login'])
-    ->middleware('throttle:10,1');
+    ->middleware('throttle:login-api');
 
 // --- Signed Server-to-Server Sync Trigger dari Admin Portal HR Group ---
 Route::post('/integration/hrgroup/trigger-sync', function (Request $request, KeycloakSyncService $sync) {

@@ -8,6 +8,10 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\HrGroup\KeycloakSyncService;
 use App\Services\TimeTrackingSyncService;
+use App\Support\LoginRateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +29,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('login-web', function (Request $request): Limit {
+            return Limit::perMinute(LoginRateLimiter::IP_MAX_ATTEMPTS)->by('ip:' . ($request->ip() ?: 'unknown'));
+        });
+
+        RateLimiter::for('login-api', function (Request $request): Limit {
+            return Limit::perMinute(LoginRateLimiter::IP_MAX_ATTEMPTS)->by('ip:' . ($request->ip() ?: 'unknown'));
+        });
+
         User::saved(function (User $user): void {
             app(TimeTrackingSyncService::class)->syncUser($user);
 

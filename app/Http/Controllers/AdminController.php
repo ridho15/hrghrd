@@ -34,6 +34,7 @@ use App\Services\ShiftService;
 use App\Services\TimeTrackingSyncService;
 use App\Support\Access;
 use App\Support\Audit;
+use App\Support\LoginRateLimiter;
 use App\Support\Rules;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -538,6 +539,85 @@ class AdminController extends Controller
         $count = $users->count();
 
         return back()->with('ok', "Password untuk {$count} karyawan terpilih berhasil direset menjadi 12345678. Karyawan wajib mengganti kata sandi saat pertama kali login.");
+    }
+
+    public function personResetRateLimit(int $id, KeycloakSyncService $sync)
+    {
+        $this->canManagePerson($id);
+        $person = User::findOrFail($id);
+        $result = LoginRateLimiter::clearForUser($person);
+        $dailyDose = $sync->resetDailyDoseRateLimit($person);
+
+        Audit::record(
+            'user',
+            $person->id,
+            'reset_rate_limit',
+            "Batas percobaan login (rate limit) akun {$person->name} direset oleh Admin.",
+            null,
+            array_merge($result, ['dailydose' => $dailyDose])
+        );
+
+        if ($dailyDose['configured'] && $dailyDose['ok']) {
+            return back()->with('ok', "Batas percobaan login (rate limit) untuk {$person->name} di HRD dan Daily Dose berhasil direset.");
+        }
+
+        if ($dailyDose['configured'] && ! $dailyDose['ok']) {
+            return back()->with('ok', "Rate limit HRD untuk {$person->name} berhasil direset, namun sinkronisasi reset ke Daily Dose belum berhasil dihubungi.");
+        }
+
+        return back()->with('ok', "Batas percobaan login (rate limit) untuk {$person->name} berhasil direset. Karyawan dapat langsung mencoba masuk kembali.");
+    }
+
+    public function peopleBulkResetRateLimit(Request $request, KeycloakSyncService $sync)
+    {
+        $this->canManageEmployees();
+        $validated = $request->validate([
+            'user_ids' => 'required|array|min:1',
+            'user_ids.*' => 'integer|exists:users,id',
+        ], [
+            'user_ids.required' => 'Pilih setidaknya satu karyawan untuk direset rate limit-nya.',
+            'user_ids.min' => 'Pilih setidaknya satu karyawan untuk direset rate limit-nya.',
+            'user_ids.*.exists' => 'Data karyawan yang dipilih tidak ditemukan dalam sistem.',
+        ]);
+
+        $userIds = $this->personIdsInScope($validated['user_ids']);
+        if (empty($userIds)) {
+            return back()->withErrors(['bulk' => 'Tidak ada akun karyawan yang termasuk dalam cakupan akses Anda untuk direset rate limit-nya.']);
+        }
+
+        $users = User::whereIn('id', $userIds)->get();
+        $ddConfigured = false;
+        $ddFailed = 0;
+
+        foreach ($users as $user) {
+            $result = LoginRateLimiter::clearForUser($user);
+            $dailyDose = $sync->resetDailyDoseRateLimit($user);
+            if ($dailyDose['configured']) {
+                $ddConfigured = true;
+                if (! $dailyDose['ok']) {
+                    $ddFailed++;
+                }
+            }
+            Audit::record(
+                'user',
+                $user->id,
+                'reset_rate_limit',
+                "Batas percobaan login (rate limit) akun {$user->name} direset massal oleh Admin.",
+                null,
+                array_merge($result, ['dailydose' => $dailyDose])
+            );
+        }
+
+        $count = $users->count();
+        if ($ddConfigured && $ddFailed === 0) {
+            return back()->with('ok', "Batas percobaan login (rate limit) untuk {$count} karyawan terpilih di HRD dan Daily Dose berhasil direset.");
+        }
+
+        if ($ddConfigured && $ddFailed > 0) {
+            return back()->with('ok', "Rate limit HRD untuk {$count} karyawan terpilih berhasil direset, namun {$ddFailed} akun gagal disinkronkan ke Daily Dose.");
+        }
+
+        return back()->with('ok', "Batas percobaan login (rate limit) untuk {$count} karyawan terpilih berhasil direset.");
     }
 
     protected function buildUniqueUsername(User $user): string
