@@ -28,6 +28,13 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // KPI balas cepat chat Instagram dari LRMsmm (lrmsosmed.playgo.id).
+    // Kosongkan untuk menonaktifkan; KPI tetap dihitung tanpa komponen ini.
+    'lrmsmm_kpi' => [
+        'url' => env('LRMSMM_KPI_URL'),
+        'secret' => env('LRMSMM_KPI_SECRET'),
+    ],
+
     // Server Time Tracking (modul time-tracking/): notifikasi absen masuk/pulang
     // untuk komputer bersama & sinkronisasi karyawan. Kosongkan untuk menonaktifkan.
     'time_tracking' => [

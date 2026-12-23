@@ -15,16 +15,24 @@ use Illuminate\Support\Collection;
  * - Kehadiran 50%: hari masuk / (hari masuk + alfa).
  * - Ketepatan waktu 20%: 1 - (jumlah telat / hari masuk).
  * - Aktivitas komputer 30%: skor KPI dari aplikasi Time Tracking.
+ * - Balas chat cepat 30%: rata-rata poin balasan DM/komentar Instagram di LRMsmm
+ *   (10 poin bila dibalas <= 5 menit ... 0 poin bila > 24 jam), dikali 10.
+ * Bonus balas cepat: +1 skor per 20 poin balasan, maksimal +10. Skor akhir maksimal 100.
  * Komponen yang datanya tidak ada (misal karyawan tanpa komputer) tidak dihitung,
  * dan bobotnya dibagi ke komponen lain.
  */
 class KpiService
 {
-    public const WEIGHTS = ['attendance' => 50, 'punctuality' => 20, 'computer' => 30];
+    public const WEIGHTS = ['attendance' => 50, 'punctuality' => 20, 'computer' => 30, 'social' => 30];
+
+    public const SOCIAL_BONUS_MAX = 10.0;
+
+    public const SOCIAL_POINTS_PER_BONUS = 20;
 
     public function __construct(
         private AttendanceRecapService $recap,
         private TimeTrackingKpiClient $tracker,
+        private SocialReplyKpiClient $social,
     ) {}
 
     /**
@@ -37,6 +45,7 @@ class KpiService
         $rows = [];
         $trackerOk = false;
         $trackedByRange = [];
+        $socialByRange = [];
         foreach ($branches as $branch) {
             $recap = $this->recap->build((int) $branch->id, $month);
             $from = $recap['range']['start']->toDateString();
@@ -46,6 +55,9 @@ class KpiService
                 $trackedByRange[$rangeKey] = $this->tracker->forRangeBundle($from, $to, $forceRefresh);
             }
             $tracked = $trackedByRange[$rangeKey];
+            if (! array_key_exists($rangeKey, $socialByRange)) {
+                $socialByRange[$rangeKey] = $this->social->forRange($from, $to, $forceRefresh);
+            }
             $trackerOk = $trackerOk || $tracked !== null;
             foreach ($recap['rows'] as $r) {
                 $emp = $r['employee'];
@@ -58,7 +70,7 @@ class KpiService
                     $empTracked = $tracked['by_id'][(int) $emp->id]
                         ?? ($empEmail !== '' ? ($tracked['by_email'][$empEmail] ?? null) : null);
                 }
-                $rows[] = $this->row($r, $branch, $empTracked);
+                $rows[] = $this->row($r, $branch, $empTracked, SocialReplyKpiClient::pick($socialByRange[$rangeKey], (int) $emp->id, $emp->email));
             }
         }
 
@@ -119,7 +131,8 @@ class KpiService
             ];
         }
 
-        $kpiRow = $this->row($empRecap, $branch, $trackedForRow);
+        $social = SocialReplyKpiClient::pick($this->social->forRange($from, $to), (int) $employee->id, $employee->email);
+        $kpiRow = $this->row($empRecap, $branch, $trackedForRow, $social);
 
         $timeline = [];
         $qLow = strtolower(trim((string) $activityQuery));
@@ -287,14 +300,18 @@ class KpiService
      * @param  array<string, mixed>|null  $t
      * @return array<string, mixed>
      */
-    private function row(array $r, Branch $branch, ?array $t): array
+    private function row(array $r, Branch $branch, ?array $t, ?array $s = null): array
     {
+        $socialScored = $s !== null && (int) ($s['scored_replies'] ?? 0) > 0;
+        $socialPoints = $s !== null ? (int) ($s['kpi_points'] ?? 0) : 0;
+        $bonus = $socialScored ? min(self::SOCIAL_BONUS_MAX, round($socialPoints / self::SOCIAL_POINTS_PER_BONUS, 1)) : 0.0;
         $present = (int) $r['present_total'];
         $alfa = (int) $r['counts']['A'];
         $parts = [
             'attendance' => ($present + $alfa) > 0 ? $present / ($present + $alfa) * 100 : null,
             'punctuality' => $present > 0 ? max(0, 1 - $r['late_count'] / $present) * 100 : null,
             'computer' => $t !== null && (int) ($t['active_seconds'] ?? 0) > 0 ? (float) $t['score'] : null,
+            'social' => $socialScored && is_numeric($s['score'] ?? null) ? (float) $s['score'] : null,
         ];
         $weight = 0;
         $sum = 0.0;
@@ -357,8 +374,13 @@ class KpiService
             ] : null,
             'agent_state' => $t !== null && is_string($t['agent_state'] ?? null) ? $t['agent_state'] : 'none',
             'last_seen' => $t['last_seen'] ?? null,
+            'social_replies' => $s !== null ? (int) ($s['replies'] ?? 0) : null,
+            'social_points' => $s !== null ? $socialPoints : null,
+            'social_fast' => $s !== null ? (int) ($s['within_5_minutes'] ?? 0) : null,
+            'social_median_seconds' => $s !== null && is_numeric($s['median_response_seconds'] ?? null) ? (int) $s['median_response_seconds'] : null,
+            'social_bonus' => $bonus,
             'parts' => array_map(fn ($v) => $v === null ? null : round($v, 1), $parts),
-            'score' => $weight > 0 ? round($sum / $weight, 1) : null,
+            'score' => $weight > 0 ? min(100.0, round($sum / $weight + $bonus, 1)) : null,
         ];
     }
 

@@ -85,8 +85,11 @@
                                 $me['mouse_moves'] !== null ? number_format($me['mouse_moves'], 0, ',', '.') . ' gerak mouse' : null,
                             ]))
                             : 'tidak dipakai';
+                        $socialDetail = ($me['social_replies'] ?? null)
+                            ? $me['social_replies'] . ' balasan chat · ' . $me['social_points'] . ' poin · ' . $me['social_fast'] . ' dibalas <= 5 menit' . ($me['social_bonus'] > 0 ? ' · bonus +' . $fmt($me['social_bonus']) : '')
+                            : 'belum ada balasan chat dari LRMsmm';
                     @endphp
-                    @foreach([['attendance', 'Kehadiran', $me['present'] . ' masuk, ' . $me['alfa'] . ' alfa'], ['punctuality', 'Tepat waktu', $me['late'] . ' kali telat'], ['computer', 'Aktivitas komputer', $computerDetail]] as [$key, $name, $detail])
+                    @foreach([['attendance', 'Kehadiran', $me['present'] . ' masuk, ' . $me['alfa'] . ' alfa'], ['punctuality', 'Tepat waktu', $me['late'] . ' kali telat'], ['computer', 'Aktivitas komputer', $computerDetail], ['social', 'Balas chat cepat', $socialDetail]] as [$key, $name, $detail])
                         <div>
                             <div class="flex items-baseline justify-between gap-3 text-sm">
                                 <dt class="font-bold text-slate-900">{{ $name }} <span class="font-medium text-slate-600">({{ $weights[$key] }}%)</span></dt>
@@ -129,7 +132,7 @@
             <p class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-600">Belum ada jadwal di periode ini, jadi skor belum bisa dihitung.</p>
         @endif
     @else
-    <p class="text-sm text-slate-600 -mt-3">Skor 0-100 = kehadiran {{ $weights['attendance'] }}% + tepat waktu {{ $weights['punctuality'] }}% + aktivitas komputer {{ $weights['computer'] }}%. Komponen tanpa data tidak dihitung dan bobotnya dibagi ke komponen lain.</p>
+    <p class="text-sm text-slate-600 -mt-3">Skor 0-100 = kehadiran {{ $weights['attendance'] }}% + tepat waktu {{ $weights['punctuality'] }}% + aktivitas komputer {{ $weights['computer'] }}% + balas chat cepat {{ $weights['social'] ?? 30 }}%, ditambah bonus balas cepat sampai +10 (maksimal skor 100). Komponen tanpa data tidak dihitung dan bobotnya dibagi ke komponen lain.</p>
 
     @if($staff)
         @foreach([['Per brand', $result['brands']], ['Per cabang', $result['branches']]] as [$title, $groups])
@@ -259,6 +262,7 @@
                     <th scope="col" class="py-2.5 px-3 text-right">Kehadiran</th>
                     <th scope="col" class="py-2.5 px-3 text-right">Tepat waktu</th>
                     <th scope="col" class="py-2.5 px-3 text-right">Komputer</th>
+                    <th scope="col" class="py-2.5 px-3 text-right">Balas chat</th>
                     <th scope="col" class="py-2.5 px-3 text-right">Skor</th>
                     <th scope="col" class="py-2.5 px-3 text-right">Rincian</th>
                 </tr>
@@ -287,7 +291,7 @@
                                             </span>
                                         @endif
                                     @endif
-                                    <span class="sm:hidden block text-xs font-medium text-slate-700 tabular-nums mt-0.5">{{ $r['present'] }} masuk &middot; <span class="{{ $r['alfa'] ? 'text-rose-700 font-bold' : '' }}">{{ $r['alfa'] }} alfa</span> &middot; {{ $r['late'] }} telat @if($r['active_hours'] !== null)&middot; {{ $fmt($r['active_hours']) }} jam komputer @if($r['productive_pct'] !== null)<span>({{ $fmt($r['productive_pct']) }}% produktif)</span>@endif @endif</span>
+                                    <span class="sm:hidden block text-xs font-medium text-slate-700 tabular-nums mt-0.5">{{ $r['present'] }} masuk &middot; <span class="{{ $r['alfa'] ? 'text-rose-700 font-bold' : '' }}">{{ $r['alfa'] }} alfa</span> &middot; {{ $r['late'] }} telat @if($r['active_hours'] !== null)&middot; {{ $fmt($r['active_hours']) }} jam komputer @if($r['productive_pct'] !== null)<span>({{ $fmt($r['productive_pct']) }}% produktif)</span>@endif @endif @if($r['social_replies'] ?? null)&middot; {{ $r['social_replies'] }} balasan chat @endif</span>
                                     <a href="{{ route('kpi.show', ['userId' => $r['user_id'], 'month' => $month]) }}" class="sm:hidden inline-block mt-1 text-xs font-bold text-emerald-700 hover:underline">Detail KPI &amp; Log &rarr;</a>
                                 </span>
                                 <span class="sm:hidden px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span>
@@ -320,7 +324,8 @@
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Kehadiran">{{ $fmt($r['parts']['attendance']) }}</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Tepat waktu">{{ $fmt($r['parts']['punctuality']) }}</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Komputer">{{ $fmt($r['parts']['computer']) }}</td>
-                        <td class="hidden sm:table-cell py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span></td>
+                        <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Balas chat">{{ $fmt($r['parts']['social'] ?? null) }}</td>
+                        <td class="hidden sm:table-cell py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span>@if(($r['social_bonus'] ?? 0) > 0)<span class="block text-[11px] font-semibold text-emerald-700">+{{ $fmt($r['social_bonus']) }} balas cepat</span>@endif</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right whitespace-nowrap">
                             <a
                                 href="{{ route('kpi.show', ['userId' => $r['user_id'], 'month' => $month]) }}"
@@ -331,7 +336,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="13" class="stack-full py-8 px-3 text-center text-slate-600">Tidak ada data KPI yang cocok dengan filter atau pencarian pada periode ini.</td></tr>
+                    <tr><td colspan="14" class="stack-full py-8 px-3 text-center text-slate-600">Tidak ada data KPI yang cocok dengan filter atau pencarian pada periode ini.</td></tr>
                 @endforelse
             </tbody>
         </table>
