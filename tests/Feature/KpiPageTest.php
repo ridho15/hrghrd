@@ -77,6 +77,66 @@ class KpiPageTest extends TestCase
         });
     }
 
+    public function test_fast_social_replies_from_lrmsmm_add_a_part_and_a_bonus(): void
+    {
+        config(['services.time_tracking.url' => null,
+            'services.lrmsmm_kpi.url' => 'https://smm.example.test', 'services.lrmsmm_kpi.secret' => 'rahasia-smm']);
+        Http::fake(['smm.example.test/*' => Http::response(['employees' => [
+            ['hris_user_id' => $this->ddoseEmp->id, 'email' => 'x@example.test', 'replies' => 14, 'scored_replies' => 12, 'kpi_points' => 72, 'within_5_minutes' => 5, 'median_response_seconds' => 420, 'score' => 60.0],
+            ['hris_user_id' => null, 'email' => strtoupper($this->limitlessEmp->email), 'replies' => 2, 'scored_replies' => 2, 'kpi_points' => 20, 'within_5_minutes' => 2, 'median_response_seconds' => 60, 'score' => 100.0],
+        ]])]);
+
+        $this->actingAsAdmin();
+        $res = $this->get('/kpi')->assertOk()->assertSee('balas chat cepat');
+        $rows = collect($res->viewData('result')['rows']);
+
+        // (50*75 + 20*66,67 + 30*60) / 100 = 68,8; bonus 72/20 = 3,6 -> 72,4
+        $vanessa = $rows->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertSame(60.0, $vanessa['parts']['social']);
+        $this->assertSame(3.6, $vanessa['social_bonus']);
+        $this->assertSame(72.4, $vanessa['score']);
+        $res->assertSee('+3,6 balas cepat', false);
+
+        // Dicocokkan lewat email (belum ter-link id HRD); tanpa jadwal tetap null.
+        $fikri = $rows->firstWhere('user_id', $this->limitlessEmp->id);
+        $this->assertSame(100.0, $fikri['parts']['social']);
+        $this->assertSame(1.0, $fikri['social_bonus']);
+
+        Http::assertSent(function ($request) {
+            $ts = $request->header('X-HRG-Timestamp')[0];
+            $path = '/integrations/hrd/reply-kpi?fromDate=2026-11-21&toDate=2026-12-20';
+
+            return str_ends_with($request->url(), $path)
+                && hash_equals(hash_hmac('sha256', $ts . '.' . $path, 'rahasia-smm'), $request->header('X-HRG-Signature')[0]);
+        });
+    }
+
+    public function test_score_stays_at_most_100_with_the_bonus(): void
+    {
+        config(['services.time_tracking.url' => null,
+            'services.lrmsmm_kpi.url' => 'https://smm.example.test', 'services.lrmsmm_kpi.secret' => 'rahasia-smm']);
+        Http::fake(['smm.example.test/*' => Http::response(['employees' => [
+            ['hris_user_id' => $this->ddoseEmp->id, 'replies' => 80, 'scored_replies' => 80, 'kpi_points' => 800, 'within_5_minutes' => 80, 'median_response_seconds' => 30, 'score' => 100.0],
+        ]])]);
+        $this->actingAsAdmin();
+        $row = collect($this->get('/kpi')->assertOk()->viewData('result')['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertSame(10.0, $row['social_bonus']);
+        // (50*75 + 20*66,67 + 30*100)/100 = 80,8 + 10 = 90,8
+        $this->assertSame(90.8, $row['score']);
+    }
+
+    public function test_lrmsmm_outage_leaves_the_kpi_without_the_social_part(): void
+    {
+        config(['services.time_tracking.url' => null,
+            'services.lrmsmm_kpi.url' => 'https://smm.example.test', 'services.lrmsmm_kpi.secret' => 'rahasia-smm']);
+        Http::fake(['smm.example.test/*' => Http::response(['error' => 'down'], 503)]);
+        $this->actingAsAdmin();
+        $row = collect($this->get('/kpi')->assertOk()->viewData('result')['rows'])->firstWhere('user_id', $this->ddoseEmp->id);
+        $this->assertNull($row['parts']['social']);
+        $this->assertSame(0.0, $row['social_bonus']);
+        $this->assertSame(72.6, $row['score']);
+    }
+
     public function test_without_tracker_the_score_uses_attendance_only(): void
     {
         config(['services.time_tracking.url' => null]);

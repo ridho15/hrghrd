@@ -84,6 +84,7 @@
                     ['attendance', 'Kehadiran', "{$r['present']} hari masuk · {$r['alfa']} alfa · {$r['leave']} I/S/C"],
                     ['punctuality', 'Ketepatan Waktu', "{$r['late']} kali telat dari {$r['present']} masuk"],
                     ['computer', 'Aktivitas Komputer', $r['active_hours'] !== null ? ($fmt($r['active_hours']) . ' jam aktif · ' . $fmt($r['productive_pct']) . '% produktif') : 'Belum ada aktivitas terekam'],
+                    ['social', 'Balas Chat Cepat', ($r['social_replies'] ?? null) ? ($r['social_replies'] . ' balasan · ' . $r['social_points'] . ' poin · ' . $r['social_fast'] . ' dibalas <= 5 menit' . ($r['social_bonus'] > 0 ? ' · bonus +' . $fmt($r['social_bonus']) : '')) : 'Belum ada balasan chat dari LRMsmm'],
                 ] as [$key, $title, $desc])
                     <div>
                         <div class="flex items-center justify-between text-xs">
