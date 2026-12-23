@@ -151,6 +151,15 @@ final class PayrollCalculator
         // — netto saja tidak cukup untuk merekonstruksi dua kategori terpisah.
         $bonusTotal = array_sum(array_filter(array_column($adjustments, 'amount'), fn ($a) => $a > 0));
         $kasbonTotal = abs(array_sum(array_filter(array_column($adjustments, 'amount'), fn ($a) => $a < 0)));
+        // Kasbon yang dicatat HR di menu Kasbon: dipotong penuh di periode tanggal kasbon.
+        $cashAdvances = DB::table('cash_advances')
+            ->where('user_id', $employee->id)->where('month', $month)->where('status', 'active')
+            ->orderBy('given_at')->orderBy('id')
+            ->get(['id', 'given_at', 'amount', 'reason'])
+            ->map(fn ($c) => ['id' => (int) $c->id, 'given_at' => substr((string) $c->given_at, 0, 10), 'amount' => (int) $c->amount, 'reason' => $c->reason])
+            ->all();
+        $cashAdvanceTotal = (int) array_sum(array_column($cashAdvances, 'amount'));
+        $kasbonTotal += $cashAdvanceTotal;
         $base = ($employedDays >= $periodDays) ? (int) $employee->base_salary : (int) round($daily * $employedDays);
         $unpaid = (int) round($daily * count($unpaidDates));
         // Denda telat bisa dimatikan per cabang (rekap manual sebagian cabang tidak menghitung telat).
@@ -192,18 +201,21 @@ final class PayrollCalculator
             'overtime_rate_per_unit'=>Rules::int('overtime_rate_per_unit'),
             'adjustments'=>$adjustments, 'manual_total'=>$manual,
             'bonus_total'=>$bonusTotal, 'kasbon_total'=>$kasbonTotal,
+            'cash_advances'=>$cashAdvances, 'cash_advance_total'=>$cashAdvanceTotal,
             'adjustments_by_category'=>$allowanceByCategory,
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
             'late_penalty_enabled'=>$latePenaltyEnabled,
             'training'=>$training,
-            'net'=>$base-$unpaid-$late+$overtime+$manual,
+            // Gaji sebelum kasbon (yang dihasilkan karyawan) dan sisa yang ditransfer.
+            'gross_before_advance'=>$base-$unpaid-$late+$overtime+$manual,
+            'net'=>$base-$unpaid-$late+$overtime+$manual-$cashAdvanceTotal,
         ];
 
         // Sudah dibayar di luar sistem: rincian tetap terlihat, nominal tidak dihitung lagi.
         $outside = DB::table('payroll_exclusions')->where('user_id', $employee->id)->where('month', $month)->first();
         if ($outside) {
             $breakdown['paid_outside'] = ['reason' => $outside->reason, 'amount_paid' => $outside->amount_paid !== null ? (int) $outside->amount_paid : null];
-            foreach (['prorated_base', 'unpaid_deduction', 'late_deduction', 'overtime_pay', 'manual_total', 'bonus_total', 'kasbon_total', 'net'] as $key) {
+            foreach (['prorated_base', 'unpaid_deduction', 'late_deduction', 'overtime_pay', 'manual_total', 'bonus_total', 'kasbon_total', 'cash_advance_total', 'gross_before_advance', 'net'] as $key) {
                 $breakdown[$key] = 0;
             }
         }

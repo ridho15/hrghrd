@@ -77,6 +77,7 @@ class PayrollController extends Controller
             'total_overtime' => 0,
             'total_deductions' => 0,
             'total_net' => 0,
+            'total_cash_advance' => 0,
             'employee_count' => 0,
         ];
 
@@ -87,6 +88,7 @@ class PayrollController extends Controller
                 $summary['total_overtime'] += ($d['overtime_pay'] ?? 0);
                 $summary['total_deductions'] += (($d['unpaid_deduction'] ?? 0) + ($d['late_deduction'] ?? 0));
                 $summary['total_net'] += ($d['net'] ?? 0);
+                $summary['total_cash_advance'] += ($d['cash_advance_total'] ?? 0);
                 $summary['employee_count']++;
             }
         } else {
@@ -97,6 +99,7 @@ class PayrollController extends Controller
                 $summary['total_overtime'] += ($d['overtime_pay'] ?? 0);
                 $summary['total_deductions'] += (($d['unpaid_deduction'] ?? 0) + ($d['late_deduction'] ?? 0));
                 $summary['total_net'] += ($d['net'] ?? 0);
+                $summary['total_cash_advance'] += ($d['cash_advance_total'] ?? 0);
                 $summary['employee_count']++;
             }
         }
@@ -219,7 +222,7 @@ class PayrollController extends Controller
 
         return response()->streamDownload(function () use ($lines) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['ID', 'Nama', 'Email', 'Cabang', 'Jabatan', 'Gaji Pokok / Prorata', 'Potongan Tidak Masuk', 'Potongan Terlambat', 'Upah Lembur', 'Penyesuaian Manual', 'Gaji Bersih (Net)']);
+            fputcsv($out, ['ID', 'Nama', 'Email', 'Cabang', 'Jabatan', 'Gaji Pokok / Prorata', 'Potongan Tidak Masuk', 'Potongan Terlambat', 'Upah Lembur', 'Penyesuaian Manual', 'Kasbon', 'Gaji Bersih (Net)']);
             foreach ($lines as $row) {
                 $d = is_array($row->breakdown) ? $row->breakdown : json_decode($row->breakdown, true);
                 fputcsv($out, [
@@ -233,6 +236,7 @@ class PayrollController extends Controller
                     $d['late_deduction'] ?? 0,
                     $d['overtime_pay'] ?? 0,
                     $d['manual_total'] ?? 0,
+                    $d['cash_advance_total'] ?? 0,
                     $d['net'] ?? 0,
                 ]);
             }

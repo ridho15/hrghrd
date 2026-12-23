@@ -16,6 +16,7 @@ use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\WarningLetterController;
+use App\Http\Controllers\CashAdvanceController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\Auth\HrGroupAuthController;
 use Illuminate\Support\Facades\Route;
@@ -134,6 +135,9 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/payroll/reset',[PayrollController::class,'reset'])->name('payroll.reset');
     Route::get('/payroll/export',[PayrollController::class,'export'])->name('payroll.export');
     Route::post('/payroll/paid-outside',[PayrollController::class,'paidOutside'])->name('payroll.paid-outside');
+    Route::get('/kasbon', [CashAdvanceController::class, 'index'])->name('kasbon.index');
+    Route::post('/kasbon', [CashAdvanceController::class, 'store'])->middleware('throttle:30,1')->name('kasbon.store');
+    Route::post('/kasbon/{id}/cancel', [CashAdvanceController::class, 'cancel'])->name('kasbon.cancel');
 
     // Koreksi presensi massal per cabang per tanggal
     Route::get('/attendance-bulk', [AttendanceBulkController::class, 'index'])->name('attendance.bulk');

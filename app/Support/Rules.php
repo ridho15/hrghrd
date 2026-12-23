@@ -30,6 +30,7 @@ final class Rules
         'missing_checkout_action' => 'flag', // 'flag' (beri tahu admin) atau 'close_at_shift_end'
         'shift_max_hours' => '12', // Batas durasi satu shift; lebih dari ini ditolak sebagai salah input
         'training_allowance_default' => '150000', // Uang training flat bila tidak diisi per karyawan
+        'kasbon_max_pct' => '50', // Batas total kasbon per periode, persen dari gaji pokok (0 = tanpa batas)
         'training_allowance_basis' => 'per_period', // 'per_period' (flat per periode) atau 'per_day' (x hari masuk)
     ];
 

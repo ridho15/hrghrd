@@ -190,6 +190,11 @@
                         <span class="text-[11px] text-slate-400 mt-0.5 block">Dipakai bila karyawan berstatus Training dan uang training-nya kosong.</span>
                     </div>
                     <div>
+                        <label for="set_kasbon_max_pct" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Batas Kasbon (% Gaji Pokok)</label>
+                        <input id="set_kasbon_max_pct" type="number" min="0" max="100" name="kasbon_max_pct" value="{{ $settings['kasbon_max_pct'] }}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600">
+                        <span class="text-[11px] text-slate-400 mt-0.5 block">Total kasbon per karyawan per periode payroll. 0 = tanpa batas.</span>
+                    </div>
+                    <div>
                         <label for="set_training_allowance_basis" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Dasar Uang Training</label>
                         <select id="set_training_allowance_basis" name="training_allowance_basis" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold tabular-nums text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"><option value="per_period" @selected($settings['training_allowance_basis'] === 'per_period')>Flat per periode</option><option value="per_day" @selected($settings['training_allowance_basis'] === 'per_day')>Per hari masuk</option></select>
                         <span class="text-[11px] text-slate-400 mt-0.5 block">Flat per periode atau dikalikan hari masuk.</span>

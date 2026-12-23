@@ -91,7 +91,8 @@
 
     @php
         $grossEarnings = $detail['prorated_base'] + $detail['overtime_pay'] + max(0, $detail['manual_total']);
-        $totalDeductions = $detail['unpaid_deduction'] + $detail['late_deduction'] + abs(min(0, $detail['manual_total']));
+        $cashAdvanceTotal = (int) ($detail['cash_advance_total'] ?? 0);
+        $totalDeductions = $detail['unpaid_deduction'] + $detail['late_deduction'] + abs(min(0, $detail['manual_total'])) + $cashAdvanceTotal;
         $refSlipNumber = 'SLIP-' . str_replace('-', '', $month) . '-' . str_pad($employee->id, 4, '0', STR_PAD_LEFT);
     @endphp
 
@@ -210,6 +211,16 @@
                             <strong class="text-rose-700 tabular-nums font-bold">− Rp{{ number_format(abs(min(0, $detail['manual_total'])), 0, ',', '.') }}</strong>
                         </div>
                     @endif
+
+                    @foreach(($detail['cash_advances'] ?? []) as $ca)
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="text-slate-800 font-medium block">Kasbon {{ \Carbon\Carbon::parse($ca['given_at'])->translatedFormat('d M Y') }}</span>
+                                <span class="text-[10px] text-slate-500">{{ $ca['reason'] }}</span>
+                            </div>
+                            <strong class="text-rose-700 tabular-nums font-bold">− Rp{{ number_format($ca['amount'], 0, ',', '.') }}</strong>
+                        </div>
+                    @endforeach
                 </div>
 
                 <div class="pt-3 border-t border-rose-200 flex items-center justify-between text-xs font-bold text-rose-950">
