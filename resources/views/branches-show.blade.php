@@ -67,7 +67,7 @@
                 </a>
 
                 <a
-                    href="{{ route('kiosk.qr', $branch->code) }}"
+                    href="{{ $branch->kioskUrl() }}"
                     target="_blank"
                     class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5 shadow-2xs"
                     title="Buka Layar Kiosk QR Cabang Ini"
@@ -80,7 +80,7 @@
 
                 <button
                     type="button"
-                    data-copy-url="{{ route('kiosk.qr', $branch->code) }}"
+                    data-copy-url="{{ $branch->kioskUrl() }}"
                     data-copy-label-selector=".btn-copy-text"
                     class="px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300/80 text-xs font-bold uppercase tracking-wider transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
                     title="Salin Tautan Kiosk Display untuk Dibagikan ke Cabang"
@@ -195,7 +195,7 @@
                 @forelse($branchDevices as $idx => $dev)
                     @php
                         $devCode = $dev['code'] ?? '';
-                        $kioskDeviceUrl = route('kiosk.qr', ['code' => $branch->code, 'device' => $devCode]);
+                        $kioskDeviceUrl = $branch->kioskUrl($devCode);
                     @endphp
                     <div class="p-5 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div class="space-y-1">

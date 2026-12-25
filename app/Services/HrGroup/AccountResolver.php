@@ -35,7 +35,12 @@ class AccountResolver
         // 2. Pencocokan berdasarkan Email jika belum ketemu
         if (!$user) {
             $email = trim((string) ($claims['email'] ?? ''));
-            if ($email !== '') {
+            // Email yang ditandai BELUM terverifikasi oleh Keycloak tidak boleh menautkan akun lama.
+            // (Bila klaim tidak dikirim sama sekali, perilaku lama dipertahankan supaya akun
+            // yang dibuat HRD di Keycloak tetap bisa login.)
+            $verified = ! array_key_exists('email_verified', $claims)
+                || filter_var($claims['email_verified'], FILTER_VALIDATE_BOOLEAN);
+            if ($email !== '' && $verified) {
                 $user = User::whereRaw('LOWER(email) = ?', [Str::lower($email)])->first();
                 if ($user) {
                     $this->linkSub($user, $sub);
@@ -48,6 +53,10 @@ class AccountResolver
             $username = trim((string) ($claims['preferred_username'] ?? ''));
             if ($username !== '') {
                 $user = User::whereRaw('LOWER(username) = ?', [Str::lower($username)])->first();
+                // Username saja tidak cukup untuk mengambil alih akun yang sudah tertaut SSO lain.
+                if ($user && HrGroupLink::where('user_id', $user->id)->where('hrg_sub', '!=', $sub)->exists()) {
+                    throw new Exception('Akun ini sudah tertaut ke akun SSO lain. Hubungi HRD.');
+                }
                 if ($user) {
                     $this->linkSub($user, $sub);
                 }
@@ -77,6 +86,10 @@ class AccountResolver
 
     private function linkSub(User $user, string $sub): void
     {
+        $existing = HrGroupLink::where('user_id', $user->id)->value('hrg_sub');
+        if ($existing && $existing !== $sub) {
+            throw new Exception('Akun ini sudah tertaut ke akun SSO lain. Hubungi HRD.');
+        }
         HrGroupLink::updateOrCreate(
             ['user_id' => $user->id],
             ['hrg_sub' => $sub, 'password_synced_at' => now()]

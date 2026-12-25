@@ -120,7 +120,7 @@
                                 <div class="inline-flex items-center gap-1.5">
                                     {{-- Tombol Buka Kiosk Cabang --}}
                                     <a
-                                        href="{{ route('kiosk.qr', $b->code) }}"
+                                        href="{{ $b->kioskUrl() }}"
                                         target="_blank"
                                         class="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 transition-colors"
                                         title="Buka Layar Kiosk QR Cabang {{ $b->name }}"
@@ -133,7 +133,7 @@
                                     {{-- Tombol Salin Link Kiosk Cabang --}}
                                     <button
                                         type="button"
-                                        data-copy-url="{{ route('kiosk.qr', $b->code) }}"
+                                        data-copy-url="{{ $b->kioskUrl() }}"
                                         data-copy-toast="Link Kiosk {{ $b->code }} berhasil disalin!"
                                         class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
                                         title="Salin Tautan Kiosk Cabang {{ $b->code }}"

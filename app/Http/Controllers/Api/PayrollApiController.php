@@ -81,15 +81,11 @@ class PayrollApiController extends Controller
      */
     public function slip(Request $request, int $userId, PayrollCalculator $calculator)
     {
-        if (! Access::manager()) {
-            return response()->json(['success' => false, 'message' => 'Diperlukan role Manager.'], 403);
+        if ((int) $userId !== (int) $request->user()->id && ! (Access::canManagePayroll() && Access::employee($userId))) {
+            return response()->json(['success' => false, 'message' => 'Slip gaji hanya untuk karyawan bersangkutan atau pengelola payroll.'], 403);
         }
 
         $employee = User::with(['branch', 'position'])->findOrFail($userId);
-
-        if (! Access::admin() && $employee->branch_id !== $request->user()->branch_id) {
-            return response()->json(['success' => false, 'message' => 'Karyawan bukan dari cabang Anda.'], 403);
-        }
 
         $month = $request->query('month', PayrollPeriod::current());
 

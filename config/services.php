@@ -55,7 +55,7 @@ return [
         'show_sso_button' => env('HRG_SHOW_SSO_BUTTON', false),
         'issuer' => env('HRG_ISSUER', 'http://localhost:8080/realms/hrgroup'),
         'client_id' => env('HRG_CLIENT_ID', 'hrg-hrd'),
-        'client_secret' => env('HRG_CLIENT_SECRET', 'hrd_secret_local_2026'),
+        'client_secret' => env('HRG_CLIENT_SECRET'),
         'redirect_uri' => env('HRG_REDIRECT_URI', 'http://localhost:8000/auth/hr-group/callback'),
         'sync_enabled' => env('HRG_SYNC_ENABLED', true),
         'portal_url' => env('HRG_PORTAL_URL'),

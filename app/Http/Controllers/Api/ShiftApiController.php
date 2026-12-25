@@ -294,8 +294,9 @@ class ShiftApiController extends Controller
      */
     public function approve(Request $request, int $id, ShiftService $service)
     {
-        if (! Access::manager()) {
-            return response()->json(['success' => false, 'message' => 'Diperlukan role Manager.'], 403);
+        // Sama dengan web: persetujuan jadwal hanya oleh Super Admin.
+        if (! Access::admin()) {
+            return response()->json(['success' => false, 'message' => 'Persetujuan jadwal hanya oleh Super Admin.'], 403);
         }
 
         $shift = Shift::findOrFail($id);

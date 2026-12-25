@@ -14,7 +14,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        // Hanya reverse proxy kita yang dipercaya untuk X-Forwarded-For. Dulu '*', sehingga
+        // siapa pun yang memanggil port aplikasi langsung bisa memalsukan IP (lolos cek WiFi
+        // kantor dan rate limit). Default: jaringan privat/docker. Atur TRUSTED_PROXIES bila
+        // proxy berada di alamat lain (pisahkan dengan koma, boleh CIDR).
+        $trusted = array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16')))));
+        $middleware->trustProxies(at: $trusted === ['*'] ? '*' : $trusted);
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         $middleware->alias([
             'active' => \App\Http\Middleware\ActiveUser::class,

@@ -412,6 +412,17 @@
 
             {{-- Wadah Isi Halaman --}}
             <main id="main-content" class="flex-1 overflow-y-auto p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8">
+                @if(is_array(session('temp_passwords')) && count(session('temp_passwords')))
+                    <div role="alert" class="max-w-6xl mx-auto mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+                        <p class="text-sm font-semibold m-0">Password sementara (hanya tampil sekali)</p>
+                        <p class="text-xs m-0 mt-1">Sampaikan langsung ke karyawan, jangan lewat grup. Karyawan wajib menggantinya saat login pertama.</p>
+                        <ul class="mt-2 space-y-1 text-sm">
+                            @foreach(session('temp_passwords') as $tpName => $tpPass)
+                                <li><span class="font-medium">{{ $tpName }}</span>: <code class="font-mono bg-white px-2 py-0.5 rounded border border-amber-200 select-all">{{ $tpPass }}</code></li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 <div class="max-w-7xl mx-auto">
                     @yield('content')
                 </div>

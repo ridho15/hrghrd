@@ -45,7 +45,7 @@ Route::post('/integration/hrgroup/trigger-sync', function (Request $request, Key
 })->middleware('throttle:10,1');
 
 // --- Protected Routes (Sanctum + Active User) ---
-Route::middleware(['auth:sanctum', 'active'])->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'must.change.password'])->group(function () {
 
     // Auth Management
     Route::prefix('auth')->group(function () {

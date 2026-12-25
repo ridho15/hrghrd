@@ -194,11 +194,38 @@ final class Access
      */
     public static function assignableRoles(): array
     {
-        if (self::brandAdmin()) {
-            return ['manager', 'employee'];
+        if (self::admin()) {
+            return ['admin', 'brand_admin', 'manager', 'employee'];
+        }
+        if (self::hr()) {
+            return ['brand_admin', 'manager', 'employee'];
         }
 
-        return ['admin', 'brand_admin', 'manager', 'employee'];
+        // Admin brand dan pemegang kapabilitas employee:manage hanya membuat manajer/karyawan.
+        return ['manager', 'employee'];
+    }
+
+    /**
+     * Boleh mengubah, mereset password, atau menonaktifkan akun target?
+     * Akun Super Admin hanya bisa diubah Super Admin; akun HR dan admin brand
+     * hanya oleh HR/Super Admin; admin brand hanya manajer/karyawan di brand-nya.
+     */
+    public static function canTouchAccount(\App\Models\User $target): bool
+    {
+        if (self::admin()) {
+            return true;
+        }
+        if ($target->role === 'admin') {
+            return false;
+        }
+        if (self::brandAdmin()) {
+            return self::employee($target->id) && in_array($target->role, ['manager', 'employee'], true);
+        }
+        if (in_array($target->role, ['hr', 'brand_admin'], true)) {
+            return in_array(auth()->user()?->role, ['hr'], true);
+        }
+
+        return true;
     }
 
     public static function canManagePayroll(): bool

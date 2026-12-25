@@ -109,7 +109,9 @@ class PayrollController extends Controller
 
     public function slip(Request $request, int $userId, PayrollCalculator $calculator)
     {
-        abort_unless(Access::employee($userId), 403);
+        // Slip gaji: karyawan sendiri, atau pengelola payroll di cakupannya. Manajer cabang
+        // biasa tidak boleh melihat gaji/kasbon/rekening rekan satu cabang.
+        abort_unless((int) $userId === (int) auth()->id() || (Access::canManagePayroll() && Access::employee($userId)), 403);
         $employee = User::with(['branch', 'position'])->findOrFail($userId);
         $month = $request->query('month', PayrollPeriod::current());
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month), 422);

@@ -284,7 +284,7 @@ class QrThreeMinuteRotationDeepUnhappyPathTest extends TestCase
     {
         $branch = $this->createBranch(['code' => 'BOUND01']);
 
-        $response = $this->get(route('kiosk.qr.code', 'BOUND01'));
+        $response = $this->get(route('kiosk.qr.code', ['code' => 'BOUND01', 'k' => $branch->kioskKey()]));
 
         $response->assertOk();
         $data = $response->json();

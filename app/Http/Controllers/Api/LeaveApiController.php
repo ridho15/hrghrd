@@ -193,6 +193,9 @@ class LeaveApiController extends Controller
         if (! empty($data['user_id']) && $data['user_id'] != $actor->id && ! Access::manager()) {
             return response()->json(['success' => false, 'message' => 'Hanya manajer yang dapat mengajukan untuk karyawan lain.'], 403);
         }
+        if (! empty($data['user_id']) && $data['user_id'] != $actor->id && ! Access::employee((int) $data['user_id'])) {
+            return response()->json(['success' => false, 'message' => 'Karyawan ini di luar cabang Anda.'], 403);
+        }
 
         try {
             $leave = $service->submit($actor, $data, $request->file('certificate'));

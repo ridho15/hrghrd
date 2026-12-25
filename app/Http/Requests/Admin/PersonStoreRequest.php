@@ -25,7 +25,7 @@ class PersonStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:120',
+            'name' => ['required', 'string', 'max:120', 'regex:/^[^<>"`{}]+$/u'],
             'username' => 'nullable|string|max:60|unique:users,username',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:8',

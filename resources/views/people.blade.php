@@ -341,13 +341,13 @@
 
                                         <button 
                                             type="button" 
-                                            data-confirm="Password akun karyawan '{{ $p->name }}' akan direset menjadi default '12345678'. Karyawan wajib mengganti kata sandi saat pertama kali login."
+                                            data-confirm="Password akun karyawan '{{ $p->name }}' akan direset ke password sementara acak. Karyawan wajib mengganti kata sandi saat pertama kali login."
                                             data-confirm-title="Reset Password {{ $p->name }}?"
                                             data-confirm-variant="warning"
-                                            data-confirm-btn="Ya, Reset ke 12345678"
+                                            data-confirm-btn="Ya, Reset Password"
                                             data-confirm-action="{{ route('people.reset_password', $p->id) }}"
                                             class="p-1.5 rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600 transition-colors cursor-pointer"
-                                            title="Reset Password ke 12345678 (Wajib ganti pasca-login)"
+                                            title="Reset ke password sementara (wajib ganti saat login)"
                                         >
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
                                         </button>
@@ -488,12 +488,12 @@
                         type="button" 
                         id="btn-trigger-bulk-reset"
                         formaction="{{ route('people.bulk_reset_password') }}"
-                        data-confirm="Password untuk karyawan terpilih akan direset serentak menjadi default '12345678'. Karyawan wajib mengganti kata sandi saat pertama kali login."
+                        data-confirm="Password untuk karyawan terpilih akan direset serentak ke password sementara acak. Karyawan wajib mengganti kata sandi saat pertama kali login."
                         data-confirm-title="Reset Password Karyawan Terpilih?"
                         data-confirm-variant="warning"
-                        data-confirm-btn="Ya, Reset Semua ke 12345678"
+                        data-confirm-btn="Ya, Reset Semua"
                         class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5 shrink-0"
-                        title="Reset Password ke default 12345678"
+                        title="Reset ke password sementara"
                     >
                         <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
                         <span>Reset Password</span>
@@ -543,7 +543,7 @@ document.addEventListener('DOMContentLoaded', function() {
             bulkBar.classList.add('translate-y-0', 'opacity-100', 'pointer-events-auto');
             if (triggerBulkResetBtn) {
                 triggerBulkResetBtn.dataset.confirmTitle = `Reset Password ${count} Karyawan?`;
-                triggerBulkResetBtn.dataset.confirm = `Password untuk ${count} karyawan terpilih akan direset serentak menjadi default '12345678'. Karyawan wajib mengganti kata sandi saat pertama kali login.`;
+                triggerBulkResetBtn.dataset.confirm = `Password untuk ${count} karyawan terpilih akan direset serentak ke password sementara acak. Karyawan wajib mengganti kata sandi saat pertama kali login.`;
             }
             if (triggerBulkResetRateLimitBtn) {
                 triggerBulkResetRateLimitBtn.dataset.confirmTitle = `Reset Rate Limit ${count} Karyawan?`;

@@ -59,4 +59,20 @@ class Branch extends Model
     {
         return $this->belongsTo(Brand::class);
     }
+
+    /**
+     * Kunci rahasia tautan kiosk QR cabang ini. Tanpa kunci ini halaman kiosk dan
+     * kode QR-nya tidak bisa dibuka orang yang tidak login (mencegah absen dari rumah
+     * dengan mengambil kode QR lewat internet). Berubah bila qr_secret diganti.
+     */
+    public function kioskKey(): string
+    {
+        return substr(hash_hmac('sha256', 'kiosk|' . $this->id, (string) ($this->qr_secret ?: config('app.key'))), 0, 32);
+    }
+
+    /** URL halaman kiosk QR lengkap dengan kunci, untuk dibuka di tablet/komputer cabang. */
+    public function kioskUrl(?string $device = null): string
+    {
+        return route('kiosk.qr', array_filter(['code' => $this->code, 'k' => $this->kioskKey(), 'device' => $device]));
+    }
 }

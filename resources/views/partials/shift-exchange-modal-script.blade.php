@@ -1,5 +1,7 @@
 @push('scripts')
 <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+    var __esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 (function() {
     if (window._shiftExchangeModalInitialized) return;
     window._shiftExchangeModalInitialized = true;
@@ -282,7 +284,7 @@
                 }
 
                 if (previewMyStatus) {
-                    previewMyStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/60"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Masuk: ${targetShiftLabel}</span>`;
+                    previewMyStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200/60"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Masuk: ${__esc(targetShiftLabel)}</span>`;
                 }
                 if (previewTargetName) previewTargetName.textContent = targetUser;
                 if (previewTargetStatus) {
@@ -292,7 +294,7 @@
                 if (previewStepper) {
                     const peerName = targetUser !== '(Belum Memilih Rekan)' ? targetUser : 'Rekan';
                     previewStepper.innerHTML = `
-                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-semibold text-slate-700 shadow-2xs">1. ${peerName} Setuju</span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-semibold text-slate-700 shadow-2xs">1. ${__esc(peerName)} Setuju</span>
                         ${stepArrow}
                         <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">2. Review Manajer</span>
                         ${stepArrow}
@@ -315,7 +317,7 @@
                 }
                 if (previewTargetName) previewTargetName.textContent = 'Slot Kosong Cabang';
                 if (previewTargetStatus) {
-                    previewTargetStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200/60"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Anda Masuk: ${slotLabel}</span>`;
+                    previewTargetStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200/60"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Anda Masuk: ${__esc(slotLabel)}</span>`;
                 }
 
                 if (previewStepper) {
@@ -335,7 +337,7 @@
 
                 const offDateVal = inputOffDate && inputOffDate.value ? inputOffDate.value : '(Pilih Tanggal)';
                 if (previewMyStatus) {
-                    previewMyStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200/60"><span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>Hari Libur Resmi: ${offDateVal}</span>`;
+                    previewMyStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200/60"><span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>Hari Libur Resmi: ${__esc(offDateVal)}</span>`;
                 }
 
                 let slotLabel = '(Pilih Slot Kosong)';
@@ -345,7 +347,7 @@
                 }
                 if (previewTargetName) previewTargetName.textContent = 'Slot Kosong Cabang';
                 if (previewTargetStatus) {
-                    previewTargetStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200/60"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Anda Masuk: ${slotLabel}</span>`;
+                    previewTargetStatus.innerHTML = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200/60"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Anda Masuk: ${__esc(slotLabel)}</span>`;
                 }
 
                 if (previewStepper) {
