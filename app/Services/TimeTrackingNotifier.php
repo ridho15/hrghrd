@@ -76,16 +76,12 @@ final class TimeTrackingNotifier
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $timestamp = (string) now()->timestamp;
-        $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+        $headers = \App\Support\HrgSignature::headers($secret, 'POST', '/api/integration/hris/attendance', (string) $body);
 
         try {
             $response = Http::connectTimeout(3)
                 ->timeout(5)
-                ->retry(2, 50, null, false)
-                ->withHeaders([
-                    'X-HRG-Timestamp' => $timestamp,
-                    'X-HRG-Signature' => $signature,
-                ])
+                ->withHeaders($headers)
                 ->withBody($body, 'application/json')
                 ->post($url . '/api/integration/hris/attendance');
 

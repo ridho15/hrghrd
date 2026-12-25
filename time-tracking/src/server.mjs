@@ -3,7 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, normalize, extname, sep } from 'node:path';
 import {
@@ -95,16 +95,30 @@ async function readJson(req, limit = 64 * 1024) {
 }
 
 // ---- HRIS integration (signed webhook) ----
-// HRIS signs `${timestamp}.${rawBody}` with HMAC-SHA256 using HRIS_WEBHOOK_SECRET and
-// sends X-HRG-Timestamp (unix seconds) + X-HRG-Signature (hex). 5-minute replay window.
+// HRIS signs `${timestamp}\n${METHOD}\n${path?query}\n${sha256hex(rawBody)}` with HMAC-SHA256
+// using HRIS_WEBHOOK_SECRET and sends X-HRG-Timestamp (unix seconds) + X-HRG-Signature (hex).
+// Method and path are signed so a captured request cannot be replayed against another
+// endpoint (e.g. token rotation); each write (POST) signature is accepted once within the 5-minute window.
 const HRIS_SECRET = process.env.HRIS_WEBHOOK_SECRET || '';
-function verifyHrisSignature(req, raw) {
+const seenHrisSignatures = new Map();
+function hrisCanonical(ts, method, pathQuery, raw) {
+  const bodyHash = createHash('sha256').update(raw || Buffer.alloc(0)).digest('hex');
+  return `${ts}\n${String(method).toUpperCase()}\n${pathQuery}\n${bodyHash}`;
+}
+function verifyHrisSignature(req, raw, url) {
   const ts = Number(req.headers['x-hrg-timestamp']);
   const sig = String(req.headers['x-hrg-signature'] || '');
-  if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false;
+  const now = Date.now() / 1000;
+  if (!Number.isInteger(ts) || Math.abs(now - ts) > 300) return false;
   if (!/^[0-9a-f]{64}$/.test(sig)) return false;
-  const expected = createHmac('sha256', HRIS_SECRET).update(`${ts}.`).update(raw).digest();
-  return timingSafeEqual(expected, Buffer.from(sig, 'hex'));
+  const expected = createHmac('sha256', HRIS_SECRET)
+    .update(hrisCanonical(ts, req.method, url.pathname + url.search, raw)).digest();
+  if (!timingSafeEqual(expected, Buffer.from(sig, 'hex'))) return false;
+  if (req.method === 'GET') return true; // read-only; method+path binding already blocks reuse on writes
+  for (const [k, exp] of seenHrisSignatures) if (exp < now) seenHrisSignatures.delete(k);
+  if (seenHrisSignatures.has(sig)) return false;
+  seenHrisSignatures.set(sig, ts + 301);
+  return true;
 }
 
 function eventInstant(v) {
@@ -301,7 +315,7 @@ const handler = async (req, res) => {
     if (path === '/api/integration/hris/attendance' && method === 'POST') {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
       const raw = await readRaw(req, 16 * 1024);
-      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      if (!verifyHrisSignature(req, raw, url)) return send(res, 401, { error: 'invalid signature' });
       const b = parseJsonObject(raw);
       const event = b.event;
       if (event !== 'check_in' && event !== 'check_out') throw bad('event must be check_in or check_out');
@@ -340,7 +354,7 @@ const handler = async (req, res) => {
     if (path === '/api/integration/hris/sync' && method === 'POST') {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
       const raw = await readRaw(req, 512 * 1024);
-      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      if (!verifyHrisSignature(req, raw, url)) return send(res, 401, { error: 'invalid signature' });
       const b = parseJsonObject(raw);
       const branches = Array.isArray(b.branches) ? b.branches : [];
       const users = Array.isArray(b.users) ? b.users : [];
@@ -387,7 +401,7 @@ const handler = async (req, res) => {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
       const hrisUserId = Number(mHrisEmp[1]);
       if (method === 'GET' && !mHrisEmp[2]) {
-        if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+        if (!verifyHrisSignature(req, null, url)) return send(res, 401, { error: 'invalid signature' });
         const emp = getEmployeeByHrisUser(hrisUserId);
         if (!emp) return send(res, 404, { error: 'employee not found' });
         const state = agentStates(offlineThresholdMin()).find(s => s.id === emp.id) || { state: 'none' };
@@ -395,7 +409,7 @@ const handler = async (req, res) => {
       }
       if (method === 'POST' && mHrisEmp[2] === 'token') {
         const raw = await readRaw(req, 16 * 1024);
-        if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+        if (!verifyHrisSignature(req, raw, url)) return send(res, 401, { error: 'invalid signature' });
         let emp = getEmployeeByHrisUser(hrisUserId);
         if (!emp) return send(res, 404, { error: 'employee not found' });
         emp = regenerateAgentToken(emp.id);
@@ -408,13 +422,13 @@ const handler = async (req, res) => {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
       const branchCode = mHrisBranchDev[1].toUpperCase();
       if (method === 'GET') {
-        if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+        if (!verifyHrisSignature(req, null, url)) return send(res, 401, { error: 'invalid signature' });
         const devices = listDevicesByBranch(branchCode, { includeToken: true }).map(deviceView);
         return send(res, 200, { branch_code: branchCode, devices });
       }
       if (method === 'POST') {
         const raw = await readRaw(req, 16 * 1024);
-        if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+        if (!verifyHrisSignature(req, raw, url)) return send(res, 401, { error: 'invalid signature' });
         const b = parseJsonObject(raw);
         const label = optStr(b.label, 80, 'label');
         if (!label) throw bad('Nama komputer wajib diisi');
@@ -424,10 +438,10 @@ const handler = async (req, res) => {
       }
     }
 
-    // ---------- HRIS KPI pull (signed GET: HMAC over `${ts}.${path?query}`) ----------
+    // ---------- HRIS KPI pull (signed GET) ----------
     if (path === '/api/integration/hris/kpi' && method === 'GET') {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
-      if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+      if (!verifyHrisSignature(req, null, url)) return send(res, 401, { error: 'invalid signature' });
       if (!url.searchParams.get('fromDate')) throw bad('fromDate/toDate required');
       const q = rangeQuery(url);
       const states = new Map(agentStates(offlineThresholdMin()).map(s => [s.id, s]));
@@ -459,7 +473,7 @@ const handler = async (req, res) => {
     // ---------- HRIS single employee KPI detail + timeline + shared PC sessions ----------
     if (path === '/api/integration/hris/kpi/employee' && method === 'GET') {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
-      if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+      if (!verifyHrisSignature(req, null, url)) return send(res, 401, { error: 'invalid signature' });
       const rawId = Number(url.searchParams.get('hris_user_id') || 0);
       const email = optStr(url.searchParams.get('email'), 120, 'email');
       if (!Number.isInteger(rawId) && !email) throw bad('hris_user_id or email required');
@@ -492,7 +506,7 @@ const handler = async (req, res) => {
     // ---------- HRIS app & website productivity categories sync (signed) ----------
     if (path === '/api/integration/hris/categories' && method === 'GET') {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
-      if (!verifyHrisSignature(req, Buffer.from(url.pathname + url.search))) return send(res, 401, { error: 'invalid signature' });
+      if (!verifyHrisSignature(req, null, url)) return send(res, 401, { error: 'invalid signature' });
       const pq = pageQuery(url, { defaultLimit: 50, maxLimit: 100 });
       const category = url.searchParams.get('category') || '';
       return send(res, 200, queryObservedApps({ q: pq.q, category, page: pq.page, limit: pq.limit }));
@@ -501,7 +515,7 @@ const handler = async (req, res) => {
     if (path === '/api/integration/hris/categories' && method === 'POST') {
       if (!HRIS_SECRET) return send(res, 503, { error: 'HRIS integration is not configured' });
       const raw = await readRaw(req, 8192);
-      if (!verifyHrisSignature(req, raw)) return send(res, 401, { error: 'invalid signature' });
+      if (!verifyHrisSignature(req, raw, url)) return send(res, 401, { error: 'invalid signature' });
       const b = parseJsonObject(raw);
       try {
         const out = setCategory(b.app_name, b.category);
@@ -606,6 +620,9 @@ const handler = async (req, res) => {
         if (path === '/api/agent/activity' && method === 'POST') {
           const b = await readJson(req);
           const iv = validateInterval(b);
+          // Shared PC: only recent intervals (offline catch-up of up to 7 days) are attributed,
+          // so the device token cannot rewrite colleagues' older sessions.
+          if (Date.parse(iv.started_at) < Date.now() - 7 * 86400 * 1000) return send(res, 200, { ok: true, dropped: 'too_old' });
           const empId = deviceEmployeeForInterval(device.id, iv.started_at, iv.ended_at);
           // Nobody checked in on this computer at that time: nothing is stored.
           if (!empId) return send(res, 200, { ok: true, dropped: 'no_session' });
@@ -979,7 +996,9 @@ const scheme = TLS_CERT && TLS_KEY ? 'https' : 'http';
 server.listen(PORT, () => {
   console.log(`hrghrd server on ${scheme}://localhost:${PORT}`);
   if (isUsingDefaultAdminPassword())
-    console.log('WARNING: using default admin password "admin123". Set ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD) in production.');
+    console.log('WARNING: ADMIN_PASSWORD is "admin123". Set ADMIN_PASSWORD_HASH (or a strong ADMIN_PASSWORD) before going live.');
+  if (!process.env.ADMIN_PASSWORD && !process.env.ADMIN_PASSWORD_HASH)
+    console.log('NOTICE: no ADMIN_PASSWORD/ADMIN_PASSWORD_HASH set, so the built-in admin login is disabled (dashboard users still work).');
   startAlertMonitor(() => new Map(listEmployees().map(e => [e.id, e.name])));
 });
 

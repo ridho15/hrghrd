@@ -192,12 +192,12 @@ class TimeTrackingKpiClient
     {
         $base = rtrim((string) config('services.time_tracking.url'), '/');
         $timestamp = (string) now()->timestamp;
-        $signature = hash_hmac('sha256', $timestamp . '.' . $pathQuery, (string) config('services.time_tracking.secret'));
+        $headers = \App\Support\HrgSignature::headers((string) config('services.time_tracking.secret'), 'GET', $pathQuery);
         $ref = $prefix . '-' . substr(hash('sha256', $timestamp . $pathQuery), 0, 8);
 
         try {
             $response = Http::connectTimeout(2)->timeout(5)
-                ->withHeaders(['X-HRG-Timestamp' => $timestamp, 'X-HRG-Signature' => $signature])
+                ->withHeaders($headers)
                 ->get($base . $pathQuery);
             if (! $response->successful()) {
                 Log::warning('Time Tracking menolak permintaan GET KPI.', [
@@ -230,12 +230,12 @@ class TimeTrackingKpiClient
         $base = rtrim((string) config('services.time_tracking.url'), '/');
         $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $timestamp = (string) now()->timestamp;
-        $signature = hash_hmac('sha256', $timestamp . '.' . $body, (string) config('services.time_tracking.secret'));
+        $headers = \App\Support\HrgSignature::headers((string) config('services.time_tracking.secret'), 'POST', $path, (string) $body);
         $ref = $prefix . '-' . substr(hash('sha256', $timestamp . $path), 0, 8);
 
         try {
             $response = Http::connectTimeout(2)->timeout(5)
-                ->withHeaders(['X-HRG-Timestamp' => $timestamp, 'X-HRG-Signature' => $signature])
+                ->withHeaders($headers)
                 ->withBody($body, 'application/json')
                 ->post($base . $path);
             if (! $response->successful()) {

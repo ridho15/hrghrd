@@ -275,6 +275,15 @@ export function recordInterval(employeeId, iv) {
   const breakdownJson = Array.isArray(iv.app_breakdown) && iv.app_breakdown.length > 0
     ? JSON.stringify(iv.app_breakdown)
     : (typeof iv.app_breakdown === 'string' && iv.app_breakdown !== '' ? iv.app_breakdown : null);
+  // One person cannot be active twice at the same moment: an interval that overlaps an
+  // existing one for this employee is dropped, so re-sent or shifted copies cannot
+  // inflate tracked time (and a shared-PC token cannot overwrite a colleague's real time).
+  const overlap = db.prepare(`
+    SELECT 1 FROM activity_intervals
+    WHERE employee_id = ? AND started_at < ? AND ended_at > ? AND (client_id IS NULL OR client_id IS NOT ?)
+    LIMIT 1
+  `).get(employeeId, iv.ended_at, iv.started_at, iv.client_id ?? null);
+  if (overlap) return { id: null, duplicate: true, overlap: true };
   const info = db.prepare(`
     INSERT INTO activity_intervals
       (employee_id, client_id, hostname, started_at, ended_at, active_seconds, idle_seconds,

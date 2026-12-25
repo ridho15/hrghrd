@@ -6,7 +6,10 @@ import {
   createSessionRecord, getSessionRecord, deleteSessionRecord, deleteSessionsByUser, pruneExpiredSessions,
 } from './db.mjs';
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+// No built-in default: the env-password login only works when ADMIN_PASSWORD or
+// ADMIN_PASSWORD_HASH is set, and the well-known 'admin123' is refused in production.
+const RAW_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_PASSWORD = process.env.NODE_ENV === 'production' && RAW_ADMIN_PASSWORD === 'admin123' ? '' : RAW_ADMIN_PASSWORD;
 const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
 const BOOTSTRAP_ENABLED = (process.env.ADMIN_BOOTSTRAP || 'on').toLowerCase() !== 'off';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
@@ -47,7 +50,9 @@ export const USERNAME_RE = /^[A-Za-z0-9._-]{3,32}$/;
 // ---- Client IP ----
 export function clientIp(req) {
   if (TRUST_PROXY) {
-    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    // The right-most hop is the address our own reverse proxy saw; earlier entries are client-supplied.
+    const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+    const fwd = hops.length ? hops[hops.length - 1] : '';
     if (fwd) return fwd;
   }
   return req.socket?.remoteAddress || 'unknown';
@@ -157,7 +162,7 @@ export function login({ username, password, ip }) {
     const user = getUserByUsername(name);
     const ok = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
     if (user && ok) identity = { userId: user.id, role: user.role, username: user.username };
-  } else if (BOOTSTRAP_ENABLED) {
+  } else if (BOOTSTRAP_ENABLED && (ADMIN_PASSWORD_HASH || ADMIN_PASSWORD)) {
     const ok = ADMIN_PASSWORD_HASH ? verifyPassword(password, ADMIN_PASSWORD_HASH)
                                    : plainEqual(password, ADMIN_PASSWORD);
     if (ok) identity = { userId: null, role: 'admin', username: 'admin' };

@@ -102,7 +102,7 @@ class TimeTrackingIntegrationTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request) use ($employee): bool {
             $body = json_decode($request->body(), true);
-            $expected = hash_hmac('sha256', $request->header('X-HRG-Timestamp')[0] . '.' . $request->body(), 'rahasia-uji');
+            $expected = hash_hmac('sha256', $request->header('X-HRG-Timestamp')[0] . "\nPOST\n/api/integration/hris/attendance\n" . hash('sha256', $request->body()), 'rahasia-uji');
 
             return $request->url() === 'https://tracker.example.test/api/integration/hris/attendance'
                 && hash_equals($expected, $request->header('X-HRG-Signature')[0])
