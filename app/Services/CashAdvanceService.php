@@ -9,6 +9,7 @@ use App\Support\Access;
 use App\Support\Audit;
 use App\Support\PayrollPeriod;
 use App\Support\Rules;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -43,7 +44,22 @@ final class CashAdvanceService
 
     public function record(User $employee, array $data, User $creator): CashAdvance
     {
-        $month = PayrollPeriod::monthFor($data['given_at']);
+        $givenAt = substr((string) $data['given_at'], 0, 10);
+        if (! $employee->isEmployedOn($givenAt) || (! $employee->active && ! $employee->ended_at)) {
+            throw ValidationException::withMessages(['given_at' => 'Karyawan tidak aktif bekerja pada tanggal kasbon tersebut.']);
+        }
+        $month = PayrollPeriod::monthFor($givenAt);
+
+        // Kunci baris karyawan supaya dua pencatatan bersamaan tidak sama-sama lolos batas.
+        return DB::transaction(function () use ($employee, $data, $creator, $month) {
+            User::whereKey($employee->id)->lockForUpdate()->first();
+
+            return $this->recordLocked($employee, $data, $creator, $month);
+        });
+    }
+
+    private function recordLocked(User $employee, array $data, User $creator, string $month): CashAdvance
+    {
         $this->assertPeriodOpen($employee->branch_id, $month, 'given_at');
 
         $amount = (int) $data['amount'];
@@ -76,6 +92,14 @@ final class CashAdvanceService
     }
 
     public function cancel(CashAdvance $advance, string $reason, User $actor): void
+    {
+        DB::transaction(function () use ($advance, $reason, $actor) {
+            $advance = CashAdvance::whereKey($advance->id)->lockForUpdate()->firstOrFail();
+            $this->cancelLocked($advance, $reason, $actor);
+        });
+    }
+
+    private function cancelLocked(CashAdvance $advance, string $reason, User $actor): void
     {
         abort_if($advance->status !== 'active', 409, 'Kasbon ini sudah dibatalkan.');
         $this->assertPeriodOpen($advance->branch_id, $advance->month, 'cancel_reason');

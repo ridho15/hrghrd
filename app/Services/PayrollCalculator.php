@@ -67,6 +67,23 @@ final class PayrollCalculator
                 $missing[] = $date;
             }
         }
+        // Karyawan jam kantor: shift dibuat saat ia membuka aplikasi. Hari kerja yang sudah
+        // lewat tanpa shift sama sekali (tidak pernah absen) tidak boleh hilang diam-diam.
+        // Tidak dipotong otomatis karena hari libur nasional belum tercatat di sistem;
+        // ditampilkan supaya admin mengecek lalu mengoreksi lewat Koreksi Massal.
+        $officeNoRecordDates = [];
+        if (($employee->schedule_type ?? 'shift') === 'office_hours') {
+            $workDays = explode(',', (string) (Rules::get('office_work_days') ?: '1,2,3,4,5'));
+            $leaveDates = $leaveDays->pluck('date')->map(fn ($d) => substr((string) $d, 0, 10))->all();
+            $today = Carbon::now('Asia/Jakarta')->startOfDay();
+            for ($d = $employedStart->copy(); $d->lessThanOrEqualTo($employedEnd) && $d->lessThan($today); $d->addDay()) {
+                $ds = $d->toDateString();
+                if (in_array((string) $d->dayOfWeekIso, $workDays, true)
+                    && ! in_array($ds, $shiftDates, true) && ! in_array($ds, $leaveDates, true)) {
+                    $officeNoRecordDates[] = $ds;
+                }
+            }
+        }
         $unpaidDates = array_values(array_unique(array_merge($deductibleUnpaidLeave,$missing)));
         $unpaidDates = array_values(array_filter($unpaidDates, fn ($d) => $d >= $employedStart->toDateString() && $d <= $employedEnd->toDateString()));
 
@@ -205,6 +222,7 @@ final class PayrollCalculator
             'adjustments_by_category'=>$allowanceByCategory,
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
             'late_penalty_enabled'=>$latePenaltyEnabled,
+            'office_no_record_dates'=>$officeNoRecordDates,
             'training'=>$training,
             // Gaji sebelum kasbon (yang dihasilkan karyawan) dan sisa yang ditransfer.
             'gross_before_advance'=>$base-$unpaid-$late+$overtime+$manual,

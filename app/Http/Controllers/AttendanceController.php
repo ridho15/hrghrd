@@ -108,7 +108,7 @@ class AttendanceController extends Controller
         $data = $request->validated();
         $shift = Shift::where('id', $shiftId)->where('user_id', auth()->id())->first();
         abort_unless($shift && $shift->status === 'approved', 403);
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
         abort_if(AttendanceException::where('shift_id', $shiftId)->where('action', $data['action'])->pending()->exists(), 409, 'Pengecualian sudah menunggu keputusan.');
 
         $exception = AttendanceException::create([

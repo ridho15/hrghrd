@@ -48,7 +48,7 @@ class ShiftService
 
     public function update(Shift $shift, array $data): Shift
     {
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
 
         if ($shift->status === 'approved') {
             abort_unless(Access::admin(), 409, 'Shift sudah disetujui, hanya Super Admin yang dapat merevisi jadwal ini.');
@@ -62,6 +62,11 @@ class ShiftService
 
         $date = $data['date'] ?? $shift->start_at->toDateString();
         [$start, $end] = ShiftWindow::resolve($date, $data['start_time'], $data['end_time']);
+        // Tanggal tujuan juga tidak boleh berada di periode yang sudah disetujui/dikunci.
+        Period::writable((int) $shift->branch_id, $date);
+        if ($shift->user?->branch_id && (int) $shift->user->branch_id !== (int) $shift->branch_id) {
+            Period::writable((int) $shift->user->branch_id, $date);
+        }
 
         $updateData = [
             'start_at' => $start,
@@ -83,7 +88,7 @@ class ShiftService
 
     public function approve(Shift $shift, User $approver): Shift
     {
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
 
         $shift->update([
             'status' => 'approved',
@@ -354,7 +359,7 @@ class ShiftService
 
         foreach ($shifts as $shift) {
             try {
-                Period::writable($shift->branch_id, $shift->start_at->toDateString());
+                Period::writableShift($shift);
             } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
                 continue;
             }

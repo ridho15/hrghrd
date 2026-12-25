@@ -43,7 +43,7 @@ class HandleMissingCheckouts extends Command
                     }
                     $shift = $attendance->shift;
                     try {
-                        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+                        Period::writableShift($shift);
                     } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
                         continue; // periode payroll sudah disetujui/dikunci
                     }

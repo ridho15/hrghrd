@@ -446,7 +446,7 @@ final class AttendanceService
         $shift = $ex->shift;
         abort_unless(Access::branch($shift->branch_id), 403);
         abort_if($ex->user_id === $reviewer->id && ! Access::admin(), 403, 'Manajer tidak dapat menyetujui pengajuan pengecualian sendiri.');
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
 
         $checkinAt = null;
         $checkoutAt = null;
@@ -569,7 +569,7 @@ final class AttendanceService
         $shift = $attendance->shift;
         abort_unless(Access::branch($shift->branch_id), 403);
         abort_if($attendance->user_id === auth()->id() && ! Access::admin(), 403, 'Manajer tidak dapat mengoreksi absensi sendiri.');
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
 
         $checkin = $data['checkin_at'] ?? $attendance->checkin_at;
         $checkout = $data['checkout_at'] ?? $attendance->checkout_at;
@@ -614,7 +614,7 @@ final class AttendanceService
         $shift = $attendance->shift;
         abort_unless(Access::branch($shift->branch_id), 403);
         abort_if($attendance->user_id === $approver->id && ! Access::admin(), 403, 'Manajer tidak dapat menyetujui lembur sendiri.');
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
         abort_unless($attendance->checkout_at && $attendance->overtime_minutes > 0, 409);
 
         $attendance->update(['overtime_approved_by' => $approver->id]);
@@ -626,7 +626,7 @@ final class AttendanceService
         abort_unless(Access::admin(), 403, 'Hanya Super Admin yang berwenang melakukan entri presensi manual.');
 
         if (empty($data['force_override_period'])) {
-            Period::writable($shift->branch_id, $shift->start_at->toDateString());
+            Period::writableShift($shift);
         }
 
         $checkin = !empty($data['checkin_at']) ? Carbon::parse($data['checkin_at'], 'Asia/Jakarta')->toDateTimeString() : null;

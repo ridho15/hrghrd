@@ -29,7 +29,7 @@ class ShiftExchangeService
             abort_unless($replacement->branch_id === $shift->branch_id, 422, 'Karyawan pengganti harus terdaftar di cabang yang sama.');
         }
 
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
 
         abort_if($shift->attendance()->exists(), 409, 'Shift sudah memiliki rekaman absensi dan tidak dapat dialihkan.');
         abort_if($shift->exceptions()->exists(), 409, 'Shift memiliki tiket kendala presensi aktif dan tidak dapat dialihkan.');
@@ -81,8 +81,8 @@ class ShiftExchangeService
             abort_unless($requesterShift->branch_id === $targetShift->branch_id, 422, 'Pertukaran shift hanya berlaku pada cabang yang sama.');
         }
 
-        Period::writable($requesterShift->branch_id, $requesterShift->start_at->toDateString());
-        Period::writable($targetShift->branch_id, $targetShift->start_at->toDateString());
+        Period::writableShift($requesterShift);
+        Period::writableShift($targetShift);
 
         abort_if($requesterShift->attendance()->exists() || $targetShift->attendance()->exists(), 409, 'Shift yang sudah memiliki rekaman absensi tidak dapat ditukar.');
         abort_if($requesterShift->exceptions()->exists() || $targetShift->exceptions()->exists(), 409, 'Shift dengan kendala presensi tidak dapat ditukar.');
@@ -204,7 +204,7 @@ class ShiftExchangeService
             abort_unless($targetShift->position_id === $requester->position_id, 422, 'Jadwal kosong ini diperuntukkan untuk level jabatan yang berbeda dengan Anda.');
         }
 
-        Period::writable($targetShift->branch_id, $targetShift->start_at->toDateString());
+        Period::writableShift($targetShift);
 
         abort_if($targetShift->start_at->isPast(), 422, 'Tidak dapat mengambil jadwal kosong yang sudah lewat.');
 
@@ -240,7 +240,7 @@ class ShiftExchangeService
             if (! Access::admin() && ! Access::manager()) {
                 abort_unless($requesterShift->user_id === $requester->id, 403, 'Shift asal harus milik Anda sendiri.');
             }
-            Period::writable($requesterShift->branch_id, $requesterShift->start_at->toDateString());
+            Period::writableShift($requesterShift);
             abort_if($requesterShift->attendance()->exists(), 409, 'Shift asal sudah memiliki rekaman absensi dan tidak dapat dialihkan.');
             abort_if($requesterShift->exceptions()->exists(), 409, 'Shift asal memiliki kendala presensi aktif.');
 
@@ -289,7 +289,7 @@ class ShiftExchangeService
 
         // Verifikasi ulang anti-konflik
         $shift = $exchange->requesterShift;
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
         abort_if($shift->attendance()->exists(), 409, 'Shift sudah memiliki rekaman absensi.');
 
         $conflict = Shift::where('user_id', $responder->id)
@@ -342,7 +342,7 @@ class ShiftExchangeService
         DB::transaction(function () use ($exchange, $reviewer, $note) {
             $reqShift = $exchange->requesterShift;
             if ($reqShift) {
-                Period::writable($reqShift->branch_id, $reqShift->start_at->toDateString());
+                Period::writableShift($reqShift);
                 abort_if($reqShift->attendance()->exists() || $reqShift->exceptions()->exists(), 409, 'Shift pemohon sudah berabsensi atau memiliki kendala.');
             }
 
@@ -368,7 +368,7 @@ class ShiftExchangeService
                 // Eksekusi pertukaran dua arah
                 $targetShift = $exchange->targetShift;
                 abort_unless($targetShift, 422, 'Shift target tidak ditemukan.');
-                Period::writable($targetShift->branch_id, $targetShift->start_at->toDateString());
+                Period::writableShift($targetShift);
                 abort_if($targetShift->attendance()->exists() || $targetShift->exceptions()->exists(), 409, 'Shift target sudah berabsensi atau memiliki kendala.');
 
                 $userA = $reqShift->user_id;
@@ -392,7 +392,7 @@ class ShiftExchangeService
                 abort_unless($targetShift, 422, 'Jadwal kosong target tidak ditemukan.');
                 abort_unless($targetShift->user_id === null, 409, 'Jadwal kosong target telah diisi oleh karyawan lain.');
 
-                Period::writable($targetShift->branch_id, $targetShift->start_at->toDateString());
+                Period::writableShift($targetShift);
 
                 $conflict = Shift::where('user_id', $exchange->requester_id)
                     ->when($exchange->requester_shift_id, fn ($q, $sid) => $q->where('id', '!=', $sid))
@@ -450,7 +450,7 @@ class ShiftExchangeService
             abort_unless($replacement->branch_id === $shift->branch_id, 422, 'Karyawan pengganti harus di cabang yang sama.');
         }
 
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
         abort_if($shift->attendance()->exists(), 409, 'Shift sudah memiliki rekaman absensi dan tidak dapat dialihkan.');
         abort_if($shift->exceptions()->exists(), 409, 'Shift memiliki kendala presensi aktif dan tidak dapat dialihkan.');
 

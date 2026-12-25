@@ -24,25 +24,33 @@ class PayrollService
         $first = $range['start']->toDateString();
         $last = $range['end']->toDateString();
         $blockers = [];
+        // Shift cabang ini ditambah shift backup karyawan cabang ini di cabang lain:
+        // keduanya dibayar di payroll cabang ini.
+        $ofBranch = function ($q) use ($branchId) {
+            $q->where(function ($w) use ($branchId) {
+                $w->where('branch_id', $branchId)
+                    ->orWhereIn('user_id', User::where('branch_id', $branchId)->select('id'));
+            });
+        };
 
-        if (Shift::where('branch_id', $branchId)->where('start_at', '>=', $first)
+        if (Shift::where($ofBranch)->where('start_at', '>=', $first)
             ->where('start_at', '<=', $last . ' 23:59:59')->where('status', 'draft')->exists()) {
             $blockers[] = 'Shift draf';
         }
 
-        if (Shift::where('branch_id', $branchId)->where('start_at', '>=', $first)
+        if (Shift::where($ofBranch)->where('start_at', '>=', $first)
             ->where('start_at', '<=', $last . ' 23:59:59')->where('end_at', '>', now('Asia/Jakarta'))->exists()) {
             $blockers[] = 'Shift belum selesai';
         }
 
-        if (Attendance::whereHas('shift', function ($q) use ($branchId, $first, $last) {
-            $q->where('branch_id', $branchId)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
+        if (Attendance::whereHas('shift', function ($q) use ($ofBranch, $first, $last) {
+            $q->where($ofBranch)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
         })->whereNotNull('checkin_at')->whereNull('checkout_at')->exists()) {
             $blockers[] = 'Absensi belum check-out';
         }
 
-        if (Attendance::whereHas('shift', function ($q) use ($branchId, $first, $last) {
-            $q->where('branch_id', $branchId)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
+        if (Attendance::whereHas('shift', function ($q) use ($ofBranch, $first, $last) {
+            $q->where($ofBranch)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
         })->where('overtime_minutes', '>', 0)->whereNull('overtime_approved_by')->exists()) {
             $blockers[] = 'Lembur belum diputuskan';
         }
@@ -59,8 +67,8 @@ class PayrollService
             $blockers[] = 'Pengajuan tertunda';
         }
 
-        if (AttendanceException::whereHas('shift', function ($q) use ($branchId, $first, $last) {
-            $q->where('branch_id', $branchId)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
+        if (AttendanceException::whereHas('shift', function ($q) use ($ofBranch, $first, $last) {
+            $q->where($ofBranch)->where('start_at', '>=', $first)->where('start_at', '<=', $last . ' 23:59:59');
         })->where('status', 'pending')->exists()) {
             $blockers[] = 'Pengecualian absensi tertunda';
         }
@@ -127,6 +135,7 @@ class PayrollService
                 $actual = json_decode($actual, true);
             }
             abort_if($actual != $expected, 409, 'Draf payroll berubah. Buat ulang dan periksa kembali.');
+            abort_if(($expected['net'] ?? 0) < 0, 409, "Gaji bersih {$employee->name} minus. Kurangi kasbon/potongan dulu sebelum menyetujui payroll.");
         }
 
         $run->update([
@@ -186,7 +195,15 @@ class PayrollService
             ->whereHas('branch', fn ($q) => $q->where('is_test', false))
             ->where(fn ($q) => $q->where('active', true)->orWhereNotNull('ended_at'))
             ->where('hired_at', '<=', $range['end']->toDateString())
-            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $range['start']->toDateString()));
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $range['start']->toDateString()))
+            // Pindah cabang setelah payroll disetujui: yang sudah masuk payroll final cabang
+            // lain untuk periode ini tidak dibayar lagi di cabang baru.
+            ->whereNotIn('id', DB::table('payroll_lines')
+                ->join('payroll_runs', 'payroll_runs.id', '=', 'payroll_lines.payroll_run_id')
+                ->where('payroll_runs.month', $month)
+                ->where('payroll_runs.branch_id', '!=', $branchId)
+                ->whereIn('payroll_runs.status', ['approved', 'locked'])
+                ->select('payroll_lines.user_id'));
     }
 
     /**

@@ -393,6 +393,9 @@
                                 @if($unpaidAndLate > 0)
                                     <span class="font-bold text-rose-700 block">− Rp{{ number_format($unpaidAndLate, 0, ',', '.') }}</span>
                                     <span class="text-[11px] text-rose-500">Alfa: {{ count($d['unpaid_dates']) }} hr &middot; Telat: {{ $d['late_units'] }} unit</span>
+                                    @if(!empty($d['office_no_record_dates']))
+                                        <span class="text-[11px] font-bold text-amber-700 block whitespace-normal max-w-48" title="{{ implode(', ', $d['office_no_record_dates']) }}">Cek: {{ count($d['office_no_record_dates']) }} hari kerja tanpa absen (belum dipotong)</span>
+                                    @endif
                                 @else
                                     <span class="text-slate-400">Rp0</span>
                                 @endif
@@ -416,6 +419,9 @@
                                 </span>
                                 @if(($d['cash_advance_total'] ?? 0) > 0)
                                     <span class="text-[11px] text-rose-700 block">Kasbon − Rp{{ number_format($d['cash_advance_total'], 0, ',', '.') }} dari Rp{{ number_format($d['gross_before_advance'], 0, ',', '.') }}</span>
+                                @endif
+                                @if(($d['net'] ?? 0) < 0)
+                                    <span class="text-[11px] font-bold text-rose-700 block whitespace-normal max-w-48">Gaji minus: potongan lebih besar dari gaji. Kurangi kasbon/potongan atau bawa ke periode berikutnya.</span>
                                 @endif
                                 @if(!empty($d['paid_outside']))
                                     <span class="text-[10px] font-bold text-sky-800 uppercase tracking-wider block">Dibayar di luar sistem</span>

@@ -328,7 +328,7 @@ class AttendanceApiController extends Controller
             ], 403);
         }
 
-        Period::writable($shift->branch_id, $shift->start_at->toDateString());
+        Period::writableShift($shift);
 
         $duplicate = AttendanceException::where('shift_id', $shiftId)
             ->where('action', $data['action'])

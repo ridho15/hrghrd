@@ -72,10 +72,10 @@ final class PayrollPeriod
         $previousMonth = Carbon::createFromFormat('!Y-m', $month, self::TZ)->subMonthNoOverflow()->format('Y-m');
         $previous = DB::table('payroll_runs')->where('branch_id', $branchId)->where('month', $previousMonth)->first();
         if ($previous && in_array($previous->status, ['approved', 'locked'], true)) {
-            $previousEnd = self::stored($previous)['end'];
-            if ($previousEnd->greaterThanOrEqualTo($range['start'])) {
-                $range['start'] = $previousEnd->copy()->addDay();
-            }
+            // Periode ini selalu mulai tepat sehari setelah periode sebelumnya yang sudah
+            // final: tidak tumpang tindih (dibayar dua kali) dan tidak ada tanggal yang
+            // terlewat saat tanggal cut-off dinaikkan (misal 20 -> 25).
+            $range['start'] = self::stored($previous)['end']->copy()->addDay();
         }
 
         return $range;
