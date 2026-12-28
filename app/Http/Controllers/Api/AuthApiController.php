@@ -257,13 +257,7 @@ class AuthApiController extends Controller
         ]);
 
         $currentTokenId = $request->user()->currentAccessToken()?->id;
-        if ($currentTokenId) {
-            $user->tokens()->where('id', '!=', $currentTokenId)->delete();
-        }
-        // Sesi web di browser lain juga dikeluarkan.
-        if (config('session.driver') === 'database') {
-            \Illuminate\Support\Facades\DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
-        }
+        $user->revokeAllAccess(null, $currentTokenId ? (int) $currentTokenId : null);
 
         Audit::record('user', $user->id, 'password_change_self', 'Karyawan mengubah password sendiri.');
 

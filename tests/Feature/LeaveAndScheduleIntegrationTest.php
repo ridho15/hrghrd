@@ -150,6 +150,8 @@ class LeaveAndScheduleIntegrationTest extends TestCase
      */
     public function test_employee_can_exchange_active_leave_and_cancels_original_leave(): void
     {
+        $this->travelTo(Carbon::create(2026, 6, 1, 9, 0, 0, 'Asia/Jakarta'));
+
         $branch = $this->createBranch();
         $employee = $this->createUser(['branch_id' => $branch->id, 'annual_leave_quota' => 12]);
         $manager = $this->createUser(['role' => 'manager', 'branch_id' => $branch->id]);

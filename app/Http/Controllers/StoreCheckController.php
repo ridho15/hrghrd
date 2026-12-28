@@ -116,6 +116,7 @@ class StoreCheckController extends Controller
         $user = $request->user();
         abort_unless(
             (int) $check->user_id === (int) $user->id
+            || in_array((int) $user->id, $this->service->dutyUserIds($check), true)
             || ((Access::canReviewAttendance() || Access::manager()) && Access::branch((int) $check->branch_id)),
             403
         );

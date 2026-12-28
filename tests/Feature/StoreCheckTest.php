@@ -242,4 +242,52 @@ class StoreCheckTest extends TestCase
         $parsed = StoreCheckAi::parse('```json {"status":"ok","confidence":0.4,"reason":"agak gelap"} ```');
         $this->assertSame('unclear', $parsed['status']);
     }
+
+    public function test_co_duty_employee_can_view_media_while_unrelated_employee_is_forbidden(): void
+    {
+        [$branch, , $night, , $close] = $this->storeWithTwoShifts();
+        $coDuty = $this->createUser(['branch_id' => $branch->id]);
+        $this->createShift($coDuty, $branch, [
+            'start_at' => $close->start_at,
+            'end_at' => $close->end_at,
+        ]);
+        $unrelated = $this->createUser(['branch_id' => $branch->id]);
+        Storage::disk('local')->put('store-checks/x/lock-coduty.jpg', 'foto');
+
+        $check = StoreCheck::create([
+            'branch_id' => $branch->id, 'business_date' => '2026-09-15', 'type' => 'close',
+            'shift_id' => $close->id, 'user_id' => $night->id,
+            'photo_lock_path' => 'store-checks/x/lock-coduty.jpg',
+            'submitted_at' => now(), 'ai_status' => 'ok',
+        ]);
+
+        $this->actingAs($coDuty)->get("/buka-tutup/{$check->id}/media/lock")->assertOk();
+        $this->actingAs($unrelated)->get("/buka-tutup/{$check->id}/media/lock")->assertForbidden();
+    }
+
+    public function test_scan_uses_provided_now_for_escalation_and_video_retention(): void
+    {
+        [$branch, , $night] = $this->storeWithTwoShifts();
+        Http::fake(['lorium.test/*' => Http::response(['ok' => true])]);
+        Storage::disk('local')->put('store-checks/x/video-future.webm', 'video');
+
+        $overdue = StoreCheck::create([
+            'branch_id' => $branch->id, 'business_date' => '2026-09-15', 'type' => 'close',
+            'user_id' => $night->id, 'anomaly_status' => 'open',
+            'proof_deadline_at' => Carbon::parse('2026-09-16 10:00:00', 'Asia/Jakarta'),
+        ]);
+        $oldVideo = StoreCheck::create([
+            'branch_id' => $branch->id, 'business_date' => '2026-09-15', 'type' => 'open',
+            'user_id' => $night->id, 'video_path' => 'store-checks/x/video-future.webm',
+            'submitted_at' => Carbon::parse('2026-09-15 08:00:00', 'Asia/Jakarta'), 'ai_status' => 'ok',
+        ]);
+
+        // test clock masih 2026-09-15 21:30, tetapi parameter $now disimulasikan ke 2026-11-01 10:00.
+        $stats = app(StoreCheckService::class)->scan(Carbon::parse('2026-11-01 10:00:00', 'Asia/Jakarta'));
+
+        $this->assertSame(1, $stats['escalated']);
+        $this->assertSame('escalated', $overdue->fresh()->anomaly_status);
+        $this->assertSame(1, $stats['videos_deleted']);
+        $this->assertSame('2026-11-01 10:00:00', $oldVideo->fresh()->video_deleted_at?->toDateTimeString());
+    }
 }

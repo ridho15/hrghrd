@@ -373,10 +373,10 @@ class User extends Authenticatable
      * Cabut semua akses lain: token API (aplikasi HP), sesi web yang tersimpan,
      * dan cookie "ingat saya". Dipakai saat password diganti atau direset.
      */
-    public function revokeAllAccess(?string $keepSessionId = null): void
+    public function revokeAllAccess(?string $keepSessionId = null, ?int $keepTokenId = null): void
     {
         if (method_exists($this, 'tokens')) {
-            $this->tokens()->delete();
+            $this->tokens()->when($keepTokenId, fn ($q) => $q->where('id', '!=', $keepTokenId))->delete();
         }
         if (config('session.driver') === 'database') {
             \Illuminate\Support\Facades\DB::table(config('session.table', 'sessions'))

@@ -277,7 +277,8 @@ class StoreCheckService
         if ($check->video_compressed || ! $check->video_path || $check->video_deleted_at || ! $disk->exists($check->video_path)) {
             return;
         }
-        $ffmpeg = trim((string) @shell_exec('command -v ffmpeg 2>/dev/null'));
+        $lookup = PHP_OS_FAMILY === 'Windows' ? 'where ffmpeg 2>NUL' : 'command -v ffmpeg 2>/dev/null';
+        $ffmpeg = trim((string) strtok((string) @shell_exec($lookup), "\r\n"));
         if ($ffmpeg === '') {
             return;
         }
@@ -297,13 +298,14 @@ class StoreCheckService
         }
     }
 
-    public function openAnomaly(StoreCheck $check, string $reason, string $event = 'store_check.anomaly'): void
+    public function openAnomaly(StoreCheck $check, string $reason, string $event = 'store_check.anomaly', ?Carbon $now = null): void
     {
         $check->loadMissing('branch');
+        $at = ($now ?: now())->copy();
         $minutes = max(5, Rules::int('store_check_proof_minutes'));
         $check->forceFill([
             'anomaly_status' => 'open',
-            'proof_deadline_at' => now()->addMinutes($minutes),
+            'proof_deadline_at' => $at->copy()->addMinutes($minutes),
         ])->save();
 
         $what = $check->type === 'close' ? 'tutup' : 'buka';
@@ -312,7 +314,7 @@ class StoreCheckService
             ? "ANOMALI {$check->branch?->name}: laporan {$what} toko {$check->business_date->format('d/m/Y')} belum dikirim. Bertugas: {$names}. Kirim foto bukti dalam {$minutes} menit."
             : "ANOMALI {$check->branch?->name}: AI menilai {$what} toko {$check->business_date->format('d/m/Y')} bermasalah ({$reason}). Bertugas: {$names}. Kirim foto bukti dalam {$minutes} menit.";
 
-        AdminNotifier::push('store_check_anomaly', "store_check_anomaly:{$check->id}:" . now()->format('YmdHi'), $check->branch_id, $check->user_id,
+        AdminNotifier::push('store_check_anomaly', "store_check_anomaly:{$check->id}:" . $at->format('YmdHi'), $check->branch_id, $check->user_id,
             "Anomali {$check->typeLabel()}: {$check->branch?->name}", $message,
             route('store-checks.admin', ['date' => $check->business_date->toDateString(), 'branch_id' => $check->branch_id]));
         Audit::record('store_check', $check->id, 'anomaly', $message);
@@ -401,14 +403,14 @@ class StoreCheckService
                         'branch_id' => $branch->id, 'business_date' => $date, 'type' => $type,
                         'ai_status' => 'missing', 'ai_reason' => 'Laporan tidak dikirim sampai ' . $grace . ' menit setelah shift ' . ($type === 'open' ? 'mulai' : 'selesai') . '.',
                     ]);
-                    $this->openAnomaly($check, (string) $check->ai_reason, 'store_check.missing');
+                    $this->openAnomaly($check, (string) $check->ai_reason, 'store_check.missing', $now);
                     $stats['missing']++;
                 }
             }
         }
 
         $overdue = StoreCheck::with('branch')->where('anomaly_status', 'open')->whereNotNull('proof_deadline_at')
-            ->where('proof_deadline_at', '<', now())->get();
+            ->where('proof_deadline_at', '<', $now)->get();
         foreach ($overdue as $check) {
             $check->forceFill(['anomaly_status' => 'escalated'])->save();
             $names = implode(', ', $this->dutyNames($check)) ?: '-';
@@ -423,10 +425,10 @@ class StoreCheckService
 
         $days = max(1, Rules::int('store_check_video_days'));
         $old = StoreCheck::whereNotNull('video_path')->whereNull('video_deleted_at')
-            ->where('submitted_at', '<', now()->subDays($days))->get();
+            ->where('submitted_at', '<', $now->copy()->subDays($days))->get();
         foreach ($old as $check) {
             Storage::disk(self::DISK)->delete($check->video_path);
-            $check->forceFill(['video_deleted_at' => now()])->save();
+            $check->forceFill(['video_deleted_at' => $now])->save();
             $stats['videos_deleted']++;
         }
 

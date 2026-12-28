@@ -83,4 +83,23 @@ class SecurityHardeningTest extends TestCase
         $this->get("/people/{$emp->id}")->assertOk()
             ->assertDontSee('7.654.321')->assertDontSee('1234567890')->assertSee('••••7890', false);
     }
+
+    public function test_api_password_change_rotates_remember_token_and_revokes_other_tokens(): void
+    {
+        $emp = $this->createUser(['password' => Hash::make('Password123!')]);
+        $emp->forceFill(['remember_token' => 'token-lama-remember-1234567890'])->saveQuietly();
+        $currentToken = $emp->createToken('hp-aktif');
+        $otherToken = $emp->createToken('hp-lama');
+
+        $this->withToken($currentToken->plainTextToken)->postJson('/api/v1/auth/password', [
+            'current_password' => 'Password123!',
+            'new_password' => 'NewPassword456!',
+            'new_password_confirmation' => 'NewPassword456!',
+        ])->assertOk();
+
+        $emp->refresh();
+        $this->assertNotSame('token-lama-remember-1234567890', $emp->remember_token);
+        $this->assertNotNull($emp->tokens()->find($currentToken->accessToken->id));
+        $this->assertNull($emp->tokens()->find($otherToken->accessToken->id));
+    }
 }
