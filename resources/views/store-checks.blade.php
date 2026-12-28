@@ -147,8 +147,8 @@
         open.addEventListener('click', async () => {
             try {
                 video.srcObject = await navigator.mediaDevices.getUserMedia(constraints);
-                await video.play();
-                video.hidden = false; img.hidden = true; open.hidden = true; shoot.hidden = false; retake.hidden = true;
+                video.hidden = false; img.hidden = true;
+                video.play().catch(() => {}); open.hidden = true; shoot.hidden = false; retake.hidden = true;
             } catch (e) { alert('Kamera tidak bisa dibuka. Izinkan akses kamera di browser (buka lewat Chrome/Safari, bukan dari link WhatsApp).'); }
         });
         shoot.addEventListener('click', () => {
@@ -173,8 +173,8 @@
         open.addEventListener('click', async () => {
             try {
                 live.srcObject = await navigator.mediaDevices.getUserMedia(constraints);
-                await live.play();
-                live.hidden = false; preview.hidden = true; open.hidden = true; start.hidden = false; retake.hidden = true;
+                live.hidden = false; preview.hidden = true;
+                live.play().catch(() => {}); open.hidden = true; start.hidden = false; retake.hidden = true;
             } catch (e) { alert('Kamera tidak bisa dibuka. Izinkan akses kamera di browser.'); }
         });
         start.addEventListener('click', () => {
@@ -186,6 +186,7 @@
             recorder.addEventListener('stop', () => {
                 const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
                 step.closest('form').recordedBlob = blob;
+                preview.addEventListener('loadeddata', () => { try { preview.currentTime = 0.05; } catch (e) {} }, { once: true });
                 preview.src = URL.createObjectURL(blob); preview.hidden = false; live.hidden = true; stopStream(live);
                 stop.hidden = true; retake.hidden = false; clearTimeout(timer);
             });
