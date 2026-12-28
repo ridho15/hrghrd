@@ -409,7 +409,16 @@ class AttendanceController extends Controller
             ->limit(5)
             ->get();
 
-        return view('attendance-today', compact('user', 'shifts', 'recentShifts', 'myExceptions', 'attempts', 'today'));
+        // Tugas buka/tutup toko hari ini yang belum dilaporkan.
+        $storeService = app(\App\Services\StoreCheck\StoreCheckService::class);
+        $storeDuty = [];
+        foreach ($storeService->dutyFor($user, $todayDate) as $type => $dutyShift) {
+            if ($dutyShift && ! $storeService->find((int) $dutyShift->branch_id, $todayDate, $type)?->submitted_at) {
+                $storeDuty[] = $type;
+            }
+        }
+
+        return view('attendance-today', compact('user', 'shifts', 'recentShifts', 'myExceptions', 'attempts', 'today', 'storeDuty'));
     }
 }
 

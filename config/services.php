@@ -64,4 +64,18 @@ return [
         'dailydose_secret' => env('HRG_DAILYDOSE_SECRET'),
     ],
 
+
+    // AI pemeriksa foto/video buka-tutup toko (Google Gemini). Kunci diisi di .env, jangan di-commit.
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+    ],
+
+    // Agent Lorium: menerima laporan anomali buka/tutup toko untuk diteruskan ke grup,
+    // dan mengirim balik foto bukti. Pesan ditandatangani HMAC (X-HRG-Timestamp/Signature).
+    'lorium' => [
+        'webhook_url' => env('LORIUM_WEBHOOK_URL'),
+        'secret' => env('LORIUM_WEBHOOK_SECRET'),
+    ],
+
 ];

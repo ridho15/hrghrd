@@ -30,6 +30,10 @@ Route::get('/login',[AuthController::class,'loginForm'])->name('login');
 Route::post('/login',[AuthController::class,'login'])->middleware('throttle:login-web');
 Route::post('/logout',[AuthController::class,'logout'])->middleware('auth')->name('logout');
 
+// Foto/video buka-tutup toko lewat tautan bertanda tangan (untuk Lorium/grup, 7 hari).
+Route::get('/store-checks/{id}/signed/{kind}', [\App\Http\Controllers\StoreCheckController::class, 'signedMedia'])
+    ->whereNumber('id')->whereIn('kind', ['lock', 'process', 'video', 'proof'])->middleware('throttle:60,1')->name('store-checks.media.signed');
+
 // Halaman Kiosk Display QR Presensi (Publik / Tanpa Login)
 Route::get('/kiosk/qr/code/{code}', [KioskController::class, 'code'])->middleware('throttle:60,1')->name('kiosk.qr.code');
 Route::get('/kiosk/qr/{code?}', [KioskController::class, 'show'])->name('kiosk.qr');
@@ -108,6 +112,13 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::get('/audit', [AuditController::class, 'index'])->name('audit');
     Route::post('/settings', [AdminController::class, 'settingsSave'])->name('settings.save');
     Route::get('/attendance/today', [AttendanceController::class, 'todayPage'])->name('attendance.today');
+    // Laporan buka/tutup toko
+    Route::get('/buka-tutup', [\App\Http\Controllers\StoreCheckController::class, 'index'])->name('store-checks.index');
+    Route::post('/buka-tutup/{type}', [\App\Http\Controllers\StoreCheckController::class, 'store'])->whereIn('type', ['open', 'close'])->middleware('throttle:10,1')->name('store-checks.store');
+    Route::post('/buka-tutup/{id}/bukti', [\App\Http\Controllers\StoreCheckController::class, 'proof'])->whereNumber('id')->middleware('throttle:10,1')->name('store-checks.proof');
+    Route::get('/buka-tutup/rekap', [\App\Http\Controllers\StoreCheckController::class, 'admin'])->name('store-checks.admin');
+    Route::post('/buka-tutup/{id}/selesai', [\App\Http\Controllers\StoreCheckController::class, 'resolve'])->whereNumber('id')->name('store-checks.resolve');
+    Route::get('/buka-tutup/{id}/media/{kind}', [\App\Http\Controllers\StoreCheckController::class, 'media'])->whereNumber('id')->whereIn('kind', ['lock', 'process', 'video', 'proof'])->name('store-checks.media');
     Route::post('/attendance/{shiftId}', [AttendanceController::class, 'act'])->middleware('throttle:10,1')->name('attendance.act');
     Route::post('/attendance/{shiftId}/exception', [AttendanceController::class, 'exception'])->name('attendance.exception');
     Route::get('/branch-qr', [AttendanceController::class, 'qrPage'])->name('qr.page');
