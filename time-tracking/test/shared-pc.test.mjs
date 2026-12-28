@@ -3,7 +3,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
+const canon = (ts, method, pathQ, raw = '') => `${ts}\n${method}\n${pathQ}\n${createHash('sha256').update(raw).digest('hex')}`;
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -19,7 +20,7 @@ function startServer() {
   return new Promise((ok, fail) => {
     const child = spawn(process.execPath, ['--no-warnings', 'src/server.mjs'], {
       cwd: ROOT,
-      env: { ...process.env, DB_PATH: join(TMP, 't.db'), PORT: String(port), HRIS_WEBHOOK_SECRET: SECRET },
+      env: { ...process.env, DB_PATH: join(TMP, 't.db'), PORT: String(port), HRIS_WEBHOOK_SECRET: SECRET, ADMIN_PASSWORD: 'admin123' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const t = setTimeout(() => fail(new Error('server did not start')), 10000);
@@ -50,7 +51,7 @@ async function loginSession(body) {
 
 function hris(event, { secret = SECRET, ts = Math.floor(Date.now() / 1000), ...payload } = {}) {
   const raw = JSON.stringify({ event, ...payload });
-  const sig = createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');
+  const sig = createHmac('sha256', secret).update(canon(ts, 'POST', '/api/integration/hris/attendance', raw)).digest('hex');
   return call('POST', '/api/integration/hris/attendance', {
     raw, headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
   });
@@ -188,7 +189,7 @@ test('admin can release a computer and rotate its token', async () => {
 
 function kpiPull(query, { secret = SECRET, ts = Math.floor(Date.now() / 1000) } = {}) {
   const pathQ = `/api/integration/hris/kpi${query}`;
-  const sig = createHmac('sha256', secret).update(`${ts}.${pathQ}`).digest('hex');
+  const sig = createHmac('sha256', secret).update(canon(ts, 'GET', pathQ)).digest('hex');
   return call('GET', pathQ, { headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig } });
 }
 
@@ -245,7 +246,7 @@ test('HRIS sync auto-provisions branch default PC and users, with branch check-i
   const signed = (method, path, bodyObj) => {
     const ts = Math.floor(Date.now() / 1000);
     const raw = bodyObj === undefined ? undefined : JSON.stringify(bodyObj);
-    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw ?? path}`).digest('hex');
+    const sig = createHmac('sha256', SECRET).update(canon(ts, method, path, raw ?? '')).digest('hex');
     return call(method, path, {
       ...(raw !== undefined ? { raw } : {}),
       headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
@@ -314,7 +315,7 @@ test('HRIS employee detail, timeline, website tracking, and category sync respec
   const signed = (method, path, bodyObj) => {
     const ts = Math.floor(Date.now() / 1000);
     const raw = bodyObj === undefined ? undefined : JSON.stringify(bodyObj);
-    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw ?? path}`).digest('hex');
+    const sig = createHmac('sha256', SECRET).update(canon(ts, method, path, raw ?? '')).digest('hex');
     return call(method, path, {
       ...(raw !== undefined ? { raw } : {}),
       headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },
@@ -416,7 +417,7 @@ test('marking non-PC employee inactive via HRIS sync closes stray shared-PC sess
   const signedSync = (users) => {
     const ts = Math.floor(Date.now() / 1000);
     const raw = JSON.stringify({ branches: [], users });
-    const sig = createHmac('sha256', SECRET).update(`${ts}.${raw}`).digest('hex');
+    const sig = createHmac('sha256', SECRET).update(canon(ts, 'POST', '/api/integration/hris/sync', raw)).digest('hex');
     return call('POST', '/api/integration/hris/sync', {
       raw,
       headers: { 'x-hrg-timestamp': String(ts), 'x-hrg-signature': sig },

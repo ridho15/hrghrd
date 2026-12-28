@@ -45,7 +45,7 @@ class ProfileApiController extends Controller
     public function update(Request $request)
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:3', 'max:100'],
+            'name' => ['required', 'string', 'min:3', 'max:100', 'regex:/^[^<>"`{}]+$/u'],
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
         ]);

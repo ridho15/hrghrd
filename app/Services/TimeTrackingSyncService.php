@@ -252,13 +252,13 @@ final class TimeTrackingSyncService
         $base = rtrim((string) config('services.time_tracking.url'), '/');
         $secret = (string) config('services.time_tracking.secret');
         $timestamp = (string) now()->timestamp;
-        $signature = hash_hmac('sha256', $timestamp . '.' . $pathQuery, $secret);
+        $headers = \App\Support\HrgSignature::headers($secret, 'GET', $pathQuery);
         $ref = 'TTSYNC-' . substr(hash('sha256', $timestamp . $pathQuery), 0, 8);
 
         try {
             $response = Http::connectTimeout(2)
                 ->timeout(5)
-                ->withHeaders(['X-HRG-Timestamp' => $timestamp, 'X-HRG-Signature' => $signature])
+                ->withHeaders($headers)
                 ->get($base . $pathQuery);
 
             if (! $response->successful()) {
@@ -295,13 +295,13 @@ final class TimeTrackingSyncService
         $secret = (string) config('services.time_tracking.secret');
         $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $timestamp = (string) now()->timestamp;
-        $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+        $headers = \App\Support\HrgSignature::headers($secret, 'POST', $path, (string) $body);
         $ref = 'TTSYNC-' . substr(hash('sha256', $timestamp . $path), 0, 8);
 
         try {
             $response = Http::connectTimeout(2)
                 ->timeout(5)
-                ->withHeaders(['X-HRG-Timestamp' => $timestamp, 'X-HRG-Signature' => $signature])
+                ->withHeaders($headers)
                 ->withBody($body, 'application/json')
                 ->post($base . $path);
 

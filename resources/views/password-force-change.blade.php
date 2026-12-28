@@ -21,7 +21,7 @@
             </div>
 
             <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Kata sandi akun Anda baru saja di-reset oleh administrator ke default (<strong class="font-mono text-slate-800">12345678</strong>). Demi menjaga kerahasiaan dan keamanan data, silakan buat kata sandi baru pribadi Anda sebelum dapat melanjutkan ke sistem.
+                Kata sandi akun Anda baru saja di-reset oleh administrator ke password sementara. Demi menjaga kerahasiaan dan keamanan data, silakan buat kata sandi baru pribadi Anda sebelum dapat melanjutkan ke sistem.
             </p>
         </div>
 
@@ -52,12 +52,12 @@
                         name="current_password" 
                         id="current_password" 
                         label="Kata Sandi Saat Ini / Default" 
-                        placeholder="Masukkan kata sandi reset (12345678)" 
+                        placeholder="Masukkan kata sandi sementara" 
                         required 
                         autocomplete="current-password"
                         size="lg"
                     />
-                    <p class="mt-1 text-[11px] text-slate-400">Masukkan kata sandi sementara yang diberikan oleh HRD/Admin (misal: 12345678).</p>
+                    <p class="mt-1 text-[11px] text-slate-400">Masukkan kata sandi sementara yang diberikan HRD/Admin.</p>
                 </div>
 
                 <div>

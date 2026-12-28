@@ -97,6 +97,9 @@
                         <p class="text-[11px] text-slate-500 mt-1 mb-0">{{ $desc }}</p>
                     </div>
                 @endforeach
+                @if(($r['store_escalations'] ?? 0) > 0)
+                    <p class="text-xs font-semibold text-rose-800 m-0">Buka/tutup toko: {{ $r['store_escalations'] }} anomali tidak dibuktikan, skor −{{ $fmt($r['store_penalty']) }}.</p>
+                @endif
             </div>
         </section>
 

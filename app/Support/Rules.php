@@ -22,6 +22,10 @@ final class Rules
         'sick_paid_days_per_case' => '2',
         'sick_without_certificate_paid_days' => '0', // Sakit tanpa surat dokter: 0 = dihitung Alfa
         'daily_divisor' => 'calendar',
+        'store_check_grace_minutes' => '60', // Batas lapor buka/tutup setelah shift mulai/selesai
+        'store_check_proof_minutes' => '30', // Batas kirim foto bukti setelah anomali
+        'store_check_video_days' => '40', // Video buka/tutup dihapus otomatis setelah N hari
+        'store_check_kpi_penalty' => '5', // Pengurang skor KPI per anomali yang tidak dibuktikan
         'payroll_cutoff_day' => '20', // Periode 21 s.d. 20 bulan berikutnya; 0 = bulan kalender
         'hourly_divisor' => '24',
         'office_start_time' => '09:00',
@@ -30,6 +34,7 @@ final class Rules
         'missing_checkout_action' => 'flag', // 'flag' (beri tahu admin) atau 'close_at_shift_end'
         'shift_max_hours' => '12', // Batas durasi satu shift; lebih dari ini ditolak sebagai salah input
         'training_allowance_default' => '150000', // Uang training flat bila tidak diisi per karyawan
+        'kasbon_max_pct' => '50', // Batas total kasbon per periode, persen dari gaji pokok (0 = tanpa batas)
         'training_allowance_basis' => 'per_period', // 'per_period' (flat per periode) atau 'per_day' (x hari masuk)
     ];
 

@@ -39,12 +39,13 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {{-- Total Kas Bersih (Net Pay) --}}
         <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 text-white shadow-xs">
-            <span class="text-xs uppercase font-bold tracking-wider text-emerald-400 block">Total Pengeluaran Kas (Net)</span>
+            <span class="text-xs uppercase font-bold tracking-wider text-emerald-400 block">Sisa yang harus ditransfer</span>
             <span class="text-2xl font-black tracking-tight text-white block mt-1 tabular-nums">
                 Rp{{ number_format($summary['total_net'], 0, ',', '.') }}
             </span>
             <span class="text-[11px] text-slate-300 mt-1 block">
-                Total yang ditransfer ke {{ $summary['employee_count'] }} karyawan
+                Ke {{ $summary['employee_count'] }} karyawan
+                @if(($summary['total_cash_advance'] ?? 0) > 0) &middot; setelah dikurangi kasbon Rp{{ number_format($summary['total_cash_advance'], 0, ',', '.') }} yang sudah dibayar (<a href="{{ route('kasbon.index', ['branch_id' => $branchId, 'month' => $month]) }}" class="underline text-emerald-300">lihat kasbon</a>)@endif
             </span>
         </div>
 
@@ -224,8 +225,8 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                         </span>
                         <div>
-                            <h2 class="text-sm font-bold text-slate-900 tracking-tight m-0">Tambah Koreksi Finansial Manual (Bonus / Kasbon)</h2>
-                            <p class="text-xs text-slate-500 m-0">Klik untuk membuka formulir penyesuaian upah non-rutin.</p>
+                            <h2 class="text-sm font-bold text-slate-900 tracking-tight m-0">Tambah Koreksi Finansial Manual (Bonus / Potongan)</h2>
+                            <p class="text-xs text-slate-500 m-0">Klik untuk membuka formulir penyesuaian upah non-rutin. Kasbon dicatat di menu Kasbon.</p>
                         </div>
                     </div>
                     <span class="text-xs font-bold text-emerald-700 group-open:rotate-180 transition-transform">
@@ -392,6 +393,9 @@
                                 @if($unpaidAndLate > 0)
                                     <span class="font-bold text-rose-700 block">− Rp{{ number_format($unpaidAndLate, 0, ',', '.') }}</span>
                                     <span class="text-[11px] text-rose-500">Alfa: {{ count($d['unpaid_dates']) }} hr &middot; Telat: {{ $d['late_units'] }} unit</span>
+                                    @if(!empty($d['office_no_record_dates']))
+                                        <span class="text-[11px] font-bold text-amber-700 block whitespace-normal max-w-48" title="{{ implode(', ', $d['office_no_record_dates']) }}">Cek: {{ count($d['office_no_record_dates']) }} hari kerja tanpa absen (belum dipotong)</span>
+                                    @endif
                                 @else
                                     <span class="text-slate-400">Rp0</span>
                                 @endif
@@ -413,6 +417,12 @@
                                 <span class="text-base font-extrabold text-slate-900 block">
                                     Rp{{ number_format($d['net'], 0, ',', '.') }}
                                 </span>
+                                @if(($d['cash_advance_total'] ?? 0) > 0)
+                                    <span class="text-[11px] text-rose-700 block">Kasbon − Rp{{ number_format($d['cash_advance_total'], 0, ',', '.') }} dari Rp{{ number_format($d['gross_before_advance'], 0, ',', '.') }}</span>
+                                @endif
+                                @if(($d['net'] ?? 0) < 0)
+                                    <span class="text-[11px] font-bold text-rose-700 block whitespace-normal max-w-48">Gaji minus: potongan lebih besar dari gaji. Kurangi kasbon/potongan atau bawa ke periode berikutnya.</span>
+                                @endif
                                 @if(!empty($d['paid_outside']))
                                     <span class="text-[10px] font-bold text-sky-800 uppercase tracking-wider block">Dibayar di luar sistem</span>
                                     <span class="text-[11px] text-slate-500 block whitespace-normal max-w-48">{{ $d['paid_outside']['reason'] }}@if($d['paid_outside']['amount_paid'] !== null), Rp{{ number_format($d['paid_outside']['amount_paid'], 0, ',', '.') }}@endif</span>

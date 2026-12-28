@@ -61,10 +61,7 @@ class AdminController extends Controller
     private function canManagePerson(int $id): void
     {
         $this->canManageEmployees();
-        if (Access::brandAdmin()) {
-            $target = User::findOrFail($id);
-            abort_unless(Access::employee($id) && in_array($target->role, ['manager', 'employee'], true), 403);
-        }
+        abort_unless(Access::canTouchAccount(User::findOrFail($id)), 403);
     }
 
     /**
@@ -74,12 +71,10 @@ class AdminController extends Controller
     private function personIdsInScope(array $ids): array
     {
         $ids = array_map('intval', $ids);
-        if (! Access::brandAdmin()) {
-            return $ids;
-        }
 
-        return User::whereIn('id', $ids)->whereIn('branch_id', Access::brandBranchIds() ?: [-1])
-            ->whereIn('role', ['manager', 'employee'])->pluck('id')->map(fn ($id) => (int) $id)->all();
+        return User::whereIn('id', $ids)->get()
+            ->filter(fn (User $u) => Access::canTouchAccount($u))
+            ->map(fn (User $u) => (int) $u->id)->values()->all();
     }
 
     public function people(Request $request)
@@ -448,6 +443,9 @@ class AdminController extends Controller
         $before = $person->only($trackedFields);
         $person->update($data);
         if ($plainPassword !== null) {
+            if ($person->id !== auth()->id()) {
+                $person->revokeAllAccess();
+            }
             app(KeycloakSyncService::class)->syncCredentials($person->fresh(), $plainPassword);
         }
         $after = $person->fresh()->only($trackedFields);
@@ -489,15 +487,19 @@ class AdminController extends Controller
             return back()->withErrors(['person' => 'Untuk alasan keamanan, Anda tidak dapat mereset password akun Anda sendiri melalui fitur ini. Silakan gunakan menu ubah kata sandi profil.']);
         }
 
-        $person->update([
-            'password' => Hash::make('12345678'),
+        // Password sementara acak per reset (bukan lagi 12345678 yang bisa ditebak rekan kerja).
+        $temp = self::temporaryPassword();
+        $person->forceFill([
+            'password' => Hash::make($temp),
             'must_change_password' => true,
-        ]);
-        app(KeycloakSyncService::class)->syncCredentials($person, '12345678');
+        ])->save();
+        $person->revokeAllAccess();
+        app(KeycloakSyncService::class)->syncCredentials($person, $temp);
 
-        Audit::record('user', $person->id, 'reset_password', "Password akun {$person->name} direset ke default (12345678) oleh Super Admin.");
+        Audit::record('user', $person->id, 'reset_password', "Password akun {$person->name} direset ke password sementara oleh " . auth()->user()->name . '.');
 
-        return back()->with('ok', "Password untuk {$person->name} berhasil direset menjadi 12345678. Karyawan wajib mengganti kata sandi saat pertama kali login.");
+        return back()->with('ok', "Password sementara untuk {$person->name}: {$temp} (sampaikan langsung ke karyawan; wajib diganti saat login pertama).")
+            ->with('temp_passwords', [$person->name => $temp]);
     }
 
     public function peopleBulkResetPassword(Request $request)
@@ -519,26 +521,45 @@ class AdminController extends Controller
         }
 
         $users = User::whereIn('id', $userIds)->get();
+        $temps = [];
+        foreach ($users as $user) {
+            $temps[$user->id] = self::temporaryPassword();
+        }
 
-        DB::transaction(function () use ($userIds, $users) {
-            User::whereIn('id', $userIds)->update([
-                'password' => Hash::make('12345678'),
-                'must_change_password' => true,
-            ]);
-
+        DB::transaction(function () use ($users, $temps) {
             foreach ($users as $user) {
-                Audit::record('user', $user->id, 'reset_password', "Password akun {$user->name} direset massal ke default (12345678) oleh Super Admin.");
+                $user->forceFill([
+                    'password' => Hash::make($temps[$user->id]),
+                    'must_change_password' => true,
+                ])->save();
+                $user->revokeAllAccess();
+                Audit::record('user', $user->id, 'reset_password', "Password akun {$user->name} direset massal ke password sementara oleh " . auth()->user()->name . '.');
             }
         });
 
         $syncService = app(KeycloakSyncService::class);
+        $shown = [];
         foreach ($users as $user) {
-            $syncService->syncCredentials($user, '12345678');
+            $syncService->syncCredentials($user, $temps[$user->id]);
+            $shown[$user->name] = $temps[$user->id];
         }
 
         $count = $users->count();
 
-        return back()->with('ok', "Password untuk {$count} karyawan terpilih berhasil direset menjadi 12345678. Karyawan wajib mengganti kata sandi saat pertama kali login.");
+        return back()->with('ok', "Password untuk {$count} karyawan direset ke password sementara (daftar di bawah, hanya tampil sekali). Karyawan wajib mengganti kata sandi saat login pertama.")
+            ->with('temp_passwords', $shown);
+    }
+
+    /** Password sementara mudah dibaca (tanpa 0/O/1/l), 10 karakter. */
+    public static function temporaryPassword(): string
+    {
+        $alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        $out = '';
+        for ($i = 0; $i < 10; $i++) {
+            $out .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return $out;
     }
 
     public function personResetRateLimit(int $id, KeycloakSyncService $sync)

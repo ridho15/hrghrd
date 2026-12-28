@@ -22,6 +22,8 @@ class BranchStoreRequest extends FormRequest
             'radius_m' => 'required|integer|between:50,1000',
             'is_test' => 'sometimes|boolean',
             'late_penalty_enabled' => 'sometimes|boolean',
+            'store_check_enabled' => 'sometimes|boolean',
+            'store_check_blocks_checkout' => 'sometimes|boolean',
             'network_required' => 'sometimes|boolean',
             'network_ips' => 'nullable|string|max:2000',
             'checkin_selfie_required' => 'sometimes|boolean',

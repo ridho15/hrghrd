@@ -217,15 +217,18 @@ class NewFeaturesAndFixesTest extends TestCase
         $response->assertSessionHasNoErrors();
         $response->assertSessionHas('ok');
 
+        $temp = session('temp_passwords')[$employee->name] ?? null;
+        $this->assertNotNull($temp);
+        $this->assertNotSame('12345678', $temp);
         $employee->refresh();
-        $this->assertTrue(Hash::check('12345678', $employee->password));
+        $this->assertTrue(Hash::check($temp, $employee->password));
         $this->assertTrue($employee->must_change_password);
 
         // Verifikasi login dengan password reset: diarahkan ke form wajib update password
         $this->post('/logout');
         $loginResponse = $this->post('/login', [
             'login' => 'karyawan.reset',
-            'password' => '12345678',
+            'password' => $temp,
         ]);
         $loginResponse->assertRedirect(route('password.force_change'));
         $this->assertAuthenticatedAs($employee);
@@ -241,7 +244,7 @@ class NewFeaturesAndFixesTest extends TestCase
 
         // Melakukan update password baru
         $updateResponse = $this->post('/password/force-change', [
-            'current_password' => '12345678',
+            'current_password' => $temp,
             'password' => 'NewPassword123!',
             'password_confirmation' => 'NewPassword123!',
         ]);
@@ -299,9 +302,12 @@ class NewFeaturesAndFixesTest extends TestCase
         $e3->refresh();
         $admin->refresh();
 
-        $this->assertTrue(Hash::check('12345678', $e1->password));
-        $this->assertTrue(Hash::check('12345678', $e2->password));
-        $this->assertTrue(Hash::check('12345678', $e3->password));
+        $temps = session('temp_passwords');
+        $this->assertCount(3, $temps);
+        $this->assertTrue(Hash::check($temps[$e1->name], $e1->password));
+        $this->assertTrue(Hash::check($temps[$e2->name], $e2->password));
+        $this->assertTrue(Hash::check($temps[$e3->name], $e3->password));
+        $this->assertFalse(Hash::check('12345678', $e1->password));
 
         $this->assertTrue($e1->must_change_password);
         $this->assertTrue($e2->must_change_password);

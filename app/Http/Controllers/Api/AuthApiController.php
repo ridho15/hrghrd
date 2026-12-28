@@ -85,7 +85,10 @@ class AuthApiController extends Controller
 
         $token = $user->createToken($data['device_name'], $abilities);
 
-        $requiresPasswordChange = (bool) ($user->must_change_password || Hash::check('12345678', $user->password));
+        if (! $user->must_change_password && Hash::check('12345678', $user->password)) {
+            $user->forceFill(['must_change_password' => true])->save();
+        }
+        $requiresPasswordChange = (bool) $user->must_change_password;
 
         return response()->json([
             'success' => true,
@@ -254,9 +257,7 @@ class AuthApiController extends Controller
         ]);
 
         $currentTokenId = $request->user()->currentAccessToken()?->id;
-        if ($currentTokenId) {
-            $user->tokens()->where('id', '!=', $currentTokenId)->delete();
-        }
+        $user->revokeAllAccess(null, $currentTokenId ? (int) $currentTokenId : null);
 
         Audit::record('user', $user->id, 'password_change_self', 'Karyawan mengubah password sendiri.');
 

@@ -4,6 +4,15 @@
 
 @section('content')
 <div class="space-y-6">
+    @if(! empty($storeDuty))
+        <a href="{{ route('store-checks.index') }}" class="flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 hover:bg-amber-100">
+            <span class="text-sm font-semibold">
+                Anda bertugas {{ implode(' dan ', array_map(fn ($t) => $t === 'open' ? 'buka' : 'tutup', $storeDuty)) }} toko hari ini.
+                {{ in_array('close', $storeDuty, true) ? 'Kirim laporan tutup (foto gembok + video) sebelum absen pulang.' : 'Kirim laporan buka (foto + video).' }}
+            </span>
+            <span class="text-sm font-bold shrink-0">Lapor →</span>
+        </a>
+    @endif
     {{-- Header Presensi: Jam Digital & Informasi Shift (Clean Enterprise) --}}
     <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">

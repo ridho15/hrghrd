@@ -425,7 +425,9 @@ class AttendanceApiTest extends TestCase
         ])->assertStatus(200)
             ->assertJsonPath('success', true);
 
-        // 4. Setujui shift
+        // 4. Manajer tidak bisa menyetujui (sama dengan web); Super Admin bisa.
+        $this->postJson("/api/v1/shifts/{$shiftId}/approve")->assertStatus(403);
+        Sanctum::actingAs($this->createUser(['role' => 'admin', 'branch_id' => $branch->id]), ['admin']);
         $this->postJson("/api/v1/shifts/{$shiftId}/approve")
             ->assertStatus(200)
             ->assertJsonPath('success', true)

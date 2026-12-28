@@ -67,19 +67,25 @@ class TimeTrackingIntegrationTest extends TestCase
     {
         $branch = $this->createBranch(['code' => 'JKT01']);
 
-        $page = $this->get('/kiosk/qr/JKT01?device=abcd2345');
+        $k = $branch->kioskKey();
+        // Tanpa kunci kiosk, halaman dan kode QR tidak bisa dibuka orang yang tidak login.
+        $this->get('/kiosk/qr/JKT01')->assertForbidden();
+        $this->getJson('/kiosk/qr/code/JKT01')->assertForbidden();
+        $this->getJson('/kiosk/qr/code/JKT01?k=salah')->assertForbidden();
+
+        $page = $this->get("/kiosk/qr/JKT01?device=abcd2345&k={$k}");
         $page->assertOk();
         $page->assertSee('Komputer ini memakai HRG Tracker (kode ABCD2345)');
         $page->assertSee('device=ABCD2345', false);
 
         $code = AttendanceService::qr($branch, intdiv(now()->timestamp, AttendanceService::QR_INTERVAL_SECONDS));
-        $this->getJson('/kiosk/qr/code/JKT01?device=ABCD2345')
+        $this->getJson("/kiosk/qr/code/JKT01?device=ABCD2345&k={$k}")
             ->assertOk()
             ->assertJsonPath('qr_payload', "JKT01:{$code}:DEV-ABCD2345")
             ->assertJsonPath('code', $code);
 
-        $this->getJson('/kiosk/qr/code/JKT01?device=bad!code')->assertJsonPath('qr_payload', $code);
-        $this->get('/kiosk/qr/JKT01')->assertDontSee('memakai HRG Tracker');
+        $this->getJson("/kiosk/qr/code/JKT01?device=bad!code&k={$k}")->assertJsonPath('qr_payload', $code);
+        $this->get("/kiosk/qr/JKT01?k={$k}")->assertDontSee('memakai HRG Tracker');
     }
 
     public function test_device_code_is_read_only_from_the_third_qr_part(): void
@@ -102,7 +108,7 @@ class TimeTrackingIntegrationTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request) use ($employee): bool {
             $body = json_decode($request->body(), true);
-            $expected = hash_hmac('sha256', $request->header('X-HRG-Timestamp')[0] . '.' . $request->body(), 'rahasia-uji');
+            $expected = hash_hmac('sha256', $request->header('X-HRG-Timestamp')[0] . "\nPOST\n/api/integration/hris/attendance\n" . hash('sha256', $request->body()), 'rahasia-uji');
 
             return $request->url() === 'https://tracker.example.test/api/integration/hris/attendance'
                 && hash_equals($expected, $request->header('X-HRG-Signature')[0])

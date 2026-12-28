@@ -34,8 +34,35 @@ class KioskController extends Controller
         }
 
         $branch = $branch ?: $branches->first();
+        $staff = self::staffFor($branch);
+        abort_unless($staff || self::keyMatches($request, $branch), 403,
+            'Tautan kiosk tidak lengkap. Buka tautan kiosk dari menu Cabang (login admin), lalu simpan di tablet/komputer cabang.');
 
-        return view('kiosk-qr', compact('branch', 'branches', 'device'));
+        // Pemilih cabang hanya untuk admin yang login; tablet kiosk terkunci ke satu cabang.
+        if (! $staff) {
+            $branches = collect([$branch]);
+        }
+        $kioskKey = $branch->kioskKey();
+
+        return view('kiosk-qr', compact('branch', 'branches', 'device', 'kioskKey'));
+    }
+
+    private static function keyMatches(Request $request, Branch $branch): bool
+    {
+        $k = (string) $request->query('k', '');
+
+        return $k !== '' && hash_equals($branch->kioskKey(), $k);
+    }
+
+    /** Admin/HR/manajer cabang yang login boleh membuka kiosk tanpa kunci. */
+    private static function staffFor(Branch $branch): bool
+    {
+        $user = auth()->user();
+        if (! $user || ! $user->active) {
+            return false;
+        }
+
+        return \App\Support\Access::canManageEmployees() && \App\Support\Access::branch((int) $branch->id);
     }
 
     /**
@@ -62,6 +89,7 @@ class KioskController extends Controller
                 $q->where('code', $code)->orWhere('id', $code);
             })
             ->firstOrFail();
+        abort_unless(self::staffFor($branch) || self::keyMatches($request, $branch), 403);
 
         $interval = AttendanceService::QR_INTERVAL_SECONDS;
         $slot = intdiv(now()->timestamp, $interval);

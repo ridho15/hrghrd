@@ -87,7 +87,7 @@
                 <div
                     id="kiosk-qr-box"
                     class="qr-display flex flex-col items-center justify-center gap-4"
-                    data-qr-url="{{ route('kiosk.qr.code', array_filter(['code' => $branch->code, 'device' => $device])) }}"
+                    data-qr-url="{{ route('kiosk.qr.code', array_filter(['code' => $branch->code, 'device' => $device, 'k' => $kioskKey])) }}"
                 >
                     {{-- QR Canvas Frame --}}
                     <div class="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-2xs inline-block">

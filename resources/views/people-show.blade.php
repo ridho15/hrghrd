@@ -186,7 +186,7 @@
                         <input type="hidden" name="branch_id" value="{{ $person->branch_id }}">
                         <input type="hidden" name="position_id" value="{{ $person->position_id }}">
                         <input type="hidden" name="hired_at" value="{{ $person->hired_at }}">
-                        <input type="hidden" name="base_salary" value="{{ $person->base_salary }}">
+                        <input type="hidden" name="base_salary" value="{{ (auth()->id() === $person->id || \App\Support\Access::canManagePayroll()) ? $person->base_salary : 0 }}">
                         <input type="hidden" name="active" value="{{ $person->active ? '1' : '0' }}">
                         <input type="hidden" name="reset_device" value="1">
                         <button type="submit" class="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold border border-slate-300 transition-colors shadow-2xs cursor-pointer">
@@ -204,7 +204,11 @@
             <div>
                 <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">Gaji Pokok Bulanan</span>
                 <strong class="text-xl font-extrabold text-slate-900 mt-1 block tabular-nums">
-                    Rp {{ number_format($person->base_salary, 0, ',', '.') }}
+                    @if(auth()->id() === $person->id || \App\Support\Access::canManagePayroll())
+                        Rp {{ number_format($person->base_salary, 0, ',', '.') }}
+                    @else
+                        <span class="text-slate-400">Rahasia</span>
+                    @endif
                 </strong>
                 <span class="text-[11px] text-slate-400 mt-0.5 block">Kompensasi dasar</span>
             </div>
@@ -295,7 +299,7 @@
             </div>
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/70">
                 <span class="text-[10px] uppercase font-bold text-slate-400 block mb-1">Nomor Rekening</span>
-                <strong class="text-slate-900 font-mono font-bold text-sm block tracking-wider">{{ $person->bank_account_number ?: '-' }}</strong>
+                <strong class="text-slate-900 font-mono font-bold text-sm block tracking-wider">@if(auth()->id() === $person->id || \App\Support\Access::canManagePayroll()){{ $person->bank_account_number ?: '-' }}@else{{ $person->bank_account_number ? '••••' . substr($person->bank_account_number, -4) : '-' }}@endif</strong>
                 <span class="text-[11px] text-slate-500">Nomor rekening transfer</span>
             </div>
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/70">

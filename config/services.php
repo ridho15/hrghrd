@@ -55,13 +55,27 @@ return [
         'show_sso_button' => env('HRG_SHOW_SSO_BUTTON', false),
         'issuer' => env('HRG_ISSUER', 'http://localhost:8080/realms/hrgroup'),
         'client_id' => env('HRG_CLIENT_ID', 'hrg-hrd'),
-        'client_secret' => env('HRG_CLIENT_SECRET', 'hrd_secret_local_2026'),
+        'client_secret' => env('HRG_CLIENT_SECRET'),
         'redirect_uri' => env('HRG_REDIRECT_URI', 'http://localhost:8000/auth/hr-group/callback'),
         'sync_enabled' => env('HRG_SYNC_ENABLED', true),
         'portal_url' => env('HRG_PORTAL_URL'),
         'sync_secret' => env('HRG_SYNC_SECRET'),
         'dailydose_url' => env('HRG_DAILYDOSE_URL'),
         'dailydose_secret' => env('HRG_DAILYDOSE_SECRET'),
+    ],
+
+
+    // AI pemeriksa foto/video buka-tutup toko (Google Gemini). Kunci diisi di .env, jangan di-commit.
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+    ],
+
+    // Agent Lorium: menerima laporan anomali buka/tutup toko untuk diteruskan ke grup,
+    // dan mengirim balik foto bukti. Pesan ditandatangani HMAC (X-HRG-Timestamp/Signature).
+    'lorium' => [
+        'webhook_url' => env('LORIUM_WEBHOOK_URL'),
+        'secret' => env('LORIUM_WEBHOOK_SECRET'),
     ],
 
 ];

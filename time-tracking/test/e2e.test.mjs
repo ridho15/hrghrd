@@ -21,7 +21,7 @@ function startServer(dbPath, p) {
   return new Promise((res, fail) => {
     const child = spawn(process.execPath, ['--no-warnings', 'src/server.mjs'], {
       cwd: ROOT,
-      env: { ...process.env, DB_PATH: dbPath, PORT: String(p) },
+      env: { ...process.env, ADMIN_PASSWORD: 'admin123', DB_PATH: dbPath, PORT: String(p) },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const t = setTimeout(() => fail(new Error('E2E server timeout')), 10000);

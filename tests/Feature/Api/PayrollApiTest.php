@@ -123,14 +123,16 @@ class PayrollApiTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_manager_can_view_branch_employee_slip(): void
+    public function test_manager_without_payroll_rights_cannot_view_coworker_slip_but_hr_can(): void
     {
         $branch = $this->createBranch();
         $manager = $this->createUser(['role' => 'manager', 'branch_id' => $branch->id]);
         $employee = $this->createUser(['role' => 'employee', 'branch_id' => $branch->id]);
 
         Sanctum::actingAs($manager, ['manager']);
+        $this->getJson("/api/v1/payroll/slip/{$employee->id}?month=2026-10")->assertStatus(403);
 
+        Sanctum::actingAs($this->createUser(['role' => 'hr', 'branch_id' => $branch->id]), ['admin']);
         $response = $this->getJson("/api/v1/payroll/slip/{$employee->id}?month=2026-10");
         $response->assertStatus(200)
             ->assertJsonPath('success', true)

@@ -27,6 +27,10 @@ class KpiService
 
     public const SOCIAL_BONUS_MAX = 10.0;
 
+    /** Pengurangan maksimal skor KPI dari anomali buka/tutup toko yang tidak dibuktikan. */
+
+    private const STORE_PENALTY_MAX = 20;
+
     public const SOCIAL_POINTS_PER_BONUS = 20;
 
     public function __construct(
@@ -46,6 +50,7 @@ class KpiService
         $trackerOk = false;
         $trackedByRange = [];
         $socialByRange = [];
+        $storeByRange = [];
         foreach ($branches as $branch) {
             $recap = $this->recap->build((int) $branch->id, $month);
             $from = $recap['range']['start']->toDateString();
@@ -59,6 +64,9 @@ class KpiService
                 $socialByRange[$rangeKey] = $this->social->forRange($from, $to, $forceRefresh);
             }
             $trackerOk = $trackerOk || $tracked !== null;
+            if (! array_key_exists($rangeKey, $storeByRange)) {
+                $storeByRange[$rangeKey] = $this->storeEscalations($from, $to);
+            }
             foreach ($recap['rows'] as $r) {
                 $emp = $r['employee'];
                 if ($onlyUserId !== null && (int) $emp->id !== $onlyUserId) {
@@ -70,7 +78,7 @@ class KpiService
                     $empTracked = $tracked['by_id'][(int) $emp->id]
                         ?? ($empEmail !== '' ? ($tracked['by_email'][$empEmail] ?? null) : null);
                 }
-                $rows[] = $this->row($r, $branch, $empTracked, SocialReplyKpiClient::pick($socialByRange[$rangeKey], (int) $emp->id, $emp->email));
+                $rows[] = $this->row($r, $branch, $empTracked, SocialReplyKpiClient::pick($socialByRange[$rangeKey], (int) $emp->id, $emp->email), $storeByRange[$rangeKey][(int) $emp->id] ?? 0);
             }
         }
 
@@ -132,7 +140,7 @@ class KpiService
         }
 
         $social = SocialReplyKpiClient::pick($this->social->forRange($from, $to), (int) $employee->id, $employee->email);
-        $kpiRow = $this->row($empRecap, $branch, $trackedForRow, $social);
+        $kpiRow = $this->row($empRecap, $branch, $trackedForRow, $social, $this->storeEscalations($from, $to)[(int) $employee->id] ?? 0);
 
         $timeline = [];
         $qLow = strtolower(trim((string) $activityQuery));
@@ -300,8 +308,22 @@ class KpiService
      * @param  array<string, mixed>|null  $t
      * @return array<string, mixed>
      */
-    private function row(array $r, Branch $branch, ?array $t, ?array $s = null): array
+    /**
+     * Anomali buka/tutup toko yang tidak dibuktikan sampai batas waktu, per karyawan bertugas.
+     *
+     * @return array<int, int>
+     */
+    private function storeEscalations(string $from, string $to): array
     {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('store_checks')) {
+            return [];
+        }
+        return app(\App\Services\StoreCheck\StoreCheckService::class)->escalationsByUser(null, $from, $to);
+    }
+
+    private function row(array $r, Branch $branch, ?array $t, ?array $s = null, int $storeEscalations = 0): array
+    {
+        $storePenalty = min(self::STORE_PENALTY_MAX, $storeEscalations * max(0, \App\Support\Rules::int('store_check_kpi_penalty')));
         $socialScored = $s !== null && (int) ($s['scored_replies'] ?? 0) > 0;
         $socialPoints = $s !== null ? (int) ($s['kpi_points'] ?? 0) : 0;
         $bonus = $socialScored ? min(self::SOCIAL_BONUS_MAX, round($socialPoints / self::SOCIAL_POINTS_PER_BONUS, 1)) : 0.0;
@@ -380,7 +402,9 @@ class KpiService
             'social_median_seconds' => $s !== null && is_numeric($s['median_response_seconds'] ?? null) ? (int) $s['median_response_seconds'] : null,
             'social_bonus' => $bonus,
             'parts' => array_map(fn ($v) => $v === null ? null : round($v, 1), $parts),
-            'score' => $weight > 0 ? min(100.0, round($sum / $weight + $bonus, 1)) : null,
+            'store_escalations' => $storeEscalations,
+            'store_penalty' => (float) $storePenalty,
+            'score' => $weight > 0 ? max(0.0, min(100.0, round($sum / $weight + $bonus - $storePenalty, 1))) : null,
         ];
     }
 

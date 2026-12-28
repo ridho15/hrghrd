@@ -73,7 +73,7 @@ class KpiPageTest extends TestCase
             $path = '/api/integration/hris/kpi?fromDate=2026-11-21&toDate=2026-12-20';
 
             return str_ends_with($request->url(), $path)
-                && hash_equals(hash_hmac('sha256', $ts . '.' . $path, 'rahasia'), $request->header('X-HRG-Signature')[0]);
+                && hash_equals(hash_hmac('sha256', $ts . "\nGET\n" . $path . "\n" . hash('sha256', ''), 'rahasia'), $request->header('X-HRG-Signature')[0]);
         });
     }
 

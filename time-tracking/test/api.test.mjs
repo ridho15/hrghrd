@@ -18,7 +18,7 @@ let srv;
 function startServer(dbPath, p, env = {}) {
   return new Promise((ok, fail) => {
     const child = spawn(process.execPath, ['--no-warnings', 'src/server.mjs'], {
-      cwd: ROOT, env: { ...process.env, DB_PATH: dbPath, PORT: String(p), ...env },
+      cwd: ROOT, env: { ...process.env, ADMIN_PASSWORD: 'admin123', DB_PATH: dbPath, PORT: String(p), ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const t = setTimeout(() => fail(new Error('server did not start')), 10000);
@@ -121,6 +121,9 @@ test('agent activity: validation, normalization, idempotency', async () => {
   assert.equal(dup.status, 200); assert.equal(dup.json.duplicate, true);
   const dupClient = await post({ ...base, started_at: isoAgo(19), ended_at: isoAgo(10) });
   assert.equal(dupClient.json.duplicate, true, 'same client_id is a duplicate');
+  // Shifted copies of the same span cannot inflate tracked time.
+  const shifted = await post({ ...base, client_id: 'aaaaaaaa-0099', started_at: isoAgo(29), ended_at: isoAgo(21), active_seconds: 300, idle_seconds: 100 });
+  assert.equal(shifted.json.duplicate, true, 'overlapping interval is dropped');
 
   const rejects = [
     { ...base, client_id: undefined, idle_seconds: -5 },
@@ -152,12 +155,12 @@ test('XSS payloads are stored as plain data (rendering escapes them)', async () 
   const r = await call('POST', '/api/agent/activity', { token: jkt.agent_token, body: {
     started_at: isoAgo(90), ended_at: isoAgo(80), active_seconds: 100, idle_seconds: 0,
     keystrokes: 1, mouse_moves: 1, foreground_app: payload } });
-  assert.equal(r.status, 201);
+  assert.equal(r.status, 201, JSON.stringify(r.json));
   // Case-variant foreground apps (e.g. 'Code' vs 'code') are merged into one observed row.
   const r2 = await call('POST', '/api/agent/activity', { token: jkt.agent_token, body: {
     started_at: isoAgo(110), ended_at: isoAgo(100), active_seconds: 120, idle_seconds: 0,
     keystrokes: 1, mouse_moves: 1, foreground_app: 'code' } });
-  assert.equal(r2.status, 201);
+  assert.equal(r2.status, 201, JSON.stringify(r2.json));
   const obs = (await call('GET', '/api/admin/categories', { token: admin })).json.observed;
   assert.ok(obs.some(o => o.app_name === payload));
   const codeRows = obs.filter(o => o.app_name.toLowerCase() === 'code');

@@ -19,6 +19,9 @@ class KioskQrTest extends TestCase
         $branch1 = $this->createBranch(['code' => 'SBY01', 'name' => 'Cabang Surabaya']);
         $branch2 = $this->createBranch(['code' => 'BDG01', 'name' => 'Cabang Bandung']);
 
+        // Tanpa login & tanpa kunci: ditolak. Admin yang login bisa memilih semua cabang.
+        $this->get(route('kiosk.qr'))->assertForbidden();
+        $this->actingAsAdmin();
         $response = $this->get(route('kiosk.qr'));
 
         $response->assertOk();
@@ -38,7 +41,8 @@ class KioskQrTest extends TestCase
         $branch1 = $this->createBranch(['code' => 'SBY01', 'name' => 'Cabang Surabaya']);
         $branch2 = $this->createBranch(['code' => 'BDG01', 'name' => 'Cabang Bandung']);
 
-        $response = $this->get(route('kiosk.qr', 'BDG01'));
+        $this->get(route('kiosk.qr', 'BDG01'))->assertForbidden();
+        $response = $this->get($branch2->kioskUrl());
 
         $response->assertOk();
         $response->assertViewIs('kiosk-qr');
@@ -54,7 +58,8 @@ class KioskQrTest extends TestCase
         $branch = $this->createBranch(['code' => 'DEMO01', 'name' => 'Cabang Demo', 'qr_secret' => 'super-secret-key']);
         $expectedCode = AttendanceService::qr($branch);
 
-        $response = $this->get(route('kiosk.qr.code', 'DEMO01'));
+        $this->get(route('kiosk.qr.code', 'DEMO01'))->assertForbidden();
+        $response = $this->get(route('kiosk.qr.code', ['code' => 'DEMO01', 'k' => $branch->kioskKey()]));
 
         $response->assertOk();
         $response->assertJson([

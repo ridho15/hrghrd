@@ -32,6 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zip \
     unzip \
     default-mysql-client \
+    ffmpeg \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-configure intl \
     && docker-php-ext-install -j$(nproc) \

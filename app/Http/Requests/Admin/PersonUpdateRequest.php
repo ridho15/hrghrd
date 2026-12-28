@@ -13,14 +13,12 @@ class PersonUpdateRequest extends FormRequest
         if (! Access::canManageEmployees()) {
             return false;
         }
-        if (Access::brandAdmin()) {
-            $target = User::find((int) $this->route('id'));
-
-            return $target && Access::employee($target->id)
-                && ($target->id === (int) auth()->id() || in_array($target->role, ['manager', 'employee'], true));
+        $target = User::find((int) $this->route('id'));
+        if (! $target) {
+            return false;
         }
 
-        return true;
+        return $target->id === (int) auth()->id() || Access::canTouchAccount($target);
     }
 
     protected function prepareForValidation(): void
@@ -29,18 +27,24 @@ class PersonUpdateRequest extends FormRequest
         $currentUser = User::find($id);
 
         $merges = [];
-
         // Proteksi: akun sendiri tetap dengan perannya sekarang dan tetap aktif
         // (dulu dipaksa 'admin', yang akan menaikkan admin brand menjadi Super Admin).
         if ($id === (int) auth()->id()) {
             $merges['role'] = $currentUser?->role ?? 'employee';
             $merges['active'] = true;
+
             if ($currentUser?->role === 'brand_admin') {
                 $merges['brand_id'] = $currentUser->brand_id;
             }
         } elseif (! $this->has('active')) {
             // Jika field active tidak dikirimkan, gunakan status akun saat ini
             $merges['active'] = $currentUser ? (bool) $currentUser->active : true;
+        }
+
+        // Gaji pokok hanya bisa diubah pengelola payroll, dan gaji sendiri hanya oleh Super Admin.
+        // (Form lain seperti "reset perangkat" tidak bisa ikut menimpa gaji.)
+        if ($currentUser && (! Access::canManagePayroll() || ($id === (int) auth()->id() && ! Access::admin()))) {
+            $merges['base_salary'] = (int) $currentUser->base_salary;
         }
 
         if ($this->has('pc_tracking_override')) {
@@ -60,7 +64,7 @@ class PersonUpdateRequest extends FormRequest
         $id = $this->route('id');
 
         return [
-            'name' => 'required|string|max:120',
+            'name' => ['required', 'string', 'max:120', 'regex:/^[^<>"`{}]+$/u'],
             'username' => 'nullable|string|max:60|unique:users,username,' . $id,
             'email' => 'required|email|unique:users,email,' . $id,
             'role' => 'required|in:' . implode(',', array_unique(array_merge(Access::assignableRoles(), $this->keptRoles()))),

@@ -156,6 +156,10 @@ class LeaveService
             if ($leave->type === 'leave_exchange' && $leave->original_leave_id && count($approvedDates) > 0) {
                 $orig = LeaveRequest::find($leave->original_leave_id);
                 if ($orig) {
+                    // Hari cuti awal yang sudah masuk payroll final tidak boleh ikut dibatalkan.
+                    foreach ($orig->days()->where('status', 'approved')->pluck('date') as $origDay) {
+                        Period::writable((int) $employee->branch_id, (string) $origDay);
+                    }
                     $orig->days()->update(['status' => 'cancelled']);
                     $orig->update([
                         'status'      => 'cancelled',
@@ -344,6 +348,10 @@ class LeaveService
             if ($leave->type === 'leave_exchange' && $leave->original_leave_id && count($approvedDates) > 0) {
                 $orig = LeaveRequest::find($leave->original_leave_id);
                 if ($orig && $orig->status !== 'cancelled') {
+                    // Hari cuti awal yang sudah masuk payroll final tidak boleh ikut dibatalkan.
+                    foreach ($orig->days()->where('status', 'approved')->pluck('date') as $origDay) {
+                        Period::writable((int) $employee->branch_id, (string) $origDay);
+                    }
                     $orig->days()->update(['status' => 'cancelled']);
                     $orig->update(['status' => 'cancelled', 'review_note' => "Digantikan oleh permohonan pergantian cuti #{$leave->id}"]);
                     Audit::record('leave_request', $orig->id, 'replaced_by_exchange', "Digantikan oleh permohonan #{$leave->id} (revisi)");

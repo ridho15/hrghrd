@@ -32,7 +32,7 @@ class HrGroupClient
         }
 
         $clientId = (string) config('services.hrgroup.client_id', env('HRG_CLIENT_ID', 'hrg-hrd'));
-        $clientSecret = (string) config('services.hrgroup.client_secret', env('HRG_CLIENT_SECRET', 'hrd_secret_local_2026'));
+        $clientSecret = (string) config('services.hrgroup.client_secret', env('HRG_CLIENT_SECRET'));
         $redirectUri = (string) config('services.hrgroup.redirect_uri', env('HRG_REDIRECT_URI', 'http://localhost:8000/auth/hr-group/callback'));
 
         return new self($issuer, $clientId, $clientSecret, $redirectUri, true);

@@ -1503,15 +1503,17 @@
             const startHour = sm ? parseInt((sm.startTime || '00').substring(0, 2), 10) : getWibHour(s.start_at);
             const isS1 = sm ? sm.isShift1 : (startHour < 12);
             const shiftBadge = isS1 ? 'S1' : 'S2';
-            const shiftTypeLabel = sm ? sm.shiftTypeLabel : (isS1 ? 'Shift 1 (Pagi)' : 'Shift 2 (Siang)');
+            const shiftTypeLabel = String(sm ? sm.shiftTypeLabel : (isS1 ? 'Shift 1 (Pagi)' : 'Shift 2 (Siang)')).replace(/[&<>"']/g, '');
             const startTime = sm ? sm.startTime : formatWibTime(s.start_at);
             const endTime = sm ? sm.endTime : formatWibTime(s.end_at);
             const att = s.attendance;
             const checkinTime = sm && sm.checkinAt ? sm.checkinAt.substring(0, 5) : formatWibTime(att ? att.checkin_at : null);
             const checkoutTime = sm && sm.checkoutAt ? sm.checkoutAt.substring(0, 5) : formatWibTime(att ? att.checkout_at : null);
-            const userName = s.user ? s.user.name : 'Karyawan';
-            const branchName = s.branch ? s.branch.name : '-';
-            const posName = (s.user && s.user.position) ? s.user.position.name : 'Staf';
+            // Nama/cabang/jabatan berasal dari data pengguna: selalu di-escape sebelum innerHTML.
+            const __esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const userName = __esc(s.user ? s.user.name : 'Karyawan');
+            const branchName = __esc(s.branch ? s.branch.name : '-');
+            const posName = __esc((s.user && s.user.position) ? s.user.position.name : 'Staf');
 
             let attBadgeHtml = '';
             let attCardBorder = 'border-slate-200';

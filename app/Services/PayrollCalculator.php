@@ -67,6 +67,23 @@ final class PayrollCalculator
                 $missing[] = $date;
             }
         }
+        // Karyawan jam kantor: shift dibuat saat ia membuka aplikasi. Hari kerja yang sudah
+        // lewat tanpa shift sama sekali (tidak pernah absen) tidak boleh hilang diam-diam.
+        // Tidak dipotong otomatis karena hari libur nasional belum tercatat di sistem;
+        // ditampilkan supaya admin mengecek lalu mengoreksi lewat Koreksi Massal.
+        $officeNoRecordDates = [];
+        if (($employee->schedule_type ?? 'shift') === 'office_hours') {
+            $workDays = explode(',', (string) (Rules::get('office_work_days') ?: '1,2,3,4,5'));
+            $leaveDates = $leaveDays->pluck('date')->map(fn ($d) => substr((string) $d, 0, 10))->all();
+            $today = Carbon::now('Asia/Jakarta')->startOfDay();
+            for ($d = $employedStart->copy(); $d->lessThanOrEqualTo($employedEnd) && $d->lessThan($today); $d->addDay()) {
+                $ds = $d->toDateString();
+                if (in_array((string) $d->dayOfWeekIso, $workDays, true)
+                    && ! in_array($ds, $shiftDates, true) && ! in_array($ds, $leaveDates, true)) {
+                    $officeNoRecordDates[] = $ds;
+                }
+            }
+        }
         $unpaidDates = array_values(array_unique(array_merge($deductibleUnpaidLeave,$missing)));
         $unpaidDates = array_values(array_filter($unpaidDates, fn ($d) => $d >= $employedStart->toDateString() && $d <= $employedEnd->toDateString()));
 
@@ -151,6 +168,15 @@ final class PayrollCalculator
         // — netto saja tidak cukup untuk merekonstruksi dua kategori terpisah.
         $bonusTotal = array_sum(array_filter(array_column($adjustments, 'amount'), fn ($a) => $a > 0));
         $kasbonTotal = abs(array_sum(array_filter(array_column($adjustments, 'amount'), fn ($a) => $a < 0)));
+        // Kasbon yang dicatat HR di menu Kasbon: dipotong penuh di periode tanggal kasbon.
+        $cashAdvances = DB::table('cash_advances')
+            ->where('user_id', $employee->id)->where('month', $month)->where('status', 'active')
+            ->orderBy('given_at')->orderBy('id')
+            ->get(['id', 'given_at', 'amount', 'reason'])
+            ->map(fn ($c) => ['id' => (int) $c->id, 'given_at' => substr((string) $c->given_at, 0, 10), 'amount' => (int) $c->amount, 'reason' => $c->reason])
+            ->all();
+        $cashAdvanceTotal = (int) array_sum(array_column($cashAdvances, 'amount'));
+        $kasbonTotal += $cashAdvanceTotal;
         $base = ($employedDays >= $periodDays) ? (int) $employee->base_salary : (int) round($daily * $employedDays);
         $unpaid = (int) round($daily * count($unpaidDates));
         // Denda telat bisa dimatikan per cabang (rekap manual sebagian cabang tidak menghitung telat).
@@ -192,18 +218,22 @@ final class PayrollCalculator
             'overtime_rate_per_unit'=>Rules::int('overtime_rate_per_unit'),
             'adjustments'=>$adjustments, 'manual_total'=>$manual,
             'bonus_total'=>$bonusTotal, 'kasbon_total'=>$kasbonTotal,
+            'cash_advances'=>$cashAdvances, 'cash_advance_total'=>$cashAdvanceTotal,
             'adjustments_by_category'=>$allowanceByCategory,
             'total_shifts'=>$shifts->count(), 'present_shifts'=>$attendances->where('status', 'present')->count(),
             'late_penalty_enabled'=>$latePenaltyEnabled,
+            'office_no_record_dates'=>$officeNoRecordDates,
             'training'=>$training,
-            'net'=>$base-$unpaid-$late+$overtime+$manual,
+            // Gaji sebelum kasbon (yang dihasilkan karyawan) dan sisa yang ditransfer.
+            'gross_before_advance'=>$base-$unpaid-$late+$overtime+$manual,
+            'net'=>$base-$unpaid-$late+$overtime+$manual-$cashAdvanceTotal,
         ];
 
         // Sudah dibayar di luar sistem: rincian tetap terlihat, nominal tidak dihitung lagi.
         $outside = DB::table('payroll_exclusions')->where('user_id', $employee->id)->where('month', $month)->first();
         if ($outside) {
             $breakdown['paid_outside'] = ['reason' => $outside->reason, 'amount_paid' => $outside->amount_paid !== null ? (int) $outside->amount_paid : null];
-            foreach (['prorated_base', 'unpaid_deduction', 'late_deduction', 'overtime_pay', 'manual_total', 'bonus_total', 'kasbon_total', 'net'] as $key) {
+            foreach (['prorated_base', 'unpaid_deduction', 'late_deduction', 'overtime_pay', 'manual_total', 'bonus_total', 'kasbon_total', 'cash_advance_total', 'gross_before_advance', 'net'] as $key) {
                 $breakdown[$key] = 0;
             }
         }

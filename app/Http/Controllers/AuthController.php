@@ -75,7 +75,10 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         $user = Auth::user();
-        $requiresPasswordChange = $user && ($user->must_change_password || Hash::check('12345678', $user->password));
+        if ($user && ! $user->must_change_password && Hash::check('12345678', $user->password)) {
+            $user->forceFill(['must_change_password' => true])->save();
+        }
+        $requiresPasswordChange = $user && $user->must_change_password;
         $redirectUrl = $requiresPasswordChange ? route('password.force_change') : route('home');
 
         $existingCookie = (string) $request->cookie('hrd_device');
@@ -151,7 +154,7 @@ class AuthController extends Controller
     public function forceChangePasswordView()
     {
         $user = auth()->user();
-        $requiresPasswordChange = $user && ($user->must_change_password || Hash::check('12345678', $user->password));
+        $requiresPasswordChange = $user && $user->must_change_password;
 
         if (! $requiresPasswordChange) {
             return redirect()->route('home');
@@ -168,6 +171,7 @@ class AuthController extends Controller
             'password' => Hash::make($plainPassword),
             'must_change_password' => false,
         ]);
+        $user->revokeAllAccess($request->session()->getId());
         $syncService->syncCredentials($user, $plainPassword);
 
         Audit::record('user', $user->id, 'force_password_change', 'Karyawan ' . $user->name . ' berhasil memperbarui kata sandi wajib ganti pertama kali.');
@@ -186,6 +190,7 @@ class AuthController extends Controller
             'password' => Hash::make($plainPassword),
             'must_change_password' => false,
         ]);
+        $user->revokeAllAccess($user->id === auth()->id() ? $request->session()->getId() : null);
         $syncService->syncCredentials($user, $plainPassword);
 
         Audit::record('user', $user->id, 'password_change', 'Kata sandi berhasil diperbarui oleh ' . auth()->user()->name);

@@ -251,7 +251,7 @@ class KeycloakSyncServiceTest extends TestCase
 
         $this->expectExceptionMessage('Kandidat belum memiliki akses');
         try {
-            $resolver->resolve(['sub' => 'sub-cand', 'email' => $candidate->email]);
+            $resolver->resolve(['sub' => 'sub-cand', 'email' => $candidate->email, 'email_verified' => true]);
         } finally {
             $brandAdmin = $this->createUser([
                 'email' => 'ba@hrgroup.local',
@@ -263,6 +263,7 @@ class KeycloakSyncServiceTest extends TestCase
             $resolved = $resolver->resolve([
                 'sub' => 'sub-ba',
                 'email' => $brandAdmin->email,
+                'email_verified' => true,
                 'resource_access' => ['hrg-hrd' => ['roles' => ['hrd-manager']]],
             ]);
             $this->assertSame('brand_admin', $resolved->role);

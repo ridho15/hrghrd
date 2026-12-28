@@ -38,6 +38,7 @@ class SettingsSaveRequest extends FormRequest
             'shift_max_hours' => 'sometimes|required|integer|min:1|max:24',
             'missing_checkout_action' => 'sometimes|required|in:flag,close_at_shift_end',
             'training_allowance_default' => 'sometimes|required|integer|min:0|max:100000000',
+            'kasbon_max_pct' => 'sometimes|required|integer|min:0|max:100',
             'training_allowance_basis' => 'sometimes|required|in:per_period,per_day',
             'payroll_cutoff_day' => 'sometimes|required|integer|min:0|max:28',
         ];

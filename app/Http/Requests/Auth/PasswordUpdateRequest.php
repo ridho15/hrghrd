@@ -17,6 +17,9 @@ class PasswordUpdateRequest extends FormRequest
         if ($targetId !== auth()->id() && ! Access::admin()) {
             return false;
         }
+        if ($targetId !== auth()->id() && ! Access::canTouchAccount(\App\Models\User::findOrFail($targetId))) {
+            return false;
+        }
 
         return true;
     }

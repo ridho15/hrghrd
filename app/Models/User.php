@@ -52,6 +52,14 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'nik_encrypted',
+        // Tidak ikut saat model diserialisasi utuh (mis. relasi supervisor di JSON riwayat).
+        'base_salary',
+        'bank_account_number',
+        'bank_account_name',
+        'bank_name',
+        'device_hash',
+        'capabilities',
+        'address',
     ];
 
     protected function casts(): array
@@ -360,5 +368,22 @@ class User extends Authenticatable
 
         return max(0, $quota - $this->usedLeaveDays($yr));
     }
-}
 
+    /**
+     * Cabut semua akses lain: token API (aplikasi HP), sesi web yang tersimpan,
+     * dan cookie "ingat saya". Dipakai saat password diganti atau direset.
+     */
+    public function revokeAllAccess(?string $keepSessionId = null, ?int $keepTokenId = null): void
+    {
+        if (method_exists($this, 'tokens')) {
+            $this->tokens()->when($keepTokenId, fn ($q) => $q->where('id', '!=', $keepTokenId))->delete();
+        }
+        if (config('session.driver') === 'database') {
+            \Illuminate\Support\Facades\DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $this->id)
+                ->when($keepSessionId, fn ($q) => $q->where('id', '!=', $keepSessionId))
+                ->delete();
+        }
+        $this->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->saveQuietly();
+    }
+}

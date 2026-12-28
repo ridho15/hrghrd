@@ -132,7 +132,7 @@
             <p class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-600">Belum ada jadwal di periode ini, jadi skor belum bisa dihitung.</p>
         @endif
     @else
-    <p class="text-sm text-slate-600 -mt-3">Skor 0-100 = kehadiran {{ $weights['attendance'] }}% + tepat waktu {{ $weights['punctuality'] }}% + aktivitas komputer {{ $weights['computer'] }}% + balas chat cepat {{ $weights['social'] ?? 30 }}%, ditambah bonus balas cepat sampai +10 (maksimal skor 100). Komponen tanpa data tidak dihitung dan bobotnya dibagi ke komponen lain.</p>
+    <p class="text-sm text-slate-600 -mt-3">Skor 0-100 = kehadiran {{ $weights['attendance'] }}% + tepat waktu {{ $weights['punctuality'] }}% + aktivitas komputer {{ $weights['computer'] }}% + balas chat cepat {{ $weights['social'] ?? 30 }}%, ditambah bonus balas cepat sampai +10 (maksimal skor 100), dikurangi {{ \App\Support\Rules::int('store_check_kpi_penalty') }} poin untuk setiap anomali buka/tutup toko yang tidak dibuktikan (maksimal −20). Komponen tanpa data tidak dihitung dan bobotnya dibagi ke komponen lain.</p>
 
     @if($staff)
         @foreach([['Per brand', $result['brands']], ['Per cabang', $result['branches']]] as [$title, $groups])
@@ -325,7 +325,7 @@
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Tepat waktu">{{ $fmt($r['parts']['punctuality']) }}</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Komputer">{{ $fmt($r['parts']['computer']) }}</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right tabular-nums" data-label="Balas chat">{{ $fmt($r['parts']['social'] ?? null) }}</td>
-                        <td class="hidden sm:table-cell py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span>@if(($r['social_bonus'] ?? 0) > 0)<span class="block text-[11px] font-semibold text-emerald-700">+{{ $fmt($r['social_bonus']) }} balas cepat</span>@endif</td>
+                        <td class="hidden sm:table-cell py-2.5 px-3 text-right"><span class="px-2 py-0.5 rounded-lg font-extrabold tabular-nums {{ $tone($r['score']) }}">{{ $fmt($r['score']) }}</span>@if(($r['social_bonus'] ?? 0) > 0)<span class="block text-[11px] font-semibold text-emerald-700">+{{ $fmt($r['social_bonus']) }} balas cepat</span>@endif @if(($r['store_penalty'] ?? 0) > 0)<span class="block text-[11px] font-semibold text-rose-700">−{{ $fmt($r['store_penalty']) }} buka/tutup</span>@endif</td>
                         <td class="hidden sm:table-cell py-2.5 px-3 text-right whitespace-nowrap">
                             <a
                                 href="{{ route('kpi.show', ['userId' => $r['user_id'], 'month' => $month]) }}"
