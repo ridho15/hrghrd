@@ -132,7 +132,7 @@
             <p class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-600">Belum ada jadwal di periode ini, jadi skor belum bisa dihitung.</p>
         @endif
     @else
-    <p class="text-sm text-slate-600 -mt-3">Skor 0-100 = kehadiran {{ $weights['attendance'] }}% + tepat waktu {{ $weights['punctuality'] }}% + aktivitas komputer {{ $weights['computer'] }}% + balas chat cepat {{ $weights['social'] ?? 30 }}%, ditambah bonus balas cepat sampai +10 (maksimal skor 100), dikurangi {{ \App\Support\Rules::int('store_check_kpi_penalty') }} poin untuk setiap anomali buka/tutup toko yang tidak dibuktikan (maksimal −20). Komponen tanpa data tidak dihitung dan bobotnya dibagi ke komponen lain.</p>
+    <p class="text-sm text-slate-600 -mt-3">Skor 0-100 = kehadiran {{ $weights['attendance'] }}% + tepat waktu {{ $weights['punctuality'] }}% + aktivitas komputer {{ $weights['computer'] }}% + balas chat cepat {{ $weights['social'] ?? 30 }}%, ditambah bonus balas cepat sampai +10 (maksimal skor 100), dikurangi {{ \App\Support\Rules::int('store_check_kpi_penalty') }} poin untuk setiap anomali buka/tutup tempat usaha yang tidak dibuktikan (maksimal −20). Komponen tanpa data tidak dihitung dan bobotnya dibagi ke komponen lain.</p>
 
     @if($staff)
         @foreach([['Per brand', $result['brands']], ['Per cabang', $result['branches']]] as [$title, $groups])

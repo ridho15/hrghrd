@@ -11,5 +11,5 @@ Artisan::command('inspire', function () {
 // Butuh cron di server: * * * * * cd /path/aplikasi && php artisan schedule:run >> /dev/null 2>&1
 Schedule::command('hrd:lupa-absen-pulang')->hourly()->withoutOverlapping();
 
-// Laporan buka/tutup toko: laporan yang tidak dikirim, bukti lewat batas, hapus video lama.
+// Laporan buka/tutup tempat usaha: laporan yang tidak dikirim, bukti lewat batas, hapus video lama.
 Schedule::command('hrd:buka-tutup-cek')->everyFifteenMinutes()->withoutOverlapping();

@@ -9,7 +9,7 @@ class StoreCheckScan extends Command
 {
     protected $signature = 'hrd:buka-tutup-cek';
 
-    protected $description = 'Cek laporan buka/tutup toko yang tidak dikirim, bukti anomali yang lewat batas, dan hapus video lama.';
+    protected $description = 'Cek laporan buka/tutup tempat usaha yang tidak dikirim, bukti anomali yang lewat batas, dan hapus video lama.';
 
     public function handle(StoreCheckService $service): int
     {

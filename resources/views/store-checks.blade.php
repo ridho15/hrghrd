@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Buka/Tutup Toko')
+@section('title', 'Buka/Tutup Tempat Usaha')
 
 @php
     $badge = fn ($status) => match ($status) {
@@ -15,7 +15,7 @@
 <div class="space-y-6 max-w-2xl">
     <div class="pb-2 border-b border-slate-200/80">
         <p class="text-xs font-bold uppercase tracking-wider text-emerald-700 m-0">Operasional</p>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Buka/Tutup Toko</h1>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Buka/Tutup Tempat Usaha</h1>
         <p class="text-sm text-slate-600 mt-1">Shift pertama melapor buka, shift terakhir melapor tutup. Semua foto dan video diambil langsung dari kamera.</p>
     </div>
 
@@ -55,7 +55,7 @@
 
     @if(! $duty['open'] && ! $duty['close'])
         <div class="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
-            Hari ini Anda tidak bertugas buka atau tutup toko. Tugas buka untuk shift paling awal, tugas tutup untuk shift paling akhir di cabang yang mengaktifkan fitur ini.
+            Hari ini Anda tidak bertugas buka atau tutup tempat usaha. Tugas buka untuk shift paling awal, tugas tutup untuk shift paling akhir di cabang yang mengaktifkan fitur ini.
         </div>
     @endif
 
@@ -65,7 +65,7 @@
         <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4" aria-labelledby="duty-{{ $type }}">
             <div class="flex items-start justify-between gap-3">
                 <div>
-                    <h2 id="duty-{{ $type }}" class="text-lg font-bold text-slate-900 m-0">Laporan {{ $word }} toko</h2>
+                    <h2 id="duty-{{ $type }}" class="text-lg font-bold text-slate-900 m-0">Laporan {{ $word }} tempat usaha</h2>
                     <p class="text-sm text-slate-600 m-0">{{ $shift->branch?->name }} · shift {{ $shift->start_at->timezone('Asia/Jakarta')->format('H:i') }}–{{ $shift->end_at->timezone('Asia/Jakarta')->format('H:i') }}</p>
                 </div>
                 @if($check && $check->submitted_at)
@@ -110,7 +110,7 @@
 
                     <div data-video-step class="space-y-2">
                         <p class="text-sm font-semibold text-slate-900 m-0">3. Video {{ $type === 'close' ? 'mengunci' : 'membuka' }} (maks. 20 detik)</p>
-                        <p class="text-xs text-slate-600 m-0">{{ $type === 'close' ? 'Rekam dari menutup pintu sampai gembok ditekan dan ditarik untuk dicek.' : 'Rekam dari membuka gembok sampai pintu terbuka dan masuk toko.' }}</p>
+                        <p class="text-xs text-slate-600 m-0">{{ $type === 'close' ? 'Rekam dari menutup pintu sampai gembok ditekan dan ditarik untuk dicek.' : 'Rekam dari membuka gembok sampai pintu terbuka dan masuk tempat usaha.' }}</p>
                         <video class="rec-live w-full max-h-72 rounded-xl bg-black object-cover" playsinline muted hidden></video>
                         <video class="rec-preview w-full max-h-72 rounded-xl bg-black" playsinline controls hidden></video>
                         <div class="flex flex-wrap gap-2">

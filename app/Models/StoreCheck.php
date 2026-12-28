@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StoreCheck extends Model
 {
-    public const TYPES = ['open' => 'Buka toko', 'close' => 'Tutup toko'];
+    public const TYPES = ['open' => 'Buka tempat usaha', 'close' => 'Tutup tempat usaha'];
 
     protected $fillable = [
         'branch_id', 'business_date', 'type', 'shift_id', 'user_id',

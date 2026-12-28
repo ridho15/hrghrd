@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
- * Laporan buka/tutup toko: tugas shift pertama/terakhir, AI Gemini, anomali, Lorium,
+ * Laporan buka/tutup tempat usaha: tugas shift pertama/terakhir, AI Gemini, anomali, Lorium,
  * penahanan absen pulang, eskalasi, hapus video lama, dan pengaruh ke KPI.
  */
 class StoreCheckTest extends TestCase
@@ -224,8 +224,8 @@ class StoreCheckTest extends TestCase
     public function test_pages_render_for_duty_employee_and_admin(): void
     {
         [$branch, , $night] = $this->storeWithTwoShifts();
-        $this->actingAs($night)->get('/buka-tutup')->assertOk()->assertSee('Laporan tutup toko')->assertSee('Mulai rekam');
-        $this->actingAs($night)->get('/attendance/today')->assertOk()->assertSee('bertugas tutup toko');
+        $this->actingAs($night)->get('/buka-tutup')->assertOk()->assertSee('Laporan tutup tempat usaha')->assertSee('Mulai rekam');
+        $this->actingAs($night)->get('/attendance/today')->assertOk()->assertSee('bertugas tutup tempat usaha');
         $this->actingAs($night)->get('/buka-tutup/rekap')->assertForbidden();
 
         StoreCheck::create(['branch_id' => $branch->id, 'business_date' => '2026-09-15', 'type' => 'open', 'ai_status' => 'missing', 'anomaly_status' => 'open', 'ai_reason' => 'Laporan tidak dikirim.']);

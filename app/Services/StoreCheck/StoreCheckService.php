@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Laporan buka & tutup toko.
+ * Laporan buka & tutup tempat usaha.
  *
  * - Buka: tugas shift PERTAMA hari itu di cabang (jam mulai paling awal).
  * - Tutup: tugas shift TERAKHIR hari itu di cabang (jam selesai paling akhir).
@@ -311,8 +311,8 @@ class StoreCheckService
         $what = $check->type === 'close' ? 'tutup' : 'buka';
         $names = implode(', ', $this->dutyNames($check)) ?: '-';
         $message = $event === 'store_check.missing'
-            ? "ANOMALI {$check->branch?->name}: laporan {$what} toko {$check->business_date->format('d/m/Y')} belum dikirim. Bertugas: {$names}. Kirim foto bukti dalam {$minutes} menit."
-            : "ANOMALI {$check->branch?->name}: AI menilai {$what} toko {$check->business_date->format('d/m/Y')} bermasalah ({$reason}). Bertugas: {$names}. Kirim foto bukti dalam {$minutes} menit.";
+            ? "ANOMALI {$check->branch?->name}: laporan {$what} tempat usaha {$check->business_date->format('d/m/Y')} belum dikirim. Bertugas: {$names}. Kirim foto bukti dalam {$minutes} menit."
+            : "ANOMALI {$check->branch?->name}: AI menilai {$what} tempat usaha {$check->business_date->format('d/m/Y')} bermasalah ({$reason}). Bertugas: {$names}. Kirim foto bukti dalam {$minutes} menit.";
 
         AdminNotifier::push('store_check_anomaly', "store_check_anomaly:{$check->id}:" . $at->format('YmdHi'), $check->branch_id, $check->user_id,
             "Anomali {$check->typeLabel()}: {$check->branch?->name}", $message,
