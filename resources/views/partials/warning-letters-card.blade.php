@@ -87,7 +87,7 @@
                                 @endif
                                 <span class="block text-[11px] text-slate-500 mt-1 tabular-nums">s.d. {{ $sp->valid_until->translatedFormat('j M Y') }}</span>
                             </td>
-                            <td class="py-2.5 px-3 min-w-48 whitespace-pre-line">{{ $sp->reason }}</td>
+                            <td class="py-2.5 px-3 min-w-48" style="white-space:pre-line">{{ $sp->reason }}</td>
                             <td class="py-2.5 px-3">
                                 <div class="flex flex-wrap justify-end gap-1.5">
                                     @if($sp->isFromKpi())

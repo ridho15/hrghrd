@@ -16,6 +16,8 @@
     @vite(['resources/css/app.css'])
     <style nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
         @page { size: A4; margin: 18mm 18mm 20mm; }
+        .sheet { padding: 40px 36px; }
+        .reason-lines { white-space: pre-line; }
         @media print { .no-print { display: none !important; } body { background: #fff !important; } .sheet { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; } }
     </style>
 </head>
@@ -87,12 +89,22 @@
                 </tbody>
             </table>
 
-            <p class="m-0 mb-1 font-semibold">Penjelasan:</p>
-            <p class="m-0 mb-4 whitespace-pre-line text-[12.5px]">{{ $letter->reason }}</p>
+            @php
+                $extra = collect(explode("\n", (string) $letter->reason))
+                    ->filter(fn ($l) => str_starts_with($l, '- Bonus') || str_starts_with($l, '- Laporan') || str_starts_with($l, 'Komponen terendah'))
+                    ->map(fn ($l) => ltrim($l, '- '));
+            @endphp
+            @if($extra->isNotEmpty())
+                <ul class="m-0 mb-4 pl-5 list-disc">
+                    @foreach($extra as $l)
+                        <li>{{ $l }}</li>
+                    @endforeach
+                </ul>
+            @endif
             <p class="m-0 mb-4 text-[12px] text-slate-600">Skor dihitung dari bobot komponen yang memiliki data; komponen bertanda "-" tidak dihitung dan tidak menurunkan skor.</p>
         @else
             <p class="m-0 mb-1 font-semibold">Alasan:</p>
-            <p class="m-0 mb-4 whitespace-pre-line">{{ $letter->reason }}</p>
+            <p class="m-0 mb-4 reason-lines">{{ $letter->reason }}</p>
         @endif
 
         <p class="m-0 mb-3">

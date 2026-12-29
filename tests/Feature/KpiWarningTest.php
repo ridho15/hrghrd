@@ -92,7 +92,7 @@ class KpiWarningTest extends TestCase
         $this->assertTrue(DB::table('audit_logs')->where('action', 'kpi_issue')->where('actor_id', $admin->id)->exists());
 
         $this->actingAs($this->low)->get("/warning-letters/{$sp->id}/surat")->assertOk()
-            ->assertSee('001/SP1/HRG/HRGA/XII/2026')->assertSee('Kehadiran')->assertSee('masuk 1 hari, alfa 3 hari')
+            ->assertSee('001/SP1/HRG/HRGA/XII/2026')->assertSee('Kehadiran')->assertSee('Masuk 1 hari, alfa 3 hari')->assertSee('Komponen terendah: Kehadiran')
             ->assertSee('46,4')->assertDontSee('DRAF');
         $this->actingAs($this->low)->get("/people/{$this->low->id}")->assertOk()->assertSee('001/SP1/HRG/HRGA/XII/2026');
         $this->actingAs($this->good)->get("/warning-letters/{$sp->id}/surat")->assertForbidden();

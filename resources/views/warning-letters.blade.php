@@ -53,7 +53,7 @@
                             </div>
                             <p class="text-2xl font-extrabold text-rose-700 tabular-nums m-0">{{ rtrim(rtrim(number_format((float) $d->kpi_score, 1, ',', '.'), '0'), ',') }}</p>
                         </div>
-                        <p class="text-xs text-slate-700 whitespace-pre-line m-0">{{ $d->reason }}</p>
+                        <p class="text-xs text-slate-700 m-0" style="white-space:pre-line">{{ $d->reason }}</p>
                         <div class="flex flex-wrap items-end gap-2 pt-1">
                             <a href="{{ route('warning-letters.letter', $d->id) }}" target="_blank" rel="noopener" class="h-8 inline-flex items-center px-3 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">Lihat draf surat</a>
                             <form method="POST" action="{{ route('warning-letters.issue', $d->id) }}" class="flex flex-wrap items-end gap-2">
@@ -148,7 +148,7 @@
                             @endif
                             <span class="block text-[11px] text-slate-500 mt-1 tabular-nums">s.d. {{ $sp->valid_until->translatedFormat('j M Y') }}</span>
                         </td>
-                        <td class="py-3 px-3 min-w-56"><span class="whitespace-pre-line">{{ $sp->reason }}</span>
+                        <td class="py-3 px-3 min-w-56"><span style="white-space:pre-line">{{ $sp->reason }}</span>
                             @if($sp->isFromKpi())
                                 <a href="{{ route('warning-letters.letter', $sp->id) }}" target="_blank" rel="noopener" class="block mt-1 text-[11px] font-bold text-emerald-700 hover:underline">Lihat surat (rincian KPI)</a>
                             @endif
