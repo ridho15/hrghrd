@@ -20,7 +20,42 @@ class WarningLetter extends Model
     protected $fillable = [
         'employee_id', 'type', 'letter_number', 'letter_date', 'reason',
         'valid_until', 'file_path', 'file_name', 'created_by',
+        'status', 'source', 'kpi_month', 'kpi_score', 'kpi_detail',
     ];
+
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_ISSUED = 'issued';
+
+    /** Usulan dari KPI yang dibatalkan HR; disimpan agar tidak diusulkan ulang tiap pagi. */
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const SOURCE_KPI = 'kpi';
+
+    protected $casts = ['kpi_detail' => 'array', 'kpi_score' => 'float'];
+
+    /** SP yang diunggah manual langsung berstatus terbit. */
+    protected $attributes = ['status' => self::STATUS_ISSUED];
+
+    public function isDraft(): bool
+    {
+        return $this->status === self::STATUS_DRAFT;
+    }
+
+    public function isFromKpi(): bool
+    {
+        return $this->source === self::SOURCE_KPI;
+    }
+
+    public function scopeIssued(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_ISSUED);
+    }
+
+    public function scopeDraft(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_DRAFT);
+    }
 
     /**
      * Tanggal disimpan Y-m-d (tanpa jam) supaya perbandingan tanggal konsisten di
@@ -56,16 +91,16 @@ class WarningLetter extends Model
 
     public function isActive(): bool
     {
-        return $this->valid_until && $this->valid_until->toDateString() >= now('Asia/Jakarta')->toDateString();
+        return $this->status === self::STATUS_ISSUED && $this->valid_until && $this->valid_until->toDateString() >= now('Asia/Jakarta')->toDateString();
     }
 
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('valid_until', '>=', now('Asia/Jakarta')->toDateString());
+        return $query->where('status', self::STATUS_ISSUED)->where('valid_until', '>=', now('Asia/Jakarta')->toDateString());
     }
 
     public function scopeExpired(Builder $query): Builder
     {
-        return $query->where('valid_until', '<', now('Asia/Jakarta')->toDateString());
+        return $query->where('status', self::STATUS_ISSUED)->where('valid_until', '<', now('Asia/Jakarta')->toDateString());
     }
 }

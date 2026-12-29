@@ -185,6 +185,10 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/warning-letters/{id}/file', [WarningLetterController::class, 'attachFile'])->name('warning-letters.attach');
     Route::post('/warning-letters/{id}/delete', [WarningLetterController::class, 'destroy'])->name('warning-letters.destroy');
     Route::get('/warning-letters/{id}/file', [WarningLetterController::class, 'file'])->name('warning-letters.file');
+    Route::post('/warning-letters/kpi-proposals', [WarningLetterController::class, 'proposeFromKpi'])->middleware('throttle:10,1')->name('warning-letters.kpi-propose');
+    Route::post('/warning-letters/{id}/issue', [WarningLetterController::class, 'issue'])->whereNumber('id')->name('warning-letters.issue');
+    Route::post('/warning-letters/{id}/cancel', [WarningLetterController::class, 'cancel'])->whereNumber('id')->name('warning-letters.cancel');
+    Route::get('/warning-letters/{id}/surat', [WarningLetterController::class, 'letter'])->whereNumber('id')->name('warning-letters.letter');
 
     // Lembur per hari + aturan tarif per cabang/jabatan
     Route::get('/overtime', [OvertimeController::class, 'index'])->name('overtime.index');

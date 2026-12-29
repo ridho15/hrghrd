@@ -34,7 +34,8 @@ class WarningLetterService
 
     public static function canView(WarningLetter $letter): bool
     {
-        return self::canManageFor((int) $letter->employee_id) || (int) $letter->employee_id === (int) auth()->id();
+        return self::canManageFor((int) $letter->employee_id)
+            || ($letter->status === WarningLetter::STATUS_ISSUED && (int) $letter->employee_id === (int) auth()->id());
     }
 
     /**

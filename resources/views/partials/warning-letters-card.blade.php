@@ -87,13 +87,16 @@
                                 @endif
                                 <span class="block text-[11px] text-slate-500 mt-1 tabular-nums">s.d. {{ $sp->valid_until->translatedFormat('j M Y') }}</span>
                             </td>
-                            <td class="py-2.5 px-3 min-w-48">{{ $sp->reason }}</td>
+                            <td class="py-2.5 px-3 min-w-48 whitespace-pre-line">{{ $sp->reason }}</td>
                             <td class="py-2.5 px-3">
                                 <div class="flex flex-wrap justify-end gap-1.5">
+                                    @if($sp->isFromKpi())
+                                        <a href="{{ route('warning-letters.letter', $sp->id) }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-bold">Surat</a>
+                                    @endif
                                     @if($sp->file_path)
                                         <a href="{{ route('warning-letters.file', ['id' => $sp->id, 'inline' => 1]) }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-[11px] font-bold">Lihat</a>
                                         <a href="{{ route('warning-letters.file', $sp->id) }}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-[11px] font-bold">Unduh</a>
-                                    @else
+                                    @elseif(! $sp->isFromKpi())
                                         <span class="text-[11px] text-slate-500">PDF belum diunggah</span>
                                     @endif
                                     @if($spCanManage)
