@@ -31,6 +31,23 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
+        // Penolakan aturan bisnis (abort 422 dengan pesan) di halaman web: tampilkan pesannya,
+        // bukan halaman bawaan "Oops! An Error Occurred". Form kembali ke halaman asal dengan isian utuh.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, Request $request) {
+            if ($e->getStatusCode() !== 422 || $request->is('api/*') || $request->expectsJson()) {
+                return null;
+            }
+            $message = trim($e->getMessage()) !== '' ? $e->getMessage() : 'Data yang dikirim belum sesuai. Periksa kembali isian lalu coba lagi.';
+            // Hanya kembali ke form bila browser mengirim alamat asal dari aplikasi ini sendiri.
+            $previous = (string) $request->headers->get('referer', '');
+            $sameApp = $previous !== '' && str_starts_with($previous, $request->getSchemeAndHttpHost() . '/');
+            if (! $request->isMethod('GET') && $sameApp && $previous !== $request->fullUrl()) {
+                return redirect()->to($previous)->withInput($request->except(['password', 'password_confirmation', 'current_password', 'selfie', 'photo', 'video', 'file']))->with('error', $message);
+            }
+
+            return response()->view('errors.422', ['message' => $message], 422);
+        });
+
         $exceptions->render(function (\Throwable $e, Request $request) {
             if (
                 $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
