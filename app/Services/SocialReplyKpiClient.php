@@ -29,14 +29,20 @@ class SocialReplyKpiClient
             return null;
         }
         $key = "lrmsmm-kpi-v1:{$fromDate}:{$toDate}";
+        $failKey = "{$key}:fail";
         if ($forceRefresh) {
             Cache::forget($key);
+            Cache::forget($failKey);
         } elseif (Cache::has($key)) {
             return Cache::get($key);
+        } elseif (Cache::has($failKey)) {
+            return null;
         }
         $data = $this->fetch($fromDate, $toDate);
         if ($data !== null) {
             Cache::put($key, $data, 600);
+        } else {
+            Cache::put($failKey, true, 60);
         }
 
         return $data;

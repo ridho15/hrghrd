@@ -51,4 +51,19 @@ class BusinessRuleErrorPageTest extends TestCase
     {
         $this->postJson('/_t/rule')->assertStatus(422)->assertJson(['message' => 'Sisa kuota cuti tahunan tidak mencukupi.']);
     }
+
+    public function test_shift_request_uses_friendly_message_when_employee_missing(): void
+    {
+        $branch = $this->createBranch();
+        $this->actingAsAdmin();
+
+        $this->from('/shifts/create')->post('/shifts', [
+            'branch_id' => $branch->id,
+            'date' => '2027-01-10',
+            'start_time' => '08:00',
+            'end_time' => '16:00',
+        ])->assertSessionHasErrors([
+            'user_id' => 'Karyawan wajib dipilih, kecuali jadwal dibuat sebagai slot kosong.',
+        ]);
+    }
 }

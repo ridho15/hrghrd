@@ -152,5 +152,8 @@ class KpiWarningTest extends TestCase
         DB::table('settings')->updateOrInsert(['key' => 'kpi_sp_threshold'], ['value' => '0']);
         $this->artisan('hrd:kpi-sp', ['month' => '2026-12'])->assertSuccessful();
         $this->assertSame(0, WarningLetter::draft()->count());
+
+        $this->actingAsAdmin();
+        $this->get('/settings')->assertOk()->assertSee('kpi_sp_threshold')->assertSee('Batas Skor KPI Usulan SP');
     }
 }

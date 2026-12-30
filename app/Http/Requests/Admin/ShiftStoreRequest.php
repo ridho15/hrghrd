@@ -130,6 +130,7 @@ class ShiftStoreRequest extends FormRequest
     {
         return [
             'user_id.required'              => 'Karyawan wajib dipilih.',
+            'user_id.required_unless'       => 'Karyawan wajib dipilih, kecuali jadwal dibuat sebagai slot kosong.',
             'user_id.exists'                => 'Karyawan tidak ditemukan.',
             'user_ids.required_without_all' => 'Pilih setidaknya satu karyawan untuk dijadwalkan.',
             'user_ids.min'                  => 'Pilih setidaknya satu karyawan untuk dijadwalkan.',

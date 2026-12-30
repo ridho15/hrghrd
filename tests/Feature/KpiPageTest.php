@@ -135,6 +135,11 @@ class KpiPageTest extends TestCase
         $this->assertNull($row['parts']['social']);
         $this->assertSame(0.0, $row['social_bonus']);
         $this->assertSame(72.6, $row['score']);
+        // Gagal sementara di-cache 60 detik supaya halaman KPI tidak menunggu timeout berulang.
+        $this->get('/kpi')->assertOk();
+        Http::assertSentCount(1);
+        app(\App\Services\SocialReplyKpiClient::class)->forRange('2026-11-21', '2026-12-20', true);
+        Http::assertSentCount(2);
     }
 
     public function test_without_tracker_the_score_uses_attendance_only(): void

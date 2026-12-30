@@ -27,6 +27,7 @@ services:
       RUN_MIGRATIONS: "${RUN_MIGRATIONS:-false}"
       SESSION_DRIVER: database
       SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      CACHE_STORE: "${CACHE_STORE:-file}"
       QUEUE_CONNECTION: database
       TIME_TRACKING_URL: "${TIME_TRACKING_URL:-http://time_tracking:3000}"
       TIME_TRACKING_PUBLIC_URL: "${TIME_TRACKING_PUBLIC_URL:-http://localhost:3017}"
