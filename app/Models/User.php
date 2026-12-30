@@ -137,7 +137,8 @@ class User extends Authenticatable
 
     public function warningLetters(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
-        return $this->hasMany(WarningLetter::class, 'employee_id')->orderByDesc('letter_date')->orderByDesc('id');
+        // Usulan SP (draft) dari KPI belum terlihat di profil sampai diterbitkan HR.
+        return $this->hasMany(WarningLetter::class, 'employee_id')->where('status', WarningLetter::STATUS_ISSUED)->orderByDesc('letter_date')->orderByDesc('id');
     }
 
     public function branch(): BelongsTo

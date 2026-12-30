@@ -205,12 +205,12 @@
                 <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700">
                     <input type="hidden" name="store_check_enabled" value="0">
                     <input type="checkbox" name="store_check_enabled" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('store_check_enabled', $branch->store_check_enabled ?? false))>
-                    <span><strong class="block text-slate-900">Laporan buka/tutup toko</strong>Shift pertama wajib foto &amp; video buka, shift terakhir wajib foto gembok &amp; video kunci. Diperiksa AI.</span>
+                    <span><strong class="block text-slate-900">Laporan buka/tutup tempat usaha</strong>Shift pertama wajib foto &amp; video buka, shift terakhir wajib foto gembok &amp; video kunci. Diperiksa AI.</span>
                 </label>
                 <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-700">
                     <input type="hidden" name="store_check_blocks_checkout" value="0">
                     <input type="checkbox" name="store_check_blocks_checkout" value="1" class="mt-0.5 rounded border-slate-300" @checked(old('store_check_blocks_checkout', $branch->store_check_blocks_checkout ?? true))>
-                    <span><strong class="block text-slate-900">Absen pulang shift terakhir menunggu laporan tutup</strong>Karyawan shift terakhir baru bisa absen pulang setelah mengirim laporan tutup toko.</span>
+                    <span><strong class="block text-slate-900">Absen pulang shift terakhir menunggu laporan tutup</strong>Karyawan shift terakhir baru bisa absen pulang setelah mengirim laporan tutup tempat usaha.</span>
                 </label>
             </div>
 

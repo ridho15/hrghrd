@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Rekap Buka/Tutup Toko')
+@section('title', 'Rekap Buka/Tutup Tempat Usaha')
 
 @php
     $input = 'w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900';
@@ -16,7 +16,7 @@
 <div class="space-y-6">
     <div class="pb-2 border-b border-slate-200/80">
         <p class="text-xs font-bold uppercase tracking-wider text-emerald-700 m-0">Operasional</p>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Rekap Buka/Tutup Toko</h1>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Rekap Buka/Tutup Tempat Usaha</h1>
         <p class="text-sm text-slate-600 mt-1">
             Hasil pemeriksaan AI untuk foto gembok, foto proses, dan video. Video dihapus otomatis setelah {{ \App\Support\Rules::int('store_check_video_days') }} hari.
             @unless(\App\Services\StoreCheck\StoreCheckAi::configured()) <strong class="text-amber-800">AI belum aktif (GEMINI_API_KEY kosong): semua laporan perlu dicek manual.</strong> @endunless

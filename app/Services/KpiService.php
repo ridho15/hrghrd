@@ -27,7 +27,7 @@ class KpiService
 
     public const SOCIAL_BONUS_MAX = 10.0;
 
-    /** Pengurangan maksimal skor KPI dari anomali buka/tutup toko yang tidak dibuktikan. */
+    /** Pengurangan maksimal skor KPI dari anomali buka/tutup tempat usaha yang tidak dibuktikan. */
 
     private const STORE_PENALTY_MAX = 20;
 
@@ -309,7 +309,7 @@ class KpiService
      * @return array<string, mixed>
      */
     /**
-     * Anomali buka/tutup toko yang tidak dibuktikan sampai batas waktu, per karyawan bertugas.
+     * Anomali buka/tutup tempat usaha yang tidak dibuktikan sampai batas waktu, per karyawan bertugas.
      *
      * @return array<int, int>
      */

@@ -25,6 +25,7 @@ final class Rules
         'store_check_grace_minutes' => '60', // Batas lapor buka/tutup setelah shift mulai/selesai
         'store_check_proof_minutes' => '30', // Batas kirim foto bukti setelah anomali
         'store_check_video_days' => '40', // Video buka/tutup dihapus otomatis setelah N hari
+        'kpi_sp_threshold' => '60', // Skor KPI di bawah angka ini membuat usulan SP (0 = nonaktif)
         'store_check_kpi_penalty' => '5', // Pengurang skor KPI per anomali yang tidak dibuktikan
         'payroll_cutoff_day' => '20', // Periode 21 s.d. 20 bulan berikutnya; 0 = bulan kalender
         'hourly_divisor' => '24',

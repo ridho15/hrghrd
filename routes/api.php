@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // --- Public Auth Route ---
-// Agent Lorium (grup): status laporan buka/tutup toko dan foto bukti anomali. Ditandatangani HMAC.
+// Agent Lorium (grup): status laporan buka/tutup tempat usaha dan foto bukti anomali. Ditandatangani HMAC.
 Route::get('/integrations/lorium/store-checks/{id}', [\App\Http\Controllers\Api\LoriumStoreCheckController::class, 'show'])->whereNumber('id')->middleware('throttle:60,1');
 Route::post('/integrations/lorium/store-checks/{id}/proof', [\App\Http\Controllers\Api\LoriumStoreCheckController::class, 'proof'])->whereNumber('id')->middleware('throttle:30,1');
 

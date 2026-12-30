@@ -72,7 +72,7 @@
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                     </span>
                     <div class="space-y-0.5">
-                        <h4 class="text-xs font-bold text-rose-800 uppercase tracking-wider m-0">Kendala Autentikasi</h4>
+                        <h4 class="text-xs font-bold text-rose-800 uppercase tracking-wider m-0">Belum Bisa Diproses</h4>
                         <p class="text-xs font-medium text-slate-700 m-0 leading-relaxed">{{ session('error') }}</p>
                     </div>
                 </div>
@@ -166,7 +166,7 @@
                         </a>
                         <a href="{{ route('store-checks.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('store-checks.index') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">
                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                            <span>Buka/Tutup Toko</span>
+                            <span>Buka/Tutup Tempat Usaha</span>
                         </a>
                         @if(\App\Support\Access::canReviewAttendance() || \App\Support\Access::manager())
                             <a href="{{ route('store-checks.admin') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors {{ request()->routeIs('store-checks.admin') ? 'bg-emerald-50 text-emerald-800 border-l-2 border-emerald-600 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium' }}">

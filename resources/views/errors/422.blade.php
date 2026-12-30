@@ -10,7 +10,7 @@
     </div>
 
     <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase bg-amber-100 text-amber-800 border border-amber-300 mb-3">
-        Periksa Kembali Isian
+        Belum Sesuai Aturan
     </div>
 
     <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mb-3">
@@ -18,7 +18,7 @@
     </h1>
 
     @php
-        $rawMessage = trim((string) ($exception?->getMessage() ?? ''));
+        $rawMessage = trim((string) ($message ?? ($exception?->getMessage() ?? '')));
         $isFrameworkMessage = $rawMessage === '' || str_starts_with($rawMessage, 'Unprocessable Content');
         $friendlyMessage = $isFrameworkMessage
             ? 'Ada isian yang belum sesuai ketentuan sehingga permintaan belum dapat diproses. Silakan kembali dan periksa ulang data Anda.'

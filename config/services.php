@@ -65,13 +65,13 @@ return [
     ],
 
 
-    // AI pemeriksa foto/video buka-tutup toko (Google Gemini). Kunci diisi di .env, jangan di-commit.
+    // AI pemeriksa foto/video buka-tutup tempat usaha (Google Gemini). Kunci diisi di .env, jangan di-commit.
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
     ],
 
-    // Agent Lorium: menerima laporan anomali buka/tutup toko untuk diteruskan ke grup,
+    // Agent Lorium: menerima laporan anomali buka/tutup tempat usaha untuk diteruskan ke grup,
     // dan mengirim balik foto bukti. Pesan ditandatangani HMAC (X-HRG-Timestamp/Signature).
     'lorium' => [
         'webhook_url' => env('LORIUM_WEBHOOK_URL'),

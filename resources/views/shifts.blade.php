@@ -18,6 +18,14 @@
             </p>
         </div>
 
+        @if(\App\Support\Access::manager())
+            <div class="flex items-center gap-2.5 shrink-0">
+                <a href="{{ route('shifts.export', array_filter(['branch_id' => request('branch_id'), 'date_from' => request('date_from'), 'date_to' => request('date_to'), 'status' => request('status')])) }}"
+                    class="inline-flex items-center px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold uppercase tracking-wider">Ekspor</a>
+                <a href="{{ route('shifts.import') }}"
+                    class="inline-flex items-center px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold uppercase tracking-wider">Impor</a>
+            </div>
+        @endif
         @if(in_array(auth()->user()->role, ['admin', 'manager']))
             <div class="flex items-center gap-2.5 shrink-0">
                 <a

@@ -30,7 +30,7 @@ Route::get('/login',[AuthController::class,'loginForm'])->name('login');
 Route::post('/login',[AuthController::class,'login'])->middleware('throttle:login-web');
 Route::post('/logout',[AuthController::class,'logout'])->middleware('auth')->name('logout');
 
-// Foto/video buka-tutup toko lewat tautan bertanda tangan (untuk Lorium/grup, 7 hari).
+// Foto/video buka-tutup tempat usaha lewat tautan bertanda tangan (untuk Lorium/grup, 7 hari).
 Route::get('/store-checks/{id}/signed/{kind}', [\App\Http\Controllers\StoreCheckController::class, 'signedMedia'])
     ->whereNumber('id')->whereIn('kind', ['lock', 'process', 'video', 'proof'])->middleware('throttle:60,1')->name('store-checks.media.signed');
 
@@ -99,6 +99,11 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/shifts/exchanges/{id}/review', [AdminController::class, 'shiftExchangeReview'])->name('shifts.exchanges.review');
     Route::post('/shifts/{id}/exchange', [AdminController::class, 'shiftExchangeStore'])->name('shifts.exchange.store');
     Route::post('/shifts/{id}/reassign', [AdminController::class, 'shiftDirectReassign'])->name('shifts.reassign');
+    Route::get('/shifts/export', [\App\Http\Controllers\ShiftTransferController::class, 'export'])->middleware('throttle:20,1')->name('shifts.export');
+    Route::get('/shifts/import', [\App\Http\Controllers\ShiftTransferController::class, 'form'])->name('shifts.import');
+    Route::get('/shifts/import/template', [\App\Http\Controllers\ShiftTransferController::class, 'template'])->name('shifts.import.template');
+    Route::post('/shifts/import/preview', [\App\Http\Controllers\ShiftTransferController::class, 'preview'])->middleware('throttle:20,1')->name('shifts.import.preview');
+    Route::post('/shifts/import/commit', [\App\Http\Controllers\ShiftTransferController::class, 'commit'])->middleware('throttle:20,1')->name('shifts.import.commit');
     Route::get('/shifts/create', [AdminController::class, 'shiftCreate'])->name('shifts.create');
     Route::post('/shifts', [AdminController::class, 'shift'])->name('shifts.store');
     Route::get('/shifts/{id}', [AdminController::class, 'shiftShow'])->name('shifts.show');
@@ -112,7 +117,7 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::get('/audit', [AuditController::class, 'index'])->name('audit');
     Route::post('/settings', [AdminController::class, 'settingsSave'])->name('settings.save');
     Route::get('/attendance/today', [AttendanceController::class, 'todayPage'])->name('attendance.today');
-    // Laporan buka/tutup toko
+    // Laporan buka/tutup tempat usaha
     Route::get('/buka-tutup', [\App\Http\Controllers\StoreCheckController::class, 'index'])->name('store-checks.index');
     Route::post('/buka-tutup/{type}', [\App\Http\Controllers\StoreCheckController::class, 'store'])->whereIn('type', ['open', 'close'])->middleware('throttle:10,1')->name('store-checks.store');
     Route::post('/buka-tutup/{id}/bukti', [\App\Http\Controllers\StoreCheckController::class, 'proof'])->whereNumber('id')->middleware('throttle:10,1')->name('store-checks.proof');
@@ -185,6 +190,10 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/warning-letters/{id}/file', [WarningLetterController::class, 'attachFile'])->name('warning-letters.attach');
     Route::post('/warning-letters/{id}/delete', [WarningLetterController::class, 'destroy'])->name('warning-letters.destroy');
     Route::get('/warning-letters/{id}/file', [WarningLetterController::class, 'file'])->name('warning-letters.file');
+    Route::post('/warning-letters/kpi-proposals', [WarningLetterController::class, 'proposeFromKpi'])->middleware('throttle:10,1')->name('warning-letters.kpi-propose');
+    Route::post('/warning-letters/{id}/issue', [WarningLetterController::class, 'issue'])->whereNumber('id')->name('warning-letters.issue');
+    Route::post('/warning-letters/{id}/cancel', [WarningLetterController::class, 'cancel'])->whereNumber('id')->name('warning-letters.cancel');
+    Route::get('/warning-letters/{id}/surat', [WarningLetterController::class, 'letter'])->whereNumber('id')->name('warning-letters.letter');
 
     // Lembur per hari + aturan tarif per cabang/jabatan
     Route::get('/overtime', [OvertimeController::class, 'index'])->name('overtime.index');

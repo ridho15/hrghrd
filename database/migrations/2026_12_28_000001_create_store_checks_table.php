@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Laporan buka & tutup toko: foto gembok, foto proses, video, hasil pemeriksaan AI,
+ * Laporan buka & tutup tempat usaha: foto gembok, foto proses, video, hasil pemeriksaan AI,
  * dan alur anomali (lapor ke grup Lorium + wajib foto bukti).
  */
 return new class extends Migration

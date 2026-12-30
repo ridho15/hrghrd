@@ -409,7 +409,7 @@ class AttendanceController extends Controller
             ->limit(5)
             ->get();
 
-        // Tugas buka/tutup toko hari ini yang belum dilaporkan.
+        // Tugas buka/tutup tempat usaha hari ini yang belum dilaporkan.
         $storeService = app(\App\Services\StoreCheck\StoreCheckService::class);
         $storeDuty = [];
         foreach ($storeService->dutyFor($user, $todayDate) as $type => $dutyShift) {

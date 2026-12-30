@@ -162,9 +162,9 @@ final class AttendanceService
 
                 Period::writable($branch->id, $shift->start_at->toDateString());
 
-                // Shift terakhir: absen pulang menunggu laporan tutup toko (foto gembok + video).
+                // Shift terakhir: absen pulang menunggu laporan tutup tempat usaha (foto gembok + video).
                 if ($action === 'out' && app(\App\Services\StoreCheck\StoreCheckService::class)->blocksCheckout($shift)) {
-                    throw ValidationException::withMessages(['attendance' => 'Kirim laporan tutup toko (foto gembok, foto proses, dan video mengunci) dulu di menu Buka/Tutup Toko, lalu absen pulang.']);
+                    throw ValidationException::withMessages(['attendance' => 'Kirim laporan tutup tempat usaha (foto gembok, foto proses, dan video mengunci) dulu di menu Buka/Tutup Tempat Usaha, lalu absen pulang.']);
                 }
 
                 $isCrossBranchAllowed = (bool) ($shift->allow_cross_branch ?? false);

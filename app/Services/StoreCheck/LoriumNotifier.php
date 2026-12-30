@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 
 /**
- * Mengirim kejadian buka/tutup toko ke agent Lorium (yang meneruskannya ke grup).
+ * Mengirim kejadian buka/tutup tempat usaha ke agent Lorium (yang meneruskannya ke grup).
  * Ditandatangani HMAC dengan LORIUM_WEBHOOK_SECRET, format sama dengan integrasi HRG lain:
  * X-HRG-Signature = hex HMAC-SHA256("{timestamp}\n{METHOD}\n{path?query}\n{sha256(body)}").
  */
