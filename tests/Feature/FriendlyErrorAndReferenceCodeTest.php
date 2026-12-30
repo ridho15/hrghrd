@@ -18,8 +18,10 @@ class FriendlyErrorAndReferenceCodeTest extends TestCase
             '404',
             '409',
             '419',
+            '422',
             '500',
             'Internal Server',
+            'Unprocessable Content',
             'CSRF',
         ];
 
@@ -28,6 +30,7 @@ class FriendlyErrorAndReferenceCodeTest extends TestCase
             view('errors.404', ['exception' => null])->render(),
             view('errors.409', ['exception' => null])->render(),
             view('errors.419', ['exception' => null])->render(),
+            view('errors.422', ['exception' => null])->render(),
             view('errors.500', ['referenceCode' => 'HRIS-ERR-A1B2'])->render(),
         ];
 
@@ -38,7 +41,7 @@ class FriendlyErrorAndReferenceCodeTest extends TestCase
             }
         }
 
-        $this->assertStringContainsString('HRIS-ERR-A1B2', $views[4]);
+        $this->assertStringContainsString('HRIS-ERR-A1B2', $views[5]);
     }
 
     public function test_unhandled_exception_renders_friendly_500_with_reference_code_when_debug_off(): void
@@ -72,5 +75,21 @@ class FriendlyErrorAndReferenceCodeTest extends TestCase
         $response->assertDontSee('The route ');
         $response->assertDontSee('could not be found');
         $response->assertSee('Halaman atau data yang Anda buka sudah dipindahkan');
+    }
+
+    public function test_abort_422_renders_friendly_indonesian_page_with_original_message(): void
+    {
+        Route::get('/__test-abort-422', function () {
+            abort(422, 'Durasi shift 13 jam melebihi batas 12 jam. Periksa kembali jam mulai dan jam selesai.');
+        });
+
+        $response = $this->get('/__test-abort-422');
+
+        $response->assertStatus(422);
+        $response->assertSee('Data Belum Bisa Disimpan');
+        $response->assertSee('Durasi shift 13 jam melebihi batas 12 jam.');
+        $response->assertDontSee('Oops! An Error Occurred');
+        $response->assertDontSee('Unprocessable Content');
+        $response->assertDontSee('422');
     }
 }
