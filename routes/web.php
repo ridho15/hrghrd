@@ -99,6 +99,11 @@ Route::middleware(['auth','active','must.change.password'])->group(function () {
     Route::post('/shifts/exchanges/{id}/review', [AdminController::class, 'shiftExchangeReview'])->name('shifts.exchanges.review');
     Route::post('/shifts/{id}/exchange', [AdminController::class, 'shiftExchangeStore'])->name('shifts.exchange.store');
     Route::post('/shifts/{id}/reassign', [AdminController::class, 'shiftDirectReassign'])->name('shifts.reassign');
+    Route::get('/shifts/export', [\App\Http\Controllers\ShiftTransferController::class, 'export'])->middleware('throttle:20,1')->name('shifts.export');
+    Route::get('/shifts/import', [\App\Http\Controllers\ShiftTransferController::class, 'form'])->name('shifts.import');
+    Route::get('/shifts/import/template', [\App\Http\Controllers\ShiftTransferController::class, 'template'])->name('shifts.import.template');
+    Route::post('/shifts/import/preview', [\App\Http\Controllers\ShiftTransferController::class, 'preview'])->middleware('throttle:20,1')->name('shifts.import.preview');
+    Route::post('/shifts/import/commit', [\App\Http\Controllers\ShiftTransferController::class, 'commit'])->middleware('throttle:20,1')->name('shifts.import.commit');
     Route::get('/shifts/create', [AdminController::class, 'shiftCreate'])->name('shifts.create');
     Route::post('/shifts', [AdminController::class, 'shift'])->name('shifts.store');
     Route::get('/shifts/{id}', [AdminController::class, 'shiftShow'])->name('shifts.show');
