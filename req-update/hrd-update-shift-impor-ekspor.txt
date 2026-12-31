@@ -1,0 +1,25 @@
+Mas Ridho, update HRIS terbaru dalam 1 file: *hrd-update-shift-impor-ekspor.bundle* (menggantikan hrd-sp-otomatis-kpi.bundle dan hrd-sp-kpi-dan-fix-422.bundle, tidak perlu dipasang terpisah).
+
+*Isi (urut commit, dari main 4caf079)*
+1. Fix kamera buka/tutup + istilah "tempat usaha".
+2. SP otomatis dari KPI < 60 (usulan SP, terbitkan/batalkan, surat siap cetak /warning-letters/{id}/surat, command hrd:kpi-sp 07:10).
+3. *URGENT* fix halaman "Oops! An Error Occurred / 422": tidak ada errors/422, jadi pesan abort(422) di web tertelan. Sekarang form kembali ke halaman asal + pesan + isian; GET tampil errors/422. API tetap JSON.
+4. *BARU: Ekspor & impor jadwal shift* (menu Jadwal Shift -> tombol Ekspor / Impor)
+   - Ekspor XLSX/CSV per cabang, rentang tanggal, status; sesuai cakupan cabang user.
+   - Impor XLSX/CSV maks 2000 baris / 2 MB, pakai reader EmployeeImport::read yang sudah ada.
+   - Pratinjau per baris dulu (siap / dilewati / bermasalah), baru simpan. Aturan sama dengan form: Access::branch, isEmployedOn, ShiftWindow, Period::writable, overlap DB + antar baris.
+   - Hanya Super Admin bisa "Langsung disetujui"; manajer tetap draf.
+   - File: ShiftTransferService, ShiftTransferController, view shifts-import, 5 route /shifts/export, /shifts/import*, (ditaruh sebelum /shifts/{id}).
+
+*Cara pasang*
+git fetch ~/Downloads/hrd-update-shift-impor-ekspor.bundle shift-io:shift-io
+git checkout shift-io
+php artisan migrate
+npm run build
+php artisan test   -> 713/713 lulus di tempat saya (PHP 8.3, tolong cek sekali di 8.4)
+
+Pastikan cron schedule:run jalan (hrd:kpi-sp, buka/tutup, lupa absen pulang).
+
+*Masih urgent*: TRUSTED_PROXIES harus berisi IP Cloudflare (lihat pesan sebelumnya), kalau belum absen wajib WiFi kantor gagal massal.
+
+Kalau OK tolong merge ke main dan deploy. Terima kasih Mas.

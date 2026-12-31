@@ -1,0 +1,29 @@
+Mas Ridho, ada update HRIS: *SP otomatis dari KPI* + *fix halaman error 422*. File terlampir: *hrd-sp-kpi-dan-fix-422.bundle* (ganti file hrd-sp-otomatis-kpi.bundle kalau sudah terkirim).
+
+*URGENT - fix 422*
+Admin dapat halaman "Oops! An Error Occurred / 422 Unprocessable Content". Penyebab: tidak ada resources/views/errors/422.blade.php, jadi semua abort(422, 'pesan') di web (kuota cuti, alasan izin < 10 karakter, periode payroll masa depan, koreksi massal kosong, dll.) jatuh ke halaman bawaan Symfony tanpa pesan.
+Fix di bootstrap/app.php: form dari halaman HRIS kembali ke halaman asal + pesan (session error) + isian; GET tampil errors/422 dengan pesan. API tetap JSON 422.
+
+*Isi*
+1. Skor KPI 1 periode < 60 -> otomatis jadi *usulan SP* (draft), tiap hari 07:10 untuk periode yang baru selesai (command hrd:kpi-sp, bisa juga tombol manual di menu Surat Peringatan).
+2. Jenis naik sendiri: SP1, SP2 kalau SP1 masih aktif, SP3 kalau SP2 masih aktif.
+3. Alasan SP diisi otomatis per komponen KPI (kehadiran, telat, komputer, balas chat, buka/tutup) + komponen terendah.
+4. HR klik *Terbitkan* (nomor otomatis 001/SP1/HRG/HRGA/XII/2026 atau isi manual) atau *Batalkan* (wajib alasan). Skor dihitung ulang saat terbit; kalau sudah >= 60 (mis. habis koreksi absen) penerbitan ditolak.
+5. Surat SP siap cetak: /warning-letters/{id}/surat (tabel rincian KPI, tanda tangan). Draf tidak terlihat karyawan.
+6. Semua usul/terbit/batal masuk Jejak Audit + notifikasi admin.
+7. Termasuk 2 commit yang belum masuk main: fix kamera buka/tutup + istilah "tempat usaha".
+
+*Cara pasang*
+git fetch ~/Downloads/hrd-sp-kpi-dan-fix-422.bundle fix-422:fix-422
+git checkout fix-422   (dibuat dari main 4caf079, sudah berisi SP otomatis)
+php artisan migrate
+npm run build
+php artisan test   -> 708/708 lulus di tempat saya (PHP 8.3, tolong cek sekali di 8.4)
+
+Pastikan cron scheduler jalan (schedule:run tiap menit), supaya hrd:kpi-sp berjalan.
+Batas KPI ada di setting kpi_sp_threshold (default 60, isi 0 = nonaktif).
+
+*Masih urgent dari kemarin*: TRUSTED_PROXIES harus berisi IP Cloudflare, kalau belum absen wajib WiFi kantor tetap gagal massal.
+
+Kalau OK tolong merge ke main dan deploy. Kalau mau cepat, fix 422 cukup commit terakhir saja (bootstrap/app.php + resources/views/errors/422.blade.php).
+Tolong cek juga di log server aksi apa yang memicu 422 tadi, supaya ketahuan aturan mana yang menolak. Terima kasih Mas.
