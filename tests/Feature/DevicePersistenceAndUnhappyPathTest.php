@@ -121,6 +121,10 @@ class DevicePersistenceAndUnhappyPathTest extends TestCase
         ]);
         $latestAttempt = AttendanceAttempt::where('user_id', $employee->id)->latest('id')->first();
         $this->assertStringContainsString('Perangkat berbeda', $latestAttempt->reason);
+        $evidence = json_decode((string) $latestAttempt->evidence, true);
+        $this->assertFalse($evidence['device_token_empty'] ?? null);
+        $this->assertSame(substr(hash('sha256', $differentToken), 0, 8), $evidence['submitted_device_hash'] ?? null);
+        $this->assertTrue($evidence['qr_valid'] ?? false);
     }
 
     public function test_unhappy_path_attendance_without_any_cookie_or_token_is_rejected_for_bound_user(): void
@@ -153,7 +157,12 @@ class DevicePersistenceAndUnhappyPathTest extends TestCase
         $this->assertDatabaseMissing('attendances', ['shift_id' => $shift->id]);
 
         $latestAttempt = AttendanceAttempt::where('user_id', $employee->id)->latest('id')->first();
-        $this->assertStringContainsString('Perangkat berbeda', $latestAttempt->reason);
+        $this->assertStringContainsString('Identitas browser belum terbaca', $latestAttempt->reason);
+        $evidence = json_decode((string) $latestAttempt->evidence, true);
+        $this->assertTrue($evidence['device_token_empty'] ?? false);
+        $this->assertArrayHasKey('submitted_device_hash', $evidence);
+        $this->assertNull($evidence['submitted_device_hash']);
+        $this->assertTrue($evidence['qr_valid'] ?? false);
     }
 
     public function test_admin_reset_allows_user_to_rebind_new_device_successfully(): void
@@ -219,5 +228,84 @@ class DevicePersistenceAndUnhappyPathTest extends TestCase
         $resSuccess->assertSessionHas('ok', 'Check-in tercatat.');
         $employee->refresh();
         $this->assertEquals(hash('sha256', $newToken), $employee->device_hash);
+    }
+
+    public function test_sso_callback_sets_device_cookie_when_missing_and_preserves_existing_cookie(): void
+    {
+        config([
+            'services.hrgroup.enabled' => true,
+            'services.hrgroup.issuer' => 'https://sso.example.test/realms/hrgroup',
+            'services.hrgroup.client_id' => 'hrg-hrd',
+            'services.hrgroup.client_secret' => 'secret-uji',
+            'services.hrgroup.redirect_uri' => 'https://hrd.hrgroup.id/auth/hr-group/callback',
+        ]);
+
+        $employee = $this->createUser(['email' => 'sso.device@example.test']);
+        $jwt = 'header.' . rtrim(strtr(base64_encode(json_encode([
+            'sub' => 'sso-sub-device-1',
+            'email' => $employee->email,
+            'email_verified' => true,
+        ])), '+/', '-_'), '=') . '.sig';
+
+        \Illuminate\Support\Facades\Http::fake([
+            'sso.example.test/*' => \Illuminate\Support\Facades\Http::response([
+                'access_token' => $jwt,
+                'id_token' => $jwt,
+            ]),
+        ]);
+
+        // 1. Tanpa cookie hrd_device -> server wajib membuat cookie baru.
+        $resNew = $this->withSession([
+            'hrg_oauth_state' => 'state-1',
+            'hrg_pkce_verifier' => 'verifier-1',
+        ])->get('/auth/hr-group/callback?code=abc&state=state-1');
+
+        $resNew->assertRedirect(route('home'));
+        $resNew->assertCookie('hrd_device');
+        $this->assertNotEmpty($resNew->getCookie('hrd_device')?->getValue());
+
+        // 2. Jika cookie hrd_device sudah ada -> tidak boleh ditimpa cookie acak baru.
+        $resExisting = $this->withCookie('hrd_device', 'existing_phone_token_xyz')
+            ->withSession([
+                'hrg_oauth_state' => 'state-2',
+                'hrg_pkce_verifier' => 'verifier-2',
+            ])->get('/auth/hr-group/callback?code=def&state=state-2');
+
+        $resExisting->assertRedirect(route('home'));
+        $resExisting->assertCookieMissing('hrd_device');
+    }
+
+    public function test_rejection_evidence_validates_qr_with_branch_prefix_and_180s_window(): void
+    {
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::parse('2026-09-15 08:02:00', 'Asia/Jakarta'));
+        try {
+            $branch = $this->createBranch(['latitude' => -6.175392, 'longitude' => 106.827153, 'radius_m' => 100]);
+            $employee = $this->createUser([
+                'branch_id' => $branch->id,
+                'device_hash' => hash('sha256', 'registered_phone_180'),
+            ]);
+            $shift = $this->createShift($employee, $branch, [
+                'status' => 'approved',
+                'start_at' => '2026-09-15 08:00:00',
+                'end_at' => '2026-09-15 16:00:00',
+            ]);
+            $qrPayload = $branch->code . ':' . AttendanceService::qr($branch);
+
+            $this->actingAs($employee);
+            $this->withCookie('hrd_device', 'wrong_phone_180')->post("/attendance/{$shift->id}", [
+                'action' => 'in',
+                'qr_code' => $qrPayload,
+                'latitude' => -6.175392,
+                'longitude' => 106.827153,
+                'accuracy' => 10,
+                'device_token' => 'wrong_phone_180',
+            ])->assertSessionHasErrors('attendance');
+
+            $attempt = AttendanceAttempt::where('user_id', $employee->id)->latest('id')->firstOrFail();
+            $evidence = json_decode((string) $attempt->evidence, true);
+            $this->assertTrue($evidence['qr_valid'] ?? false);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
     }
 }

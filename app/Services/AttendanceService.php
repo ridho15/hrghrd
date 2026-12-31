@@ -186,8 +186,12 @@ final class AttendanceService
                     'ip' => request()->ip(),
                 ];
 
-                if (! $deviceToken || ($user->device_hash && ! hash_equals($user->device_hash, $evidence['device_hash']))) {
-                    $this->reject($user->id, $shiftId, $action, 'Perangkat berbeda', $evidence, $now);
+                if (! $deviceToken) {
+                    $this->reject($user->id, $shiftId, $action, 'Identitas browser belum terbaca. Buka ulang lewat Safari/Chrome biasa (bukan link WhatsApp atau mode privat), lalu coba lagi', $evidence, $now);
+                }
+
+                if ($user->device_hash && ! hash_equals($user->device_hash, $evidence['device_hash'])) {
+                    $this->reject($user->id, $shiftId, $action, 'Perangkat berbeda (browser atau aplikasi tidak cocok dengan HP yang terdaftar). Gunakan browser yang biasa dipakai', $evidence, $now);
                 }
 
                 if ($requireChallenge && session()->has('attendance_challenge')) {
@@ -370,16 +374,22 @@ final class AttendanceService
             $distance = $branch && isset($input['latitude'], $input['longitude'])
                 ? round(self::distance((float) $branch->latitude, (float) $branch->longitude, (float) $input['latitude'], (float) $input['longitude'])) : null;
 
+            $rawInputQr = strtoupper(trim((string) ($input['qr_code'] ?? '')));
+            $inputQrToken = str_contains($rawInputQr, ':') ? (explode(':', $rawInputQr, 2)[1] ?? $rawInputQr) : $rawInputQr;
+            $slot = intdiv(now()->timestamp, self::QR_INTERVAL_SECONDS);
+
             $this->attempt($user->id, $shiftId, $action, 'rejected', $e->errors()['attendance'][0] ?? 'Ditolak', [
                 'latitude' => $input['latitude'] ?? null,
                 'longitude' => $input['longitude'] ?? null,
                 'accuracy_m' => $input['accuracy'] ?? null,
                 'distance_m' => $distance,
                 'qr_valid' => $branch ? (
-                    hash_equals(self::qr($branch, intdiv(now()->timestamp, 30)), (string) ($input['qr_code'] ?? '')) ||
-                    hash_equals(self::qr($branch, intdiv(now()->timestamp, 30) - 1), (string) ($input['qr_code'] ?? ''))
+                    hash_equals(self::qr($branch, $slot), $inputQrToken) ||
+                    hash_equals(self::qr($branch, $slot - 1), $inputQrToken)
                 ) : false,
-                'device_matches' => ! $user->device_hash || hash_equals($user->device_hash, hash('sha256', $deviceToken)),
+                'device_token_empty' => $deviceToken === '',
+                'submitted_device_hash' => $deviceToken !== '' ? substr(hash('sha256', $deviceToken), 0, 8) : null,
+                'device_matches' => $deviceToken !== '' && (! $user->device_hash || hash_equals($user->device_hash, hash('sha256', $deviceToken))),
                 'ip' => request()->ip(),
             ], now('Asia/Jakarta'));
 

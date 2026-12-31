@@ -79,7 +79,10 @@ class HrGroupAuthController extends Controller
             // Login ke sesi Laravel
             Auth::login($user, true);
 
-            return redirect()->intended(route('home'))->with('success', "Selamat datang kembali, {$user->name}!");
+            return \App\Support\DeviceCookie::attach(
+                redirect()->intended(route('home'))->with('success', "Selamat datang kembali, {$user->name}!"),
+                $request
+            );
         } catch (Exception $e) {
             Log::error('HR Group SSO Callback Error: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
             return redirect()->route('login')->with('error', "Gagal masuk via SSO: {$e->getMessage()}");

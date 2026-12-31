@@ -81,18 +81,7 @@ class AuthController extends Controller
         $requiresPasswordChange = $user && $user->must_change_password;
         $redirectUrl = $requiresPasswordChange ? route('password.force_change') : route('home');
 
-        $existingCookie = (string) $request->cookie('hrd_device');
-        $deviceToken = $existingCookie !== '' ? $existingCookie : trim((string) ($data['device_token'] ?? ''));
-
-        if ($deviceToken === '') {
-            $deviceToken = Str::random(48);
-        }
-
-        if ($existingCookie !== $deviceToken) {
-            return redirect($redirectUrl)->cookie('hrd_device', $deviceToken, 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'Lax');
-        }
-
-        return redirect($redirectUrl);
+        return \App\Support\DeviceCookie::attach(redirect($redirectUrl), $request, $data['device_token'] ?? null);
     }
 
     private function attemptLocalLogin(string $input, string $password): bool
