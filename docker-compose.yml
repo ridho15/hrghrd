@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8017}:80"
-    environment:
+    environment: &app-env
       APP_NAME: "${APP_NAME:-HR Group}"
       APP_ENV: "${APP_ENV:-production}"
       APP_KEY: "${APP_KEY:-}"
@@ -99,6 +99,27 @@ services:
       HRIS_WEBHOOK_SECRET: "${TIME_TRACKING_SECRET:-}"
     volumes:
       - time_tracking_data:/data
+    networks:
+      - hrghrd_net
+
+  # ============================================================================
+  # CONTAINER 4: Laravel Scheduler (hrd:lupa-absen-pulang, buka-tutup, kpi-sp)
+  # ============================================================================
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hrghrd_scheduler
+    restart: unless-stopped
+    entrypoint: ["php", "artisan", "schedule:work"]
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      - mysql
+      - app
+    volumes:
+      - app_storage:/var/www/html/storage
     networks:
       - hrghrd_net
 
